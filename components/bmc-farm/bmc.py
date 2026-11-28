@@ -28,6 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 FANS = 6
+LOG_CAP = 1000  # entries kept per node, oldest dropped first (as the BCM mock's EVENTS_CAP); ids keep counting (#988)
 FIRMWARE = {"BMC": ("BMC firmware", "2.4.0"), "BIOS": ("BIOS", "1.0.0")}
 RESET_TO = {"On": "On", "ForceOn": "On", "ForceOff": "Off", "GracefulShutdown": "Off",
             "ForceRestart": "On", "GracefulRestart": "On", "PowerCycle": "On"}
@@ -46,14 +47,17 @@ class Farm:
         self.temp: dict[str, float] = {}
         self.fans_failed: dict[str, int] = {}
         self.log: dict[str, list[dict]] = {n: [] for n in nodes}
+        self.log_seq: dict[str, int] = dict.fromkeys(nodes, 0)  # the last entry id per node: never reused after old entries drop
         self.account = "admin"  # the read-only account the AccountService lists; main() sets it from the credentials
         self.tls_expired = False  # what POST /sim/tls last asked for (read back by GET /sim/tls)
         self.set_tls = None  # main() sets it when TLS is served: set_tls(True) presents the expired certificate, set_tls(False) the good one
 
     def event(self, node: str, message: str, severity: str = "OK") -> None:
         entries = self.log[node]
-        entries.append({"Id": str(len(entries) + 1), "Created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        self.log_seq[node] = self.log_seq.get(node, 0) + 1
+        entries.append({"Id": str(self.log_seq[node]), "Created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                         "Severity": severity, "Message": message})
+        del entries[:-LOG_CAP]
 
     def inject(self, req: dict) -> None:
         n = req["node"]

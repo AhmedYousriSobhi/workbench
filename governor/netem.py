@@ -81,7 +81,7 @@ class Netem:
                  clock: Callable[[], float] = time.monotonic, tick: float = 1.0):
         self.run, self.level, self.record, self.clock, self.tick = run, level, record, clock, tick
         self.lock = threading.RLock()
-        self.active: dict[str, dict] = {}  # node -> {"deadline", "delay_ms", "loss_pct", "pid"}
+        self.active: dict[str, dict] = {}  # node -> {"deadline", "delay_ms", "loss_pct"}; no PID: a recreated container gets a new one (#988)
         self._watching = False
 
     # --- targets -----------------------------------------------------------------------------------
@@ -143,7 +143,7 @@ class Netem:
                 if rc:
                     self._clear_pid(pid)
                     return {"ok": False, "error": f"tc failed on {node} {d}: {(err or '').strip()[:150] or f'exit {rc}'}"}
-            self.active[node] = {"deadline": self.clock() + ttl_s, "delay_ms": delay_ms, "loss_pct": loss_pct, "pid": pid}
+            self.active[node] = {"deadline": self.clock() + ttl_s, "delay_ms": delay_ms, "loss_pct": loss_pct}
             self._ensure_watch()
         self.record(f"netem set {node} {' '.join(netem_args(delay_ms, loss_pct)[1:])} for {ttl_s}s (root service, L0-L1 only)")
         return {"ok": True, "node": node, "ttl_s": ttl_s}
@@ -153,7 +153,7 @@ class Netem:
             nodes = [node] if node else list(self.active)
             for n in nodes:
                 entry = self.active.pop(n, None)
-                pid = entry["pid"] if entry else self._target(n)[0]
+                pid = self._target(n)[0]  # looked up now: a saved PID may belong to another process after a recreate (#988)
                 if pid:
                     self._clear_pid(pid)
                 if entry:

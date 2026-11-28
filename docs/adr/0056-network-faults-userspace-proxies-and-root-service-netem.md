@@ -26,7 +26,7 @@ Decided 2026-11-14: netem is built last, only through the optional root service,
 
 Choices the ADR left open, made conservatively:
 
-- **Where tc runs.** Inside the target container's network namespace (`nsenter -t PID -n tc qdisc replace dev ethN root netem ...`), on its `ethN` devices only. No host veth, no bridge, no free-form interface name. The rule dies with the container.
+- **Where tc runs.** Inside the target container's network namespace (`nsenter -t PID -n tc qdisc replace dev ethN root netem ...`), on its `ethN` devices only. No host veth, no bridge, no free-form interface name. The rule dies with the container. The PID is looked up (`docker inspect`, the same checks) on every set and clear, never kept: a container recreated during the TTL has a new one, and the old one may belong to another process (issue 988).
 - **Targets.** A running Slurm node container of this project: name `workbench-NODE-1`, labels `workbench.node` and compose project `workbench`, not the host network, node name matching the sim.yaml pattern. Not the controller, login, mocks or Kubernetes.
 - **Bounds.** Delay 1 to 500 ms, loss 0.1 to 20 %, TTL 1 s to 10 min (60 s when not given). No jitter, correlation, reordering or total partition (a partition is the freeze scenarios).
 - **Gate.** `netem-set` only at L0-L1; `netem-clear` at every level (it only removes load).
