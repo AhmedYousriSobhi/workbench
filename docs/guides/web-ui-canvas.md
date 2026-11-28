@@ -55,8 +55,11 @@ node --test "webui/tests/js/*.test.mjs"            # the wire's decisions, the t
 
 Do not draw a pulse for a link nothing counts.
 
+**Packets** (`packets.js`, issue 990): each `/api/flow` event becomes a labelled pill on the route it used (`routeFor`: an SSH counter rides its own line, an HTTP service the bus trunk and then its drop; no route, no pill). The pills are a fixed pool of 60, reused, moved by one animation loop at one ground speed; the ring and the busy border are CSS. Add a service's protocol word to `PROTO`; an unknown one says `request`, never a guess.
+
 ```bash
 node --test "webui/tests/js/circuitlayout.test.mjs"   # same template for every cluster, greyed parts, controller variants, racks, layers
+node --test "webui/tests/js/packets.test.mjs"         # which wire an event rides, what its pills say, the fixed pool
 .venv/bin/python scripts/ui_shots.py                    # in a browser: wires, titles, absent parts greyed, one layer isolated at a time
 ```
 

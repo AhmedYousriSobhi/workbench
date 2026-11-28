@@ -11,8 +11,9 @@ import { CLIENT_INFO, asButton, clusterNow, nodeList, openPop } from './inspecto
 import { STATE_ICON } from './cluster.js';
 import { fitKey, flowSig, loginAddr, loginRuns, MODE_TEXT, KIND_NAME, loginKind, stackUp } from './geometry.js';
 import { trView } from './traffic.js';
-import { zoomTo } from './zoom.js';
+import { infraLevel, zoomTo } from './zoom.js';
 import { paintRunLayer } from './runlayer.js';
+import { attachPackets, onArrive, routeFor, sendPackets } from './packets.js';
 import { LAYERS, LAYER_OF, LAYER_TEXT, POOLS, CV_W, CV_H, circuitSpec, circuitFacts, layerParts, rackSquares } from './circuitlayout.js';
 
 const CLIENT_CHIPS = ['Monitoring app', 'Prometheus', 'curl · scripts', 'You: ssh · tsh'];
@@ -142,6 +143,7 @@ export function buildCircuit() {
     const el = p.role === 'rack' ? rackEl(p, f) : boxEl(p, f);
     el.dataset.present = p.present; el.dataset.part = p.id; g.append(el);
   }
+  const pk = sv('g', { class: 'cv-packets', 'aria-hidden': 'true' }); g.append(pk); attachPackets(pk);  // on top of the parts: the pills and their rings
   paintCircuit(); applyLayer(); paintRunLayer(true);
 }
 function midpoint(d) { const n = d.match(/-?\d+/g).map(Number), pts = []; for (let i = 0; i < n.length; i += 2) pts.push({ x: n[i], y: n[i + 1] }); const a = pts[Math.floor((pts.length - 1) / 2)], b = pts[Math.ceil((pts.length - 1) / 2)]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
@@ -210,6 +212,17 @@ export function paintLayerStack() {
 }
 export function setLayer(k) { S.cvLayer = k; applyLayer(); announce(`${LAYERS.find(x => x[0] === k)[1]}: ${LAYER_TEXT[k]}`); }
 export const circuitOn = () => !!S.circuit;
+
+// One flow event as packets on its wire (issue 990): only while the Circuit is drawn, never on a wire the event did not use.
+const busyT = {};
+onArrive(id => {
+  const el = els[id]; if (!el) return;
+  el.classList.add('cv-busy'); clearTimeout(busyT[id]); busyT[id] = setTimeout(() => el.classList.remove('cv-busy'), 1400);
+});
+export function circuitPacket(ev) {
+  if (!spec || $('flow').dataset.cv !== '1' || infraLevel() !== 'cluster') return;  // the Fleet or a Pool covers the circuit: nothing to see
+  const r = routeFor(ev, spec.wires); if (r) sendPackets(ev, r, { faded: r.wire.el?.getAttribute('data-faded') || '0' });
+}
 export function circuitSignature() { const f = facts(); return JSON.stringify([f.slurm, f.k8s, f.ctl, f.jump, f.tele, f.dbd, f.monitoring, f.grafana, f.alertmanager, !!f.sLogin, !!f.kLogin, Object.keys(f.services).sort()]); }
 
 export function init() {

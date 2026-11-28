@@ -256,6 +256,11 @@ It draws the cluster as a live circuit:
 One square in a rack is one node (one per 8 nodes above 64). A square that needs attention carries a ▲, and the rack says why in words.
 
 - **A wire that pulses is a wire something counted.** The pulse speed follows requests a minute, and a red dash marks errors. A wire that is lit but still is wiring nothing counts ("declared wiring, not measured"). A dark dashed wire carries nothing. Hover or focus a wire for its words.
+- **A pill on a wire is one event the page was told about.** It rides only a wire the event used.
+  - It says what moved, in the words the part's box uses: `Redfish`, `CMDaemon`, `DCGM`, `REST`, `tsh`, `ssh`, `ssh -J`; `×3` is several at once.
+  - ✗ with a red edge: answers the mock counted as errors. ◆ with an amber edge: a fault from a scenario or a button.
+  - A ring marks where it lands; the part's border pulses while pills arrive. The Timeline says each one in words.
+  - Pills stop with **Pause**, at governor L3 and under reduced motion.
 - **A part the cluster lacks stays where it is, faded.** A lane gets a note such as "Not in this cluster: no Kubernetes".
 - **With a controller node,** the controller chip says so and an admin SSH wire is drawn. Without one, the login node wears **HEAD NODE · cmsh**.
 - **Layers** (the row under the drawing) show one plane at a time: Access, Control, Data, Monitoring or Management. The other wires fade to 10 %.
