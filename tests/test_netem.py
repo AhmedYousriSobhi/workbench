@@ -99,7 +99,7 @@ def test_ttl_expiry_clears_and_clear_is_allowed_under_pressure():
     assert any(c[-6:] == ["qdisc", "del", "dev", "eth1", "root"][-6:] or "del" in c for c in host.tc())
     assert "ttl ended" in log[-1]
     n2, _, _ = make(host, level=4)  # clearing only removes load: every level
-    n2.active["cn001"] = {"deadline": 99, "pid": 4242, "delay_ms": 1, "loss_pct": None}
+    n2.active["cn001"] = {"deadline": 99, "delay_ms": 1, "loss_pct": None}
     assert n2.clear()["ok"] and not n2.active
 
 
@@ -192,3 +192,23 @@ def test_cli_verbs(monkeypatch):
     monkeypatch.setattr(netemfaults, "_ask", lambda req, ask=None: {"ok": False, "error": netem.USER_MODE_MSG})
     r = CliRunner().invoke(app, ["set", "netem", "cn001", "--delay", "10ms"])
     assert r.exit_code == 1 and "install-governor.sh" in r.output
+
+
+def test_clear_looks_the_container_up_again_and_never_uses_a_saved_pid():
+    """#988: a container recreated during the TTL has a new PID; the old one may belong to another process by then."""
+    host = Host(qdisc="qdisc netem 8001: root refcnt 2 limit 1000 delay 10ms")
+    n, _, clock = make(host)
+    assert n.set("cn001", 10, None, 30)["ok"] and "pid" not in n.active["cn001"]
+    host.info = inspect(pid=5151)  # recreated: a new PID
+    clock["t"] = 31
+    assert n.expire() == ["cn001"]
+    dels = [c for c in host.tc() if "del" in c]
+    assert dels and all(c[:3] == ["nsenter", "-t", "5151"] for c in dels)
+    assert not any(c[:3] == ["nsenter", "-t", "4242"] for c in host.calls[-6:])
+    host.info = inspect(running=False)  # stopped, or gone: its namespace went with it, nothing to enter
+    assert n.set("cn001", 10, None, 30)["ok"] is False  # set needs a running node
+    host.info = inspect()
+    assert n.set("cn001", 10, None, 30)["ok"]
+    host.calls.clear()
+    host.info = inspect(running=False)
+    assert n.clear("cn001")["ok"] and not n.active and not any(c[0] == "nsenter" for c in host.calls)

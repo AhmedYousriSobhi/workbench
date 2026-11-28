@@ -244,3 +244,17 @@ def test_summary_answers_every_node_in_one_call_and_follows_injection(server):
     call(f"{base}/sim/inject", {"node": n, "power": "Off"})
     assert call(f"{base}/sim/summary")[n]["power"] == "Off" and call(f"{base}/sim/summary")[n]["temp"] == 18.0
     assert call(f"{base}/sim/stats")["requests"] == 0  # /sim/ is not client traffic
+
+
+def test_the_event_log_keeps_the_last_entries_and_never_reuses_an_id(monkeypatch):
+    """#988: a long stress run kept every entry and returned all of them on each read; ids were len + 1."""
+    monkeypatch.setattr(bmc, "LOG_CAP", 5)
+    nodes = bmc.load_nodes(inv(ROOT / "sim.yaml"))
+    farm, n = bmc.Farm(nodes), next(iter(nodes))
+    for i in range(12):
+        farm.event(n, f"event {i}")
+    ids = [e["Id"] for e in farm.log[n]]
+    assert ids == ["8", "9", "10", "11", "12"] and farm.log[n][-1]["Message"] == "event 11"
+    other = next(m for m in nodes if m != n)
+    farm.event(other, "first")
+    assert farm.log[other][0]["Id"] == "1"  # each node counts on its own
