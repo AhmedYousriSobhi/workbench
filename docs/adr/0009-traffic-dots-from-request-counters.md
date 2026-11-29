@@ -43,3 +43,6 @@ not only colour), and says it in text: the Timeline line ("3 requests to BMC far
 
 - `webui/flow.py` probes each mock with a 0.2 s timeout (they are on this machine; a container the governor froze at L3 accepts the connection and never answers, which used to cost 2 s a pass, while the lock was held). A service seen down is skipped for 1, 2, 4 ... up to 10 s and asked again after that, so one stopped mock no longer slows the others; coming back is noticed within 10 s.
 - `webui/app.py` `SharedStatus`: the two SSE streams (`/api/events`, `/api/flow`) read one cached governor status, refreshed at most once per 0.9 s whatever the number of tabs. It runs only when a stream asks, so with the page hidden (SPEC W-11) nothing polls.
+
+## Addendum (2026-11-29, issue 990)
+On the Circuit view the same events become labelled pills on the wire each one used, not dots ([ADR 0091](0091-circuit-packets-counters-and-run-blocks.md)). The source is unchanged: the mocks' request counters and the SSH counters, one event per rise; no route, no pill.
