@@ -51,8 +51,9 @@ export function runPartEl(id) {
 const has = id => !!runPartEl(id);
 
 // ---- the layer on the drawing ----
+const boxOf = el => (el.querySelector?.(':scope > .cv-box') || el).getBBox();  // a part's outline, not its depth faces (issue 990): badges sit on the box
 function placeMark(el, w, h, kind, taken) {  // where a badge or pin goes: on a part's top (or bottom) edge; a square's on its rack's edge, over the square
-  const b = el.getBBox(), sq = el.classList.contains('cv-sq'), rack = sq ? el.closest('.cv-rack')?.querySelector('.cv-box')?.getBBox() : null;
+  const b = boxOf(el), sq = el.classList.contains('cv-sq'), rack = sq ? el.closest('.cv-rack')?.querySelector('.cv-box')?.getBBox() : null;
   const left = !!el.querySelector?.('.cv-badge-bg');  // the login box wears HEAD NODE at its top right
   let x = sq ? b.x + b.width / 2 - w / 2 : kind === 'pin' || left ? b.x + 14 : b.x + b.width - w - 14;
   const y = kind === 'pin' ? (rack ? rack.y + rack.height - 10 : b.y + b.height - 10) : (rack ? rack.y - h + 8 : b.y - h + 10);
@@ -63,7 +64,7 @@ function placeMark(el, w, h, kind, taken) {  // where a badge or pin goes: on a 
 
 // ◎ sits over a part's top-left corner, else its top-right, else its bottom-left one; where both are covered it is left out (the rail says it in words).
 function placeBlast(el, d, taken) {
-  const b = el.getBBox(), free = (x, y) => !taken.some(r => x < r.x + r.w + 4 && x + d > r.x - 4 && y < r.y + r.h + 4 && y + d > r.y - 4);
+  const b = boxOf(el), free = (x, y) => !taken.some(r => x < r.x + r.w + 4 && x + d > r.x - 4 && y < r.y + r.h + 4 && y + d > r.y - 4);
   for (const [x, y] of [[b.x - d * 0.6, b.y - d * 0.6], [b.x + b.width - d * 0.4, b.y - d * 0.6], [b.x - d * 0.6, b.y + b.height - d * 0.4]]) if (free(x, y)) { taken.push({ x, y, w: d, h: d }); return { x, y }; }  // over the corner, clear of the title
   return null;
 }
@@ -139,6 +140,7 @@ function ringStep() {
   const g = run ? focusStep(groups, S.runSel) : null;
   if (g && run.preview) for (const id of g.blast || []) runPartEl(id)?.setAttribute('data-runblast', '1');  // what this step may affect: the blast radius's red dashes
   if (g) for (const id of g.ids) runPartEl(id)?.setAttribute('data-runring', '1');
+  f.toggleAttribute('data-runfocus', !!g && !run.preview && (!!run.running || !!S.replay || S.runSel != null));  // a step playing, replayed or picked: the parts it does not touch step back
   f.querySelectorAll('#runlayer .rl-badge').forEach(b => b.classList.toggle('sel', !!g && +b.dataset.n === g.n));
 }
 
