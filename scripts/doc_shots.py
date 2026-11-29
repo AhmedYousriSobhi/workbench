@@ -30,11 +30,26 @@ cluster = {"logins": [{"name": "login", "mode": "ssh", "port": 2222, "ip": "10.1
 sys.path.insert(0, str(ROOT))
 import yaml
 
-from webui import blast, connections, graph
+from webui import blast, connections, graph, monitoring
 from webui.app import login_url
 
 cluster = {**graph.attach(cluster), "blast": blast.payload()}  # the declared graph and the blast table the page draws from (#312, #315)
 SIM = {**yaml.safe_load((ROOT / "sim.yaml").read_text()), "login": ["ssh", "teleport", "both"]}
+# Prometheus's scrape targets and slurmctld's stats as a running stack answers them (issue 990): without these the page asks the
+# live system, so the images changed with whatever ran on the machine (no Prometheus: no monitoring wires, no slurmdbd wire).
+_TARGETS = [{"scrapeUrl": url, "labels": {"job": job}, "health": "up", "lastScrapeDuration": "0.004"} for job, url in
+            [("governor", "http://host.docker.internal:9401/metrics"), ("jira-mock", "http://jira-mock:8080/metrics")]
+            + [("sim-nodes", f"http://gpu-exporter-farm:9400/metrics?node={n['name']}") for n in nodes]]
+MON = monitoring.links(lambda url: {"data": {"activeTargets": _TARGETS}} if "/api/v1/targets" in url else {})
+SLURM = {"rpcs": 18342, "threads": 3, "top": [{"type": "REQUEST_NODE_INFO", "count": 6120, "ave_us": 310}, {"type": "REQUEST_PARTITION_INFO", "count": 6098, "ave_us": 95}],
+         "dbd": True, "node_states": {n["name"]: "idle" for n in nodes}, "node_reasons": {}, "node_jobs": {}}
+# one batch of traffic for the Circuit image: labelled pills in flight on the SSH, jump, Teleport and bus wires, an error pill (issue 990)
+PILLS = """onFlow({level: 0, cursor: 100, events: [{from: 'clients', to: 'ssh:login', n: 1, label: 'connections', nodes: []}, {from: 'jump', to: 'hop:login', n: 1, label: 'connections', nodes: []},
+          {from: 'clients', to: 'teleport', n: 1, label: 'requests', nodes: []}, {from: 'clients', to: 'bmc-farm', n: 3, err: 1, label: 'requests', nodes: []},
+          {from: 'clients', to: 'gpu-exporter', n: 2, label: 'requests', nodes: []}], totals: flowSnap.totals, errors: flowSnap.errors, reachable: flowSnap.reachable})"""
+def sample_routes(page, up=True):  # a stack that is down answers neither
+    page.route("**/api/monitoring", lambda r: r.fulfill(json={"links": MON if up else []}))
+    page.route("**/api/slurm-stats", lambda r: r.fulfill(json={"stats": SLURM if up else None}))
 FLOW = """if (flowEs) flowEs.close(); flowSnap = {reachable: {'bmc-farm': true, 'bcm-mock': true, 'jira-mock': true, 'gpu-exporter': true, teleport: true}, totals: {'bmc-farm': 412, 'bcm-mock': 96, 'jira-mock': 31, 'gpu-exporter': 1180, teleport: 7}, errors: {'bmc-farm': 2, 'bcm-mock': 0, 'jira-mock': 0, 'gpu-exporter': 0}, faults: 0};
           recent = [{t: Date.now(), to: 'teleport', n: 3}, {t: Date.now(), to: 'bmc-farm', n: 12}, {t: Date.now(), to: 'gpu-exporter', n: 30}]; paintBlocks();
           onFlow({level: 0, cursor: 99, events: [{from: 'clients', to: 'teleport', n: 2, label: 'requests', nodes: []}, {from: 'clients', to: 'gpu-exporter', n: 2, label: 'requests', nodes: []}], totals: flowSnap.totals, errors: flowSnap.errors, reachable: flowSnap.reachable});"""
@@ -84,7 +99,7 @@ try:
         b = p.chromium.launch()
         pg = b.new_page(viewport={"width": 1280, "height": 900}, color_scheme=SCHEME)
         pg.add_init_script("window.__WB_TEST = true; try { sessionStorage.setItem('workbench-circuit', '0'); localStorage.setItem('workbench-theme', '" + SCHEMES[SCHEME] + "'); sessionStorage.getItem('workbench-tab') || sessionStorage.setItem('workbench-tab', 'nodes'); } catch (e) {}")  # exposes the page modules as globals (webui/static/js/testhook.js)
-        pg.route("**/api/cluster", lambda r: r.fulfill(json=cluster))
+        pg.route("**/api/cluster", lambda r: r.fulfill(json=cluster)); sample_routes(pg)
         pg.route("**/api/flow*", lambda r: r.abort())
         pg.route("**/api/connections", lambda r: r.fulfill(json={"entities": connections.entities(SIM)}))
         def settings(r):
@@ -98,7 +113,7 @@ try:
         pg.click("#nd-gpu001"); pg.wait_for_selector("#pop dl"); pg.wait_for_timeout(500); pg.screenshot(path=str(OUT / f"web-architecture-popup-{SCHEME}.png")); pg.keyboard.press("Escape")
         pg.evaluate("setLevel('overview', false)"); pg.wait_for_timeout(500); pg.mouse.move(420, 480); pg.wait_for_timeout(250); pg.screenshot(path=str(OUT / f"web-global-view-{SCHEME}.png")); pg.mouse.move(2, 2); pg.evaluate("setLevel('full', false)"); pg.wait_for_timeout(500)  # the global view (#321)
         pg.evaluate("setTree(false, false)"); pg.wait_for_timeout(400); pg.screenshot(path=str(OUT / f"web-architecture-wide-{SCHEME}.png")); pg.evaluate("setTree(true, false)"); pg.wait_for_timeout(300)
-        pg.click("#vw-cv"); pg.wait_for_selector("#flow[data-cv] .cv-box"); pg.wait_for_timeout(600); pg.evaluate("document.querySelector('header.top').style.setProperty('position', 'static', 'important')"); pg.locator("#trafficpanel").screenshot(path=str(OUT / f"web-circuit-{SCHEME}.png")); pg.evaluate("zoomTo('pool', {pool: 'sg'})"); pg.wait_for_timeout(1100); pg.locator("#trafficpanel").screenshot(path=str(OUT / f"web-pool-{SCHEME}.png")); pg.evaluate("zoomTo('fleet')"); pg.wait_for_timeout(1100); pg.locator("#trafficpanel").screenshot(path=str(OUT / f"web-fleet-{SCHEME}.png")); pg.route("**/api/traffic*", traffic_route()); pg.evaluate("zoomTo('cluster'); zoomTo('traffic')"); pg.wait_for_timeout(1500); pg.evaluate("zoomTo('requests')"); pg.wait_for_timeout(8500); pg.locator("#tan").screenshot(path=str(OUT / f"web-traffic-analysis-{SCHEME}.png")); pg.route("**/api/capture/*", capture_route()); pg.evaluate("location.hash = 'workbench-gpu001'"); pg.wait_for_timeout(3500); pg.locator("#an-focus").screenshot(path=str(OUT / f"web-wire-capture-{SCHEME}.png")); pg.evaluate("history.replaceState(null, '', location.pathname + location.search)"); pg.wait_for_timeout(300); pg.unroute("**/api/capture/*"); pg.unroute("**/api/traffic*"); pg.evaluate("zoomTo('fleet')"); pg.wait_for_timeout(1100); pg.evaluate("sessionStorage.removeItem('workbench-level'); setCircuit(false); setView(false, false)"); pg.wait_for_timeout(300)
+        pg.click("#vw-cv"); pg.wait_for_selector("#flow[data-cv] .cv-box"); pg.wait_for_timeout(600); pg.evaluate(PILLS); pg.wait_for_timeout(650); pg.evaluate("document.querySelector('header.top').style.setProperty('position', 'static', 'important')"); pg.locator("#trafficpanel").screenshot(path=str(OUT / f"web-circuit-{SCHEME}.png")); pg.evaluate("zoomTo('pool', {pool: 'sg'})"); pg.wait_for_timeout(1100); pg.locator("#trafficpanel").screenshot(path=str(OUT / f"web-pool-{SCHEME}.png")); pg.evaluate("zoomTo('fleet')"); pg.wait_for_timeout(1100); pg.locator("#trafficpanel").screenshot(path=str(OUT / f"web-fleet-{SCHEME}.png")); pg.route("**/api/traffic*", traffic_route()); pg.evaluate("zoomTo('cluster'); zoomTo('traffic')"); pg.wait_for_timeout(1500); pg.evaluate("zoomTo('requests')"); pg.wait_for_timeout(8500); pg.locator("#tan").screenshot(path=str(OUT / f"web-traffic-analysis-{SCHEME}.png")); pg.route("**/api/capture/*", capture_route()); pg.evaluate("location.hash = 'workbench-gpu001'"); pg.wait_for_timeout(3500); pg.locator("#an-focus").screenshot(path=str(OUT / f"web-wire-capture-{SCHEME}.png")); pg.evaluate("history.replaceState(null, '', location.pathname + location.search)"); pg.wait_for_timeout(300); pg.unroute("**/api/capture/*"); pg.unroute("**/api/traffic*"); pg.evaluate("zoomTo('fleet')"); pg.wait_for_timeout(1100); pg.evaluate("sessionStorage.removeItem('workbench-level'); setCircuit(false); setView(false, false)"); pg.wait_for_timeout(300)
         pg.click("#tb-conn"); pg.wait_for_selector("#conn-rows tr td code"); pg.wait_for_timeout(300)
         pg.locator("#conn-rows tr[data-id='teleport']").scroll_into_view_if_needed()
         pg.evaluate("document.querySelector('#conn-rows tr[data-id=teleport]').classList.add('focus')")
@@ -117,7 +132,7 @@ try:
         def sample_page(width, height, cl=None, flow=True):
             q = b.new_page(viewport={"width": width, "height": height}, color_scheme=SCHEME)
             q.add_init_script("window.__WB_TEST = true; try { localStorage.setItem('workbench-theme', '" + SCHEMES[SCHEME] + "'); sessionStorage.setItem('workbench-tab', 'nodes'); } catch (e) {}")
-            q.route("**/api/cluster", lambda r: r.fulfill(json=cl or cluster)); q.route("**/api/flow*", lambda r: r.abort())
+            q.route("**/api/cluster", lambda r: r.fulfill(json=cl or cluster)); q.route("**/api/flow*", lambda r: r.abort()); sample_routes(q, any((cl or cluster)["services"].values()))
             q.route("**/api/connections", lambda r: r.fulfill(json={"entities": connections.entities(SIM)})); q.route("**/api/settings", settings)
             q.route("**/api/nodes/*", lambda r: r.fulfill(json={"ip": "10.141.0.2", "bmc_ip": "10.148.0.2", "text": "cn002: powered off, BMC reports DOWN"}) if r.request.method == "GET" else r.abort())
             q.goto(login_url(base_url, ui_token)); q.wait_for_selector("#flow[data-cv] .cv-box"); q.wait_for_timeout(1500)  # the circuit is the page's default layout
