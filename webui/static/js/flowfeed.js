@@ -10,6 +10,7 @@ import { paintTraffic } from './traffic.js';
 import { paintRunEye } from './testrun.js';
 import { fitKey } from './geometry.js';
 import { circuitPacket } from './circuit.js';
+import { clearPackets } from './packets.js';
 import { paintLive } from './cvlive.js';
 
 export function animating() { return !S.flowPaused && !reduced.matches && S.flowLevel < 3 && !document.hidden; }
@@ -44,6 +45,7 @@ export function onFlow(snap) {
   S.flowLevel = snap.level; S.flowCursor = snap.cursor;
   snap.faults = (S.flowSnap?.faults || 0) + snap.events.filter(e => e.from === 'injector').length;
   snap.events.forEach(e => S.recent.push({ t: Date.now(), to: e.to, n: e.from === 'clients' || e.from === 'jump' ? e.n : 0, fault: e.from === 'injector' }));
+  { const cut = Date.now() - 60000; S.recent = S.recent.filter(r => r.t > cut); }  // every reader looks at the last minute at most; only the classic diagram used to prune, so the Circuit view grew it forever
   snap.events.forEach(e => S.trHist.push({ t: Date.now(), from: e.from, to: e.to, n: e.n, label: e.label, nodes: e.nodes, err: e.err, ms: snap.latency?.[e.to] }));
   S.trHist = S.trHist.filter(h => h.t > Date.now() - 3600e3).slice(-800);
   S.flowSnap = snap; paintBlocks(); paintKpis(); flowNote(); paintFeed(snap.events); paintTraffic(); paintRunEye();
@@ -74,6 +76,6 @@ export function closeFlow() { if (S.flowEs) S.flowEs.close(); S.flowEs = null; S
 export function init() {
   new ResizeObserver(() => { clearTimeout(fitTimer); fitTimer = setTimeout(() => { if ($('flow').firstChild && fitKey() !== S.flowFitKey) buildFlow(); }, 150); }).observe($('flow').parentElement);  // the panel changed shape (window, node selected): fit again
   let fitTimer = 0;
-  $('flowpause').onclick = () => { S.flowPaused = !S.flowPaused; $('flowpause').setAttribute('aria-pressed', S.flowPaused); $('flowpause').textContent = S.flowPaused ? 'Resume' : 'Pause'; $('flowpause').setAttribute('aria-label', S.flowPaused ? 'Resume animation' : 'Pause animation'); flowNote(); };
+  $('flowpause').onclick = () => { S.flowPaused = !S.flowPaused; if (S.flowPaused) clearPackets(); $('flowpause').setAttribute('aria-pressed', S.flowPaused); $('flowpause').textContent = S.flowPaused ? 'Resume' : 'Pause'; $('flowpause').setAttribute('aria-label', S.flowPaused ? 'Resume animation' : 'Pause animation'); flowNote(); };
 
 }

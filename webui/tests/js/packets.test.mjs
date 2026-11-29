@@ -2,7 +2,7 @@
 import './setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { routeFor, packetsFor, pointsOf, trunkTo, measure, pointAt, durationFor, makePool, shorten, spaced, MIN_MS, MAX_MS, STAGGER } from '../../static/js/packets.js';
+import { routeFor, packetsFor, pointsOf, trunkTo, measure, pointAt, durationFor, makePool, shorten, spaced, slotFor, MAX_WAIT, MIN_MS, MAX_MS, STAGGER } from '../../static/js/packets.js';
 
 const W = [
   { key: 'clients-login', from: 'clients', to: 'login', plane: 'access', d: 'M224 118 L380 118', present: true, ssh: 'ssh:login1' },
@@ -77,4 +77,22 @@ test('pills leaving the same point keep STAGGER apart; the first one leaves when
   assert.equal(spaced(1000, undefined), 1000);
   assert.equal(spaced(1000, 900), 900 + STAGGER);
   assert.equal(spaced(5000, 900), 5000);
+});
+
+test('a pill that would wait longer than MAX_WAIT for its slot is dropped, so a busy bus never lags behind the traffic', () => {
+  assert.equal(slotFor(1000, undefined), 1000);
+  assert.equal(slotFor(1000, 1000), 1000 + STAGGER);
+  let last; const sent = [];
+  for (let i = 0; i < 40; i++) { const t = slotFor(1000, last); if (t !== null) { sent.push(t); last = t; } }  // 40 pills asked for at once
+  assert.ok(sent.length < 40 && sent.every(t => t - 1000 <= MAX_WAIT), `${sent.length} sent, last waits ${sent.at(-1) - 1000} ms`);
+});
+
+test('a request is never drawn on a wire between two servers', () => {
+  const w = [
+    { key: 'klogin-api', from: 'klogin', to: 'k8s-api', plane: 'k8s', d: 'M500 508 L640 508', present: false },
+    { key: 'kwok-api', from: 'kwok', to: 'k8s-api', plane: 'k8s', d: 'M700 600 L640 520', present: true },
+  ];
+  assert.equal(routeFor({ from: 'clients', to: 'k8s-api', n: 1 }, w), null);
+  w[0].present = true;
+  assert.equal(routeFor({ from: 'clients', to: 'k8s-api', n: 1 }, w).wire.key, 'klogin-api');
 });

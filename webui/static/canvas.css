@@ -104,7 +104,7 @@
 .cvlayer .plate[data-plane=access] { --pc:var(--plane-access); } .cvlayer .plate[data-plane=control] { --pc:var(--plane-control); } .cvlayer .plate[data-plane=data] { --pc:var(--plane-data); }
 .cvlayer .plate[data-plane=monitoring] { --pc:var(--plane-monitoring); } .cvlayer .plate[data-plane=management] { --pc:var(--plane-management); } .cvlayer .plate[data-plane=all] { --pc:var(--cv-text); }
 /* Live counters over the Circuit (js/cvlive.js): traffic now, in numbers. A tile that needs attention says ▲ as well as its colour. */
-.cvlive { display:flex; flex-wrap:wrap; gap:8px; margin:var(--sp2, 8px) 0; } .cvlive[hidden] { display:none; }
+.cvlive { display:flex; flex-wrap:wrap; gap:8px; margin:var(--sp2, 8px) 0; } .cvlive[hidden], .cvlive.off { display:none; }
 .cvl { flex:1 1 140px; display:flex; flex-direction:column; gap:2px; padding:8px 12px; border:1px solid var(--cv-border); border-radius:12px; background:var(--cv-surface); color:var(--cv-text); }
 .cvl b { font:600 1.25rem var(--cv-font-mono); } .cvl span { font-size:0.8125rem; color:var(--cv-text-muted); }
 .cvl.warn { border-color:var(--cv-attention); } .cvl.warn b { color:var(--warn-text); }

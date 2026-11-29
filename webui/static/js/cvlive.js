@@ -2,6 +2,7 @@
 // Requests and SSH sessions in the last minute (the dots the page was told about), errors the mocks counted, faults in the last minute.
 import { S } from './state.js';
 import { $ } from './util.js';
+import { stackUp } from './geometry.js';
 
 const SSH_KEY = /^(ssh|hop):/;
 
@@ -28,6 +29,7 @@ export function tilesFor(c) {
 let last = {};
 export function paintLive() {
   const box = $('cvlive'); if (!box) return;
+  box.classList.toggle('off', !stackUp());  // stack down: no numbers that cannot exist, the page's one notice says why (W-10)
   const tiles = tilesFor(liveCounts(S.recent, S.flowSnap, Date.now()));
   if (!box.firstChild) box.innerHTML = tiles.map(t => `<div class="cvl" data-k="${t.k}"><b></b><span></span></div>`).join('');
   for (const t of tiles) {

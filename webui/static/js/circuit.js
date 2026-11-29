@@ -236,7 +236,7 @@ onArrive(id => {
   el.classList.add('cv-busy'); clearTimeout(busyT[id]); busyT[id] = setTimeout(() => el.classList.remove('cv-busy'), 1400);
 });
 export function circuitPacket(ev) {
-  if (!spec || $('flow').dataset.cv !== '1' || infraLevel() !== 'cluster') return;  // the Fleet or a Pool covers the circuit: nothing to see
+  if (!spec || $('flow').dataset.cv !== '1' || infraLevel() !== 'cluster' || !$('flow').getClientRects().length) return;  // the Fleet or a Pool covers the circuit, or its tab is not shown: nothing to see
   const r = routeFor(ev, spec.wires); if (r) sendPackets(ev, r, { faded: r.wire.el?.getAttribute('data-faded') || '0' });
 }
 export function circuitSignature() { const f = facts(); return JSON.stringify([f.slurm, f.k8s, f.ctl, f.jump, f.tele, f.dbd, f.monitoring, f.grafana, f.alertmanager, !!f.sLogin, !!f.kLogin, Object.keys(f.services).sort()]); }
