@@ -22,7 +22,7 @@ export function showTip(el, lines) {
 }
 export function hideTip() { tipEl().hidden = true; }
 export function asButton(el, name, act, tip) {  // an SVG shape that behaves like a button: click, Enter or Space, announced by name; `tip` gives the hover line
-  el.setAttribute('class', 'hit'); el.setAttribute('role', 'button'); el.setAttribute('tabindex', '0'); el.setAttribute('aria-label', name);
+  el.classList.add('hit'); el.setAttribute('role', 'button'); el.setAttribute('tabindex', '0'); el.setAttribute('aria-label', name);  // add, not replace: the Circuit's state rules (.cv-part.down, .flt) need the part's own classes
   el.addEventListener('click', e => { e.stopPropagation(); act(); }); el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } });
   if (tip) { for (const ev of ['pointerenter', 'focus']) el.addEventListener(ev, () => showTip(el, tip())); for (const ev of ['pointerleave', 'blur']) el.addEventListener(ev, hideTip); }
   return el;

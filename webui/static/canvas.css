@@ -62,6 +62,9 @@
 #flow[data-cv] .hit { cursor:pointer; } #flow[data-cv] .hit:hover .cv-box, #flow[data-cv] .hit:focus-visible .cv-box { stroke:var(--plane-access); } #flow[data-cv] .hit:focus-visible { outline:2px solid var(--plane-access); outline-offset:3px; }
 /* the layer stack: an isolated plane keeps its wires, everything else fades to 10 % */
 #flow[data-cv] [data-faded="1"] { opacity:.1; }
+/* A run's focus (js/runlayer.js ringStep): while a step plays, is replayed or is picked, the parts it does not touch and the wires step back. */
+#flow[data-cv][data-runfocus] [data-part]:not([data-present="false"]):not([data-runring]):not(:has([data-runring])) { opacity:.4; transition:opacity .35s; }
+#flow[data-cv][data-runfocus] .cv-wires { opacity:.5; transition:opacity .35s; }
 /* Packets (issue 990, js/packets.js): a pill on the surface colour, edged in its plane's colour, saying what moved. Errors and faults
    carry a glyph (✗, ◆) as well as their colour. The ring marks where a packet lands; a part pulses its border while packets arrive. */
 #flow[data-cv] .cvp[data-plane=access] { --c:var(--plane-access); } #flow[data-cv] .cvp[data-plane=control] { --c:var(--plane-control); }
@@ -89,6 +92,13 @@
 .cvlayer .plate { width:44px; height:24px; border-radius:5px; border:2px solid var(--pc, var(--cv-text-muted)); background:var(--cv-surface); transform:perspective(200px) rotateX(48deg) rotateZ(-8deg); flex:none; }
 .cvlayer .plate[data-plane=access] { --pc:var(--plane-access); } .cvlayer .plate[data-plane=control] { --pc:var(--plane-control); } .cvlayer .plate[data-plane=data] { --pc:var(--plane-data); }
 .cvlayer .plate[data-plane=monitoring] { --pc:var(--plane-monitoring); } .cvlayer .plate[data-plane=management] { --pc:var(--plane-management); } .cvlayer .plate[data-plane=all] { --pc:var(--cv-text); }
+/* Live counters over the Circuit (js/cvlive.js): traffic now, in numbers. A tile that needs attention says ▲ as well as its colour. */
+.cvlive { display:flex; flex-wrap:wrap; gap:8px; margin:var(--sp2, 8px) 0; } .cvlive[hidden] { display:none; }
+.cvl { flex:1 1 140px; display:flex; flex-direction:column; gap:2px; padding:8px 12px; border:1px solid var(--cv-border); border-radius:12px; background:var(--cv-surface); color:var(--cv-text); }
+.cvl b { font:600 1.25rem var(--cv-font-mono); } .cvl span { font-size:0.8125rem; color:var(--cv-text-muted); }
+.cvl.warn { border-color:var(--cv-attention); } .cvl.warn b { color:var(--warn-text); }
+.cvl.bump b { animation:cvl-bump .5s ease-out; } @keyframes cvl-bump { 30% { transform:translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .cvl.bump b { animation:none; } }
 .cvcap { margin:4px 2px; font-size:0.8125rem; color:var(--dim); } .cvcap[hidden] { display:none; }
 @media (min-width:1100px) { #nodeswrap.circuit { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto; grid-template-areas:"canvas" "side"; height:auto; min-height:0; }
   #nodeswrap.circuit #trafficpanel { display:block; } #nodeswrap.circuit #trafficpanel > .flowscroll { display:block; overflow-x:auto; } #nodeswrap.circuit #trafficpanel #flow { height:auto; flex:none; margin:var(--sp2) 0; } }

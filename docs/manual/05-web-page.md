@@ -256,6 +256,7 @@ It draws the cluster as a live circuit:
 One square in a rack is one node (one per 8 nodes above 64). A square that needs attention carries a ▲, and the rack says why in words.
 
 - **A wire that pulses is a wire something counted.** The pulse speed follows requests a minute, and a red dash marks errors. A wire that is lit but still is wiring nothing counts ("declared wiring, not measured"). A dark dashed wire carries nothing. Hover or focus a wire for its words.
+- **The counters over the diagram** say the traffic in numbers: requests and SSH sessions in the last minute, errors the mocks have counted, and faults in the last minute. Errors and faults get a ▲ and an amber edge when they are above 0.
 - **A pill on a wire is one event the page was told about.** It rides only a wire the event used.
   - It says what moved, in the words the part's box uses: `Redfish`, `CMDaemon`, `DCGM`, `REST`, `tsh`, `ssh`, `ssh -J`; `×3` is several at once.
   - ✗ with a red edge: answers the mock counted as errors. ◆ with an amber edge: a fault from a scenario or a button.
@@ -311,6 +312,7 @@ Press **Watch on the diagram** in Test run, during or after a run. The Topology 
 - **Badges.** Each part a step acted on gets a badge: the step number and a glyph. ✓ done, ● now, ◐ in progress, ○ next, ↷ CLI only or skipped, ✗ failed. Badge text stays at least 14 px on screen however small the diagram is drawn, and each badge is a 40 px tap target.
 - **+N.** A part that several steps touch shows the newest step and **+N** for the others.
 - **The ring.** The current step's parts (or the step you picked) get an outline. The blast radius keeps its red dashes.
+- **Focus.** While a step plays, is replayed or is picked, the parts it does not touch fade back and the wires dim, so the step's own parts stand out. A preview before Play keeps everything at full strength.
 - **Pins.** An expectation gets a pin such as **E1 ↷** on the part it checks.
 - **The strip** over the diagram says the step in words, with **◀ Previous**, **Steps** and **Next ▶**. On a phone it is a sheet at the bottom of the screen, and the diagram scrolls to the step's parts.
 - **The Run tab** in the inspector lists every step in order: what it does in one sentence (for example *Freeze the login node (SSH hangs)* or *Add 200 ms delay and 5% packet loss on cn001 for 60 s*), its time, its parts and its state in words. A step that lands on no part says why.

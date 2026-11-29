@@ -139,6 +139,7 @@ function ringStep() {
   const g = run ? focusStep(groups, S.runSel) : null;
   if (g && run.preview) for (const id of g.blast || []) runPartEl(id)?.setAttribute('data-runblast', '1');  // what this step may affect: the blast radius's red dashes
   if (g) for (const id of g.ids) runPartEl(id)?.setAttribute('data-runring', '1');
+  f.toggleAttribute('data-runfocus', !!g && !run.preview && (!!run.running || !!S.replay || S.runSel != null));  // a step playing, replayed or picked: the parts it does not touch step back
   f.querySelectorAll('#runlayer .rl-badge').forEach(b => b.classList.toggle('sel', !!g && +b.dataset.n === g.n));
 }
 

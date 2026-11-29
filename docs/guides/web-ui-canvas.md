@@ -57,9 +57,12 @@ Do not draw a pulse for a link nothing counts.
 
 **Packets** (`packets.js`, issue 990): each `/api/flow` event becomes a labelled pill on the route it used (`routeFor`: an SSH counter rides its own line, an HTTP service the bus trunk and then its drop; no route, no pill). The pills are a fixed pool of 60, reused, moved by one animation loop at one ground speed; the ring and the busy border are CSS. Add a service's protocol word to `PROTO`; an unknown one says `request`, never a guess.
 
+**Live counters** (`cvlive.js`): `liveCounts` reads the page's own flow data (`S.recent`, the snapshot's error totals), never a new endpoint; the tiles sit in `#cvlive` and show only at the Cluster level. **Run focus**: `ringStep` in `runlayer.js` sets `data-runfocus` on `#flow` while a step plays, is replayed or is picked, and `canvas.css` fades every `[data-part]` it does not ring.
+
 ```bash
 node --test "webui/tests/js/circuitlayout.test.mjs"   # same template for every cluster, greyed parts, controller variants, racks, layers
 node --test "webui/tests/js/packets.test.mjs"         # which wire an event rides, what its pills say, the fixed pool
+node --test "webui/tests/js/cvlive.test.mjs"          # the counters: last minute only, singular and plural, which tiles warn
 .venv/bin/python scripts/ui_shots.py                    # in a browser: wires, titles, absent parts greyed, one layer isolated at a time
 ```
 

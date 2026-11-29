@@ -10,6 +10,7 @@ import { paintTraffic } from './traffic.js';
 import { paintRunEye } from './testrun.js';
 import { fitKey } from './geometry.js';
 import { circuitPacket } from './circuit.js';
+import { paintLive } from './cvlive.js';
 
 export function animating() { return !S.flowPaused && !reduced.matches && S.flowLevel < 3 && !document.hidden; }
 export function launch(ev) {
@@ -48,6 +49,7 @@ export function onFlow(snap) {
   S.flowSnap = snap; paintBlocks(); paintKpis(); flowNote(); paintFeed(snap.events); paintTraffic(); paintRunEye();
   if (S.lens === 'client') paintEye();
   const inj = snap.events.filter(e => e.from === 'injector').pop(); if (inj) { const b = blastFor(inj); if (b) setBlast(b); }
+  if (S.circuit) paintLive();
   if (animating()) snap.events.forEach(S.circuit ? circuitPacket : launch);  // the Circuit view's packets ride its own wires (issue 990)
 }
 export const sshText = e => { const m = /^(ssh|hop):(.+)$/.exec(e.to || ''); return m ? `${e.n} SSH ${e.n === 1 ? 'session' : 'sessions'} ${m[1] === 'hop' ? `through the jump host to ${m[2]}` : `to ${m[2]}`}` : ''; };  // the SSH counters' events (issue 213): sessions, not requests

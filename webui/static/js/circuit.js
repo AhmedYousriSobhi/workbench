@@ -14,6 +14,7 @@ import { trView } from './traffic.js';
 import { infraLevel, zoomTo } from './zoom.js';
 import { paintRunLayer } from './runlayer.js';
 import { attachPackets, onArrive, routeFor, sendPackets } from './packets.js';
+import { paintLive } from './cvlive.js';
 import { LAYERS, LAYER_OF, LAYER_TEXT, POOLS, CV_W, CV_H, circuitSpec, circuitFacts, layerParts, rackSquares } from './circuitlayout.js';
 
 const CLIENT_CHIPS = ['Monitoring app', 'Prometheus', 'curl · scripts', 'You: ssh · tsh'];
@@ -180,6 +181,7 @@ export function paintCircuit() {
     if (p.role === 'service') paintService(p, el, rate);
     el.classList.toggle('down', /✗/.test(el.querySelector('[data-k=s]')?.textContent || ''));
   }
+  paintLive();
   for (const n of nodeList()) for (const sq of document.querySelectorAll(`#flow .cv-sq[data-ent="${CSS.escape(n.name)}"]`)) {
     sq.setAttribute('class', 'cv-sq ' + n.state); const t = sq.querySelector('title'); if (t) t.textContent = `${n.name}: ${n.label}`;
     const gl = sq.querySelector('.cv-glyph'); if (n.state !== 'ok' && !gl) sq.append(sv('text', { class: 'cv-glyph', x: +sq.firstChild.nextSibling.getAttribute('x') + 7, y: +sq.firstChild.nextSibling.getAttribute('y') + 11, 'text-anchor': 'middle' }, STATE_ICON[n.state] || '?')); else if (n.state === 'ok' && gl) gl.remove(); else if (gl) gl.textContent = STATE_ICON[n.state] || '?';

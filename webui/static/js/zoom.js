@@ -50,7 +50,7 @@ export function syncZoom() {
   const tl = $('tab-traffic'); if (S.circuit) tl.dataset.tl = S.trReq ? 'requests' : 'links'; else tl.removeAttribute('data-tl');  // the classic diagram keeps both blocks
   const lv = infraLevel();
   for (const k of ['fleet', 'cluster', 'pool']) { const el = layerEl(k); if (!el) continue; const on = lv === null ? k === 'cluster' : k === lv; el.hidden = !on; el.inert = !on; }
-  const cluster = lv === 'cluster'; $('cvstack').hidden = !cluster; $('cvcap').hidden = !cluster;
+  const cluster = lv === 'cluster'; $('cvstack').hidden = !cluster; $('cvcap').hidden = !cluster; $('cvlive').hidden = !cluster;
   $('subseg').hidden = !!S.circuit || $('tab-nodes').hidden;  // the zoom replaces the All / Topology / Nodes switch
   $('zback').hidden = !(S.circuit && onTraffic()); $('zback-where').textContent = `${S.trReq ? 'Requests' : 'Traffic'} of ${clusterTitle()}`; $('tr-back').textContent = S.trReq ? '◂ Back to the links' : '◂ Back to the cluster';
   paintLevel(lv); paintRail(levelNow()); paintCrumb();
