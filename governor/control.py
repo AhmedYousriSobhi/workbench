@@ -171,8 +171,9 @@ def dispatch(line: bytes, handle: Handler, groups: Callable[[], set[str]]) -> di
         if cmd == "submit-job" and not (isinstance(req.get("node"), str) and NODE_RE.fullmatch(req["node"])
                                         and all(isinstance(req.get(k), int) and not isinstance(req.get(k), bool) and lo <= req[k] <= hi
                                                 for k, lo, hi in (("gpus", 0, 8), ("duration", 10, 3600)))
-                                        and re.fullmatch(r"[a-z][a-z0-9_-]{0,15}", req.get("user") or "x")):
-            return {"ok": False, "error": "submit-job needs node:NAME, gpus:int 0..8, duration:int 10..3600 and an optional user"}
+                                        and re.fullmatch(r"[a-z][a-z0-9_-]{0,15}", req.get("user") or "x")
+                                        and req.get("work") in (None, "sleep", "stress")):  # issue 233: what the job runs, a fixed choice
+            return {"ok": False, "error": "submit-job needs node:NAME, gpus:int 0..8, duration:int 10..3600, an optional user and an optional work: sleep|stress"}
         if cmd == "ticket-bot-set":  # the ticket bot's settings (issue 728): numbers only, ranges as `benchctl set ticket-bot`
             given = {k: req[k] for k in TICKET_RANGES if req.get(k) is not None}
             if not given or not all(isinstance(v, (int, float)) and not isinstance(v, bool) and TICKET_RANGES[k][0] <= v <= TICKET_RANGES[k][1]
