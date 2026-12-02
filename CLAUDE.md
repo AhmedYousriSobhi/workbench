@@ -20,6 +20,7 @@ workbench: a memory-governed simulation of an HPC/AI cluster (Slurm, Kubernetes,
 - Branch names: `feat/...`, `fix/...`, `docs/...`, `chore/...`, branched from `dev`.
 - Open a PR to `dev` for every branch. `dev` collects all PRs; `dev` to `main` merges are made separately, only when asked.
 - After each commit, add a PR comment describing that commit (what and why).
+- **Commit every step (agents and long autonomous runs, #994):** a subagent, or a session told to work on its own until its limit, commits and pushes its branch after every finished step (each commit passing `validate.sh`), opens the PR early (a draft is fine) and comments each commit on it, so the work survives when the session stops at a usage or context limit. Never leave a finished step only in the working tree; the brief given to an agent says so.
 - **Definition of done for every feature (mandatory, put these as to-dos in the issue before starting):**
   1. Update the related docs (manual, guides, ADR, SPEC, `docs/progress.yaml`; getting-started if a command changed).
   2. The wiki is published by CI when a release is merged to `main` (`.github/workflows/wiki.yml`); check the run and the in-page help then. To preview docs from `dev`, run the workflow by hand on `dev`. By hand: `python scripts/sync_wiki.py --push` ([docs/guides/github-wiki.md](docs/guides/github-wiki.md)). Check the in-page help shows the change.
