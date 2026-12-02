@@ -58,8 +58,29 @@ WORKBENCH_RF_VALIDATOR=~/.venvs/rfv/bin/rf_service_validator ./scripts/verify.sh
 |---|---|
 | 0 FAIL with `--nooemcheck` | every resource has its DMTF type, the required properties and working links |
 | 1 FAIL without it | `Oem.GpuCount` is a number; the schema wants an object under a vendor name. Kept on purpose (below) |
-| 6 WARN | deprecated parts that real BMCs still send: `Thermal`, `Power` and the `Status` of the CPU and memory summaries |
+| 6 WARN | deprecated parts that real BMCs still send: `Thermal`, `Power` and the `Status` of the CPU and memory summaries (2 with the `modern` dialect) |
 | about 665 NOT TESTED | optional properties the farm does not send; not an error |
+
+## BMC dialects
+
+Real BMCs differ in how they report temperatures, fans and power. Pick one per node kind in `sim.yaml`:
+
+```yaml
+bmc:
+  dialect: {compute: legacy, gpu: modern}
+```
+
+| Dialect | The chassis links | Fits |
+|---|---|---|
+| `legacy` (default) | `Thermal`, `Power` | older BMCs; what workbench always served |
+| `modern` | `ThermalSubsystem` (a `Fans` collection and `ThermalMetrics`), `EnvironmentMetrics` | newer BMCs; `Thermal` and `Power` answer 404 |
+| `both` | all four | BMCs that kept the old resources next to the new ones |
+
+A single name (`dialect: modern`) applies to every node. A node kind left out of the mapping is `legacy`. The kinds are `compute`, `gpu`, `k8s-cpu`, `k8s-gpu` and `real-gpu`.
+
+Run `./scripts/benchctl up` after the change. Faults (temperature, failed fans, power off) show the same in every dialect.
+
+Validator results with `--nooemcheck`: `modern` 268 pass, 2 warnings, 0 failures; `both` 343 pass, 6 warnings, 0 failures.
 
 ## Known gaps
 
@@ -67,7 +88,7 @@ WORKBENCH_RF_VALIDATOR=~/.venvs/rfv/bin/rf_service_validator ./scripts/verify.sh
 > These are listed in [ADR 0012](../adr/0012-bmc-farm-standard-redfish-over-tls.md) too. Each is a choice, not an oversight.
 
 - **`Oem` shape.** `Oem.GpuCount` and `Oem.GpuModel` sit directly under `Oem` ([ADR 0037](../adr/0037-real-gpu-passthrough.md) and the getting-started guide use that shape). A real vendor puts them under its own key.
-- **Legacy thermal and power.** `Chassis/1/Thermal` and `Chassis/1/Power` are deprecated in favour of `ThermalSubsystem` and `EnvironmentMetrics`. The farm serves only the legacy ones. The monitoring client reads both kinds, so either works.
+- **Legacy thermal and power by default.** `Chassis/1/Thermal` and `Chassis/1/Power` are deprecated in favour of `ThermalSubsystem` and `EnvironmentMetrics`. The default dialect keeps them; `bmc.dialect` switches ([BMC dialects](#bmc-dialects)). `PowerSubsystem` (power supplies) and the `Sensors` collection are not served.
 - **Not checked here.** The protocol rules (status codes for every method, `$expand`, `$select`, ETags) need the separate Redfish-Protocol-Validator. The farm does not serve EventService, TaskService or CertificateService.
 
 ## Under the hood

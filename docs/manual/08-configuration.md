@@ -28,6 +28,7 @@ inventories are generated from it, so node names agree everywhere. **Never hand-
 | `users` | name, persona, QOS; UIDs are assigned in order from 1001 |
 | `kubernetes` | `version` (Kubernetes release of the control plane), `nodes`: groups of KWOK nodes with `prefix`, `count`, `cpus`, `memory_gb`, `pool` and, for GPU nodes, `gpus` and `gpu_type` (the optional Kubernetes part, [chapter 4](04-nodes-and-shells.md)) |
 | `bmc.per_node` | one Redfish endpoint per node |
+| `bmc.dialect` | which thermal and power resources a BMC serves: `legacy` (default: `Thermal`, `Power`), `modern` (`ThermalSubsystem`, `EnvironmentMetrics`), `both`; or a mapping by node kind, for example `{compute: legacy, gpu: modern}` ([Redfish conformance](../guides/redfish-conformance.md#bmc-dialects)) |
 | `host` | `reserve_gb` and `safety_floor_gb`: memory kept for the host |
 
 ## Profiles

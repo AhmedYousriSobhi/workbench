@@ -240,7 +240,7 @@ def test_summary_answers_every_node_in_one_call_and_follows_injection(server):
     assert set(s) == set(nodes) and all(v["power"] == "On" and v["fans_failed"] == 0 and v["temp"] < 90 for v in s.values())
     n = next(iter(nodes))
     call(f"{base}/sim/inject", {"node": n, "temp": 93, "fan_fail": 2})
-    assert call(f"{base}/sim/summary")[n] == {"power": "On", "temp": 93.0, "fans_failed": 2}
+    assert call(f"{base}/sim/summary")[n] == {"power": "On", "temp": 93.0, "fans": bmc.FANS, "fans_failed": 2}
     call(f"{base}/sim/inject", {"node": n, "power": "Off"})
     assert call(f"{base}/sim/summary")[n]["power"] == "Off" and call(f"{base}/sim/summary")[n]["temp"] == 18.0
     assert call(f"{base}/sim/stats")["requests"] == 0  # /sim/ is not client traffic
@@ -345,3 +345,60 @@ def test_odata_type_of_unknown_and_nested_paths():
     assert bmc.odata_type("Systems/1") == "#ComputerSystem.v1_20_0.ComputerSystem"
     assert bmc.odata_type("Systems/1/LogServices/Log/Entries/7").startswith("#LogEntry.")
     assert bmc.odata_type("Systems/1/LogServices/Log/Entries/7/x") is None and bmc.odata_type("Nope") is None
+
+
+# --- BMC dialects (issue 997): legacy Thermal/Power, modern ThermalSubsystem/EnvironmentMetrics, or both ---------------
+
+def dialect_farm(dialect):
+    nodes = {n: {**v, "bmc_dialect": dialect} for n, v in bmc.load_nodes(inv(ROOT / "sim.yaml")).items()}
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), bmc.make_handler(bmc.Farm(nodes), bmc.Sessions(("ops", "pw"))))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, f"http://127.0.0.1:{srv.server_port}", next(iter(nodes))
+
+
+@pytest.mark.parametrize("dialect,legacy,modern", [("legacy", True, False), ("modern", False, True), ("both", True, True)])
+def test_the_chassis_links_and_serves_its_dialect_only(dialect, legacy, modern):
+    srv, base, n = dialect_farm(dialect)
+    try:
+        h, _ = login(base, f"bmc-{n}")
+        chassis = raw(f"{base}/redfish/v1/Chassis/1", headers=h)[2]
+        assert ("Thermal" in chassis and "Power" in chassis) is legacy
+        assert ("ThermalSubsystem" in chassis and "EnvironmentMetrics" in chassis) is modern
+        for path, want in (("Chassis/1/Thermal", legacy), ("Chassis/1/Power", legacy),
+                           ("Chassis/1/ThermalSubsystem", modern), ("Chassis/1/EnvironmentMetrics", modern)):
+            if want:
+                assert raw(f"{base}/redfish/v1/{path}", headers=h)[0] == 200, path
+            else:
+                with pytest.raises(HTTPError) as e:  # the 404 a real BMC of the other dialect sends: a client falls back
+                    raw(f"{base}/redfish/v1/{path}", headers=h)
+                assert e.value.code == 404, path
+        seen = walk(base, h)  # every link of this dialect answers, typed
+        assert len(seen) >= 20
+        assert all(b["@odata.type"] == bmc.odata_type(p.removeprefix("/redfish/v1")) for p, b in seen.items())
+    finally:
+        srv.shutdown()
+
+
+def test_modern_resources_read_like_a_client_and_follow_faults():
+    srv, base, n = dialect_farm("modern")
+    try:
+        call(f"{base}/sim/inject", {"node": n, "temp": 95, "fan_fail": 2})
+        h, _ = login(base, f"bmc-{n}")
+        get = lambda path: raw(base + path, headers=h)[2]
+        sub = get(get("/redfish/v1/Chassis/1")["ThermalSubsystem"]["@odata.id"])
+        temps = get(sub["ThermalMetrics"]["@odata.id"])["TemperatureReadingsCelsius"]
+        assert temps[0] == {"DeviceName": "CPU", "Reading": 95.0}
+        fans = [get(m["@odata.id"]) for m in get(sub["Fans"]["@odata.id"])["Members"]]
+        assert len(fans) == bmc.FANS and [f["Status"]["Health"] for f in fans[:3]] == ["Critical", "Critical", "OK"]
+        assert fans[0]["SpeedPercent"]["Reading"] == 0 and 0 < fans[2]["SpeedPercent"]["Reading"] <= 100
+        assert get("/redfish/v1/Chassis/1/EnvironmentMetrics")["PowerWatts"]["Reading"] >= 300
+        call(f"{base}/sim/inject", {"node": n, "power": "Off"})
+        assert get("/redfish/v1/Chassis/1/EnvironmentMetrics")["PowerWatts"]["Reading"] == 0
+        assert get(f"{sub['Fans']['@odata.id']}/Fan3")["SpeedPercent"]["SpeedRPM"] == 0
+    finally:
+        srv.shutdown()
+
+
+def test_an_inventory_without_a_dialect_is_legacy(tmp_path):
+    (tmp_path / "i.json").write_text(json.dumps({"nodes": [{"name": "cn001", "gpus": 0, "memory_mb": 1024, "cpus": 2, "serial": "S"}]}))
+    assert bmc.load_nodes(tmp_path / "i.json")["cn001"]["bmc_dialect"] == "legacy"

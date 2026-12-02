@@ -61,3 +61,22 @@ a 75 MB download, so CI does not run it. Guide: [Redfish conformance](../guides/
 **Options considered.** Running sushy-tools or the DMTF Redfish Interface Emulator instead was rejected again: neither
 gives per-node addresses or fault injection (the original decision above). A vendor key for `Oem` was deferred; it is one
 dict in `bmc.py` plus the docs that name the fields.
+
+## Addendum (2026-12-02, issue 997): BMC dialects
+
+**Context.** Newer BMCs replace the deprecated `Thermal` and `Power` resources with `ThermalSubsystem` (a `Fans`
+collection and `ThermalMetrics`) and `EnvironmentMetrics`; some keep both. The monitoring client reads the legacy ones
+first and falls back to the modern ones, so with only legacy served its other path was never run.
+
+**Decision.** `sim.yaml` `bmc.dialect` chooses `legacy` (default, unchanged), `modern` or `both`, as one name or a mapping
+by node kind (`compute`, `gpu`, `k8s-cpu`, `k8s-gpu`, `real-gpu`; a kind left out is legacy), so one cluster can mix
+vendors. It is decided once, in the generated inventory (`bmc_dialect`, ADR 0051); the farm still reads no `sim.yaml`.
+A modern-only node answers 404 on `Thermal` and `Power`. The modern resources carry the same readings and faults.
+`compose` refuses a wrong value with one message before anything is written. `benchctl describe` reads the farm's
+`/sim/summary`, which is the same for every dialect.
+
+**Options considered.** A per-node list was rejected: vendors differ by hardware generation, which follows node kind
+here. A CLI flag was left out for now; the selection and the page do not show it (an owner decision if wanted).
+`PowerSubsystem` and the `Sensors` collection were left out: no client of ours reads them yet.
+
+**Result.** DMTF validator with `--nooemcheck`: modern 268 pass, 2 warnings, 0 failures; both 343, 6, 0.
