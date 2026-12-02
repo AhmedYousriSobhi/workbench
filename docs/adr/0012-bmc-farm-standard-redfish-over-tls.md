@@ -28,3 +28,36 @@ Keep the HTTP surface on `127.0.0.1:8000` unchanged and add a TLS surface on `12
 - Direct host access needs a `Host` header or `curl --resolve`; the first node answers otherwise.
 - Real BMC quirks (slow responses, vendor shapes, `ThermalSubsystem`) are not simulated; only the legacy
   Thermal/Power shape is.
+
+## Addendum (2026-12-02, issue 230): checked with the DMTF Redfish-Service-Validator
+
+**Finding.** The DMTF Redfish-Service-Validator 3.1.8 failed every resource (0 pass, 21 fail): no `@odata.type`. A client
+that follows the log entry links got 404, and there was no `$metadata`.
+
+**Decision.** The farm now carries the conformance parts a real BMC carries:
+- every resource has its DMTF `@odata.type`, from one table in `bmc.py` (`TYPES`, `MEMBER_TYPES`; schema versions
+  present in DSP8010 2026.2, the root still says `RedfishVersion` 1.15.0)
+- the `Id`s and array `MemberId`s the schemas require, `ManagerAccount.AccountTypes`, and the root's `Links.Sessions`
+- each log entry and each session is its own resource; a session never shows its token
+- `$metadata` (built from the same table), `/redfish` and `/redfish/v1/odata`, open like the root
+- `OData-Version: 4.0` on every answer
+
+Result: 242 pass, 6 warnings, 0 failures with `--nooemcheck` on the shared listener. Nothing a client read before was
+removed or renamed.
+
+**Known gaps, kept on purpose:**
+- `Oem.GpuCount` and `Oem.GpuModel` stay directly under `Oem` (the one failure without `--nooemcheck`). ADR 0037, the
+  getting-started guide and the tests use that shape; a vendor key would rename what users read.
+- `Thermal` and `Power` stay the legacy resources (3 deprecation warnings); `ThermalSubsystem` and `EnvironmentMetrics`
+  are not served. The monitoring client reads either.
+- The `Status` of the processor and memory summaries is deprecated (2 warnings) but real BMCs still send it.
+- The protocol rules (`$expand`, `$select`, ETags, every method's status code) need the separate Redfish-Protocol-Validator.
+  EventService, TaskService and CertificateService are not served.
+
+**How it is kept.** A hermetic unit test walks every link from the root (`tests/test_bmc_farm.py`). The validator itself
+runs in `tests/real/test_bmc_tls_real.py` when it is installed and the schema cache exists; it skips otherwise. It needs
+a 75 MB download, so CI does not run it. Guide: [Redfish conformance](../guides/redfish-conformance.md).
+
+**Options considered.** Running sushy-tools or the DMTF Redfish Interface Emulator instead was rejected again: neither
+gives per-node addresses or fault injection (the original decision above). A vendor key for `Oem` was deferred; it is one
+dict in `bmc.py` plus the docs that name the fields.

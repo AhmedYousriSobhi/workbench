@@ -31,6 +31,7 @@ Every manual chapter and guide has an **Under the hood** section that says how t
 | [How much memory the workbench uses](../guides/memory.md#under-the-hood) | guides | SPEC and code (see its Source line) |
 | [NHC checks: add, change and remove what the node health check looks at](../guides/nhc-checks.md#under-the-hood) | guides | [ADR 0019](../adr/0019-nhc-checks-are-files-managed-three-ways.md) |
 | [Power save and reboot through the BMC farm](../guides/power-and-reboot.md#under-the-hood) | guides | [ADR 0054](../adr/0054-slurm-power-save-and-reboot-through-the-bmc-farm.md) |
+| [Redfish conformance: check the BMC farm with the DMTF validator](../guides/redfish-conformance.md#under-the-hood) | guides | [ADR 0012](../adr/0012-bmc-farm-standard-redfish-over-tls.md) |
 | [QOS, priority and preemption](../guides/qos-and-preemption.md#under-the-hood) | guides | [ADR 0055](../adr/0055-real-qos-priority-and-preemption-from-sim-yaml.md) |
 | [Slurm resilience: what a running job does when the daemons change under it](../guides/slurm-resilience.md#under-the-hood) | guides | [ADR 0025](../adr/0025-slurm-is-real-the-rest-is-simulated.md), [ADR 0002](../adr/0002-slurm-from-source-no-extra-privileges.md) |
 | [Testing SSH connections step by step](../guides/ssh-connection-testing.md#under-the-hood) | guides | [ADR 0011](../adr/0011-ssh-login-node.md), [ADR 0014](../adr/0014-sshd-on-compute-nodes.md), [ADR 0023](../adr/0023-login-nodes-and-their-auth.md) |

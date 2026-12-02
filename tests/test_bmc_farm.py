@@ -258,3 +258,90 @@ def test_the_event_log_keeps_the_last_entries_and_never_reuses_an_id(monkeypatch
     other = next(m for m in nodes if m != n)
     farm.event(other, "first")
     assert farm.log[other][0]["Id"] == "1"  # each node counts on its own
+
+
+# --- Redfish conformance (issue 230): what the DMTF Redfish-Service-Validator checks first, kept hermetic here --------
+
+def walk(base, headers):
+    """Every resource reachable from the service root by @odata.id links: {path: body}."""
+    seen, todo = {}, ["/redfish/v1/"]
+    while todo:
+        path = todo.pop()
+        if path in seen:
+            continue
+        status, hdrs, body = raw(base + path, headers=headers)
+        assert status == 200 and hdrs["OData-Version"] == "4.0", path
+        seen[path] = body
+        stack = [body]
+        while stack:
+            v = stack.pop()
+            if isinstance(v, dict):
+                link = v.get("@odata.id")
+                if isinstance(link, str) and v is not body and "#" not in link:
+                    todo.append(link)
+                stack.extend(v.values())
+            elif isinstance(v, list):
+                stack.extend(v)
+    return seen
+
+
+def test_every_linked_resource_answers_with_its_schema_type(secure):
+    base, nodes = secure
+    n = next(iter(nodes))
+    call(f"{base}/sim/inject", {"node": n, "temp": 95, "event": "PSU 2 lost"})
+    h, _ = login(base, f"bmc-{n}")
+    seen = walk(base, h)
+    assert len(seen) >= 20 and any("/Entries/" in p for p in seen) and any("/Sessions/" in p for p in seen)
+    for path, body in seen.items():
+        assert body["@odata.type"] == bmc.odata_type(path.removeprefix("/redfish/v1")), path
+        assert body["@odata.id"].rstrip("/") == path.rstrip("/") and body["Name"], path
+        if not body["@odata.type"].split(".")[0].endswith("Collection"):
+            assert body["Id"], path
+        else:
+            assert body["Members@odata.count"] == len(body["Members"]), path
+
+
+def test_array_members_carry_member_ids_and_log_entries_their_type(secure):
+    base, nodes = secure
+    n = next(iter(nodes))
+    call(f"{base}/sim/inject", {"node": n, "fan_fail": 1})
+    h, _ = login(base, f"bmc-{n}")
+    t = raw(f"{base}/redfish/v1/Chassis/1/Thermal", headers=h)[2]
+    assert [f["MemberId"] for f in t["Fans"]] == [str(i) for i in range(bmc.FANS)]
+    assert t["Fans"][0]["@odata.id"] == "/redfish/v1/Chassis/1/Thermal#/Fans/0"
+    assert raw(f"{base}/redfish/v1/Chassis/1/Power", headers=h)[2]["PowerControl"][0]["MemberId"] == "0"
+    entry = raw(f"{base}/redfish/v1/Systems/1/LogServices/Log/Entries", headers=h)[2]["Members"][0]
+    assert entry["EntryType"] == "Event" and entry["@odata.type"].startswith("#LogEntry.")
+    assert raw(base + entry["@odata.id"], headers=h)[2] == entry
+
+
+def test_sessions_are_listed_by_id_and_never_show_a_token(secure):
+    base, _ = secure
+    h, where = login(base)
+    coll = raw(f"{base}/redfish/v1/SessionService/Sessions", headers=h)[2]
+    assert {"@odata.id": where} in coll["Members"] and coll["Members@odata.count"] == 1
+    one = raw(base + where, headers=h)[2]
+    assert one["UserName"] == "ops" and one["@odata.type"].startswith("#Session.")
+    assert h["X-Auth-Token"] not in json.dumps(coll) + json.dumps(one)
+    with pytest.raises(HTTPError) as e:
+        raw(f"{base}/redfish/v1/SessionService/Sessions/nope", headers=h)
+    assert e.value.code == 404
+
+
+def test_metadata_version_and_odata_documents_are_open(secure):
+    base, _ = secure
+    with urlopen(f"{base}/redfish/v1/$metadata", timeout=5) as r:
+        xml = r.read().decode()
+        assert r.headers["Content-Type"] == "application/xml" and r.headers["OData-Version"] == "4.0"
+    used = {t.split(".")[0].lstrip("#") for t in [*bmc.TYPES.values(), *bmc.MEMBER_TYPES.values()]}
+    assert all(f'Namespace="{n}"' in xml for n in used)
+    assert raw(f"{base}/redfish")[2] == {"v1": "/redfish/v1/"}
+    assert {v["url"] for v in raw(f"{base}/redfish/v1/odata")[2]["value"]} >= {"/redfish/v1/Systems", "/redfish/v1/Chassis"}
+    # the next request on the same server is JSON again (the content type is reset per request)
+    assert raw(f"{base}/redfish/v1")[1]["Content-Type"] == "application/json"
+
+
+def test_odata_type_of_unknown_and_nested_paths():
+    assert bmc.odata_type("Systems/1") == "#ComputerSystem.v1_20_0.ComputerSystem"
+    assert bmc.odata_type("Systems/1/LogServices/Log/Entries/7").startswith("#LogEntry.")
+    assert bmc.odata_type("Systems/1/LogServices/Log/Entries/7/x") is None and bmc.odata_type("Nope") is None
