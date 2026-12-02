@@ -14,19 +14,22 @@ from .groups import app
 def submit(node: str = TARGET, gpus: int = typer.Option(0, "--gpus", help="GPUs the job holds (GPU nodes)"),
            cpus: int = typer.Option(1, "--cpus", help="CPUs the job holds"),
            duration: int = typer.Option(300, "--duration", help="seconds the job runs (10 to 3600)"),
-           user: str = typer.Option(None, "-u", "--user", autocompletion=completion.users, help="simulated user, default the first in sim.yaml")) -> None:
+           user: str = typer.Option(None, "-u", "--user", autocompletion=completion.users, help="simulated user, default the first in sim.yaml"),
+           work: str = typer.Option(None, "--work", help="what the job runs: sleep (default), or stress: bounded stress-ng CPU and memory (sim.yaml jobs:)")) -> None:
     """Submit a job on one node: `benchctl submit gpu001 --gpus 4 --duration 600`. It sleeps for the duration, holding its CPUs
-    and GPUs, so squeue lists it, the node shows allocated and the GPU metrics show those GPUs busy."""
+    and GPUs, so squeue lists it, the node shows allocated and the GPU metrics show those GPUs busy. With `--work stress` it runs
+    bounded stress-ng instead, so the node's CPU and memory follow the job too."""
     from .. import workload
 
     try:
-        cmd = workload.command(_sim(), node, gpus, duration, user, cpus)
+        cmd = workload.command(_sim(), node, gpus, duration, user, cpus, work=work)
+        stress = workload.work_of(_sim(), work) == "stress"
     except workload.WorkloadError as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from e
     r = stack._run(cmd)
     out = (r.stdout or r.stderr or "").strip()
-    typer.echo(f"{node}: job {out} submitted for {duration} s" if r.returncode == 0 else f"cannot submit on {node}: {out}",
+    typer.echo(f"{node}: job {out} submitted for {duration} s" + (" (stress-ng)" if stress else "") if r.returncode == 0 else f"cannot submit on {node}: {out}",
                err=r.returncode != 0)
     raise typer.Exit(r.returncode)
 

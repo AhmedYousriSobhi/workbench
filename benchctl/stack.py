@@ -20,6 +20,7 @@ from . import (
     controller,
     dcgm,
     errors,
+    hwinventory,
     jira_real,
     k8s,
     lab_apply,
@@ -272,6 +273,9 @@ def up(sim: dict, profile: str, runner: Runner = _run, say: Callable[[str], None
         return False
     except topology.TopologyError as e:
         say(f"FAILED topology: {e}")
+        return False
+    except hwinventory.BmcDialectError as e:
+        say(f"FAILED bmc dialect: {e}")
         return False
     except compose.JobMemoryError as e:
         say(f"FAILED node memory: {e}")

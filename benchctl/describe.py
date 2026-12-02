@@ -89,17 +89,15 @@ def gather(sim: dict, name: str, fetch: Callable, runner: Callable | None = None
         else:
             info["notes"].append("Slurm did not answer for this node")
     system = get(f"{BMC}/{name}/redfish/v1/Systems/1")
-    thermal = get(f"{BMC}/{name}/redfish/v1/Chassis/1/Thermal")
+    summary = get(f"{BMC}/sim/summary")  # the farm's own view, the same for every BMC dialect (issue 997); Thermal is not served by a modern one
     if isinstance(system, dict):
-        thermal = thermal if isinstance(thermal, dict) else {}
-        temps = [t.get("ReadingCelsius") for t in thermal.get("Temperatures", []) if t.get("Name") == "CPU"]
-        fans = thermal.get("Fans", [])
+        hw = summary.get(name, {}) if isinstance(summary, dict) else {}
         plan = addressing.plan(sim)
         has = name in compose.bmc_nodes(sim)  # a node whose BMC is switched off is still answered by the farm's plain port
         info["bmc"] = {"address": (f"{plan['bmc'][name]}:443 (bmc-{name} from the login node)" if has
                                    else f"none for this node (switched off); the farm answers at 127.0.0.1:{BMC_TLS_PORT} with Host bmc-{name}"),
-                       "power": system.get("PowerState"), "cpu_temp_c": temps[0] if temps else None,
-                       "fans": len(fans), "fans_failed": sum(1 for f in fans if f.get("Status", {}).get("Health") == "Critical")}
+                       "power": system.get("PowerState"), "cpu_temp_c": hw.get("temp"),
+                       "fans": hw.get("fans", 0), "fans_failed": hw.get("fans_failed", 0)}
     else:
         info["notes"].append("BMC farm did not answer")
     if info["kind"] in ("gpu", "k8s-gpu"):

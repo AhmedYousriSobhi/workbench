@@ -35,8 +35,9 @@ Every part has a fixed private address (`10.141.x.x`, standard ports; [ADR 0018]
 |---|---|---|---|
 | SSH terminal, SFTP (a Files view: `sftp alice@127.0.0.1` lists the home directory; the stock `sftp-server` as the user, no chroot), Slurm (`squeue`, `sinfo`; `sacct` needs the `accounting` part: on in a default workbench, `--with accounting` otherwise; without it sacct says accounting storage is disabled), port forwarding | `10.141.255.254:22` (fallback `127.0.0.1:2222`) | user `alice` or `bob` (from `sim.yaml`), key `secrets/ssh/id_ed25519` | merged (ADR 0011); compute nodes `cn001`... and `gpu001`... have sshd too, reached from the login node (ADR 0014). With several login nodes (`--login ssh,teleport`, ADR 0023) the table row is the first one that takes a key: `login2`... have addresses .252, .251, ... and ports 2223, ...; a `teleport` node takes no key (test the Teleport row against it) |
 | GPU usage through Grafana `/api/ds/query` | Grafana `10.141.255.21:3000` (fallback `127.0.0.1:3000`), datasource uid `prometheus`, host label `Hostname` | Viewer token in `secrets/grafana_viewer_token` | merged |
+| GPU usage without DCGM: `nvidia-smi` as a step of the user's job | `srun --jobid=N --overlap --whole ... nvidia-smi --query-gpu=... --format=csv,noheader,nounits` over SSH on the login node | as for SSH | built (issue 1002): a stand-in on the simulated GPU nodes, numbers from the GPU exporter farm, only the job's GPUs; not run live yet |
 | Jira search (`/rest/api/3/search/jql`, fallback `/rest/api/2/search`), `/myself`, `/field`; Confluence pages (`/rest/api/search?cql=`, Cloud style `/wiki/rest/api/search`) on the same address | `http://10.141.255.11:8080` (fallback `127.0.0.1:8080`) | none in mock mode | merged (ADR 0005) |
-| BMC Redfish over TLS, certificate pinning | one address per node, `10.148.0.N:443` / `10.148.100.N:443` (fallback: one listener `127.0.0.1:8443`, node chosen by the `Host: bmc-<node>` header) | `admin` and the password in `secrets/bmc_credentials` | merged (ADR 0012); plain HTTP on `:8000` also remains. Inside the cluster network (login node, containers) the BMCs also answer on the standard `bmc-<node>:443`; on the host only `8443` is published (443 needs root) |
+| BMC Redfish over TLS, certificate pinning | one address per node, `10.148.0.N:443` / `10.148.100.N:443` (fallback: one listener `127.0.0.1:8443`, node chosen by the `Host: bmc-<node>` header) | `admin` and the password in `secrets/bmc_credentials` | merged (ADR 0012); plain HTTP on `:8000` also remains. Inside the cluster network (login node, containers) the BMCs also answer on the standard `bmc-<node>:443`; on the host only `8443` is published (443 needs root). Checked with the DMTF Redfish-Service-Validator: [Redfish conformance](redfish-conformance.md). `bmc.dialect` in `sim.yaml` switches nodes to the modern `ThermalSubsystem`/`EnvironmentMetrics` resources, to exercise a client's other path |
 | BCM (`cmsh` on a head node) | the login node is the head node: `cmsh -c "device; list"` over the same SSH connection | as for SSH | built (ADR 0013); the client reads BCM with `cmsh` over SSH on the head node, not through the JSON endpoint (`bcm-mock`), so check what the login node's `cmsh` stub returns (not confirmed live); read-only, with a small interactive console (modes, list, status); node state follows bcm-mock and scenarios; the head node's events log `/var/spool/cmd/events.log` gets a line per node state change ( format from the documented shape, not verified against a real CMDaemon) |
 | Teleport (`tsh login`, `tsh ssh`, ssh through the proxy) | proxy `10.141.255.30:3080` or `teleport.workbench.test:3080` (self-signed; `--insecure`), optional part: `benchctl up --with teleport` | identity file per user in `secrets/teleport/identity/`, or a password and one-time code set up through `benchctl add invite <user>` | built, review (ADR 0020): agentless OpenSSH nodes; with the k8s part also `tsh kube` (ADR 0083, docs/guides/teleport-kube.md); not simulated: agent extras, web/DB access. Your `tsh` major must not be newer than `teleport.version` |
 | Kubernetes (`kubectl` over the SSH session: `get nodes\|pods\|events`, `get --raw /readyz`, `auth can-i`, `describe`, `logs`) | the login node: `kubectl` as `alice` or `bob` with `~/.kube/config` (read-only, cluster-wide) and `~/.kube/limited.yaml` (namespace `team-a` only), both mode 600 and owned by the user; the API server `https://10.141.255.40:6443` (fallback `127.0.0.1:6443`); optional part: `benchctl up --with k8s` | the kubeconfigs above (tokens in `secrets/k8s/`); the host copy `secrets/k8s/admin.kubeconfig` is for you, never for a client | built, review (ADR 0034): a real API server, scheduler and controller manager; the nodes (`kcn001`, `kgpu001`...) are KWOK fakes with `nvidia.com/gpu` and GPU Feature Discovery labels, so pods never really run: no real pod logs, but `kubectl logs` answers canned kubelet log files (`--tail`, `--limit-bytes`, `--timestamps` and `--previous` work; `crashloop` in `team-b` has a previous run; the limited user has no `pods/log` right, so it is refused; issues 872 and 760), no `exec`; metrics-server v0.9.1 serves the metrics API (`kubectl top`, `nodes.metrics.k8s.io`; usage comes from the pods' `kwok.x-k8s.io/usage-cpu` and `usage-memory` annotations; issue 382; scenario `k8s-metrics-down` stops it so the API answers 503, then starts it); every node reports the API server's version as its kubelet version (a real `vX.Y.Z`, so skew can be judged); every read the client makes is listed under "Kubernetes reads, one by one"; failing pods get their status from KWOK stages. With `--login ssh:slurm,ssh:k8s` the Kubernetes entry is the k-login (`login2`) and the Slurm entry the s-login. **Exercised:** `benchctl export profile` run through the client's own profile importer (the Kubernetes entry gets `k8s`: enabled, interval, workload signals, `poolLabel pool`; host and kubeconfig stay yours), and the commands it runs (`get nodes -o json`, `get pods -A`, `get events -A`, `get --raw /readyz?verbose`, `/version`, `auth can-i`, `config view --minify`, `describe pod`, Deployments, Jobs, PVCs, DaemonSets, ResourceQuotas, HPAs) as `alice` over SSH on the k-login: all answer; the metrics API answered 404 then (before issue 382; it now answers 200 for the viewer, written and unit-tested, not yet run live). **Not exercised:** the client's own screens (Discover step, Nodes and GPUs tabs, notifications): they need the desktop app, run by you |
@@ -161,7 +162,7 @@ The second fails because the plugin says `interactiveMode: Always`: the Kubernet
 - **Host key:** the first connection needs the client's trust-on-first-use confirmation. `up` keeps the same host key across restarts, so the pin stays valid.
 - **Slurm:** the client's refresh runs fixed `squeue` and `sinfo` commands. Submit work as `alice` so there is something to show: `sbatch --wrap="sleep 300" -p cpu` (add `-p gpu --gres=gpu:2` for GPUs).
 - **Notifications:** off by default per cluster for Slurm, Kubernetes, storage and BCM. Switch notify on in the client for each cluster before a scenario, or it shows no notice. Reachability, SSH and Teleport-expiry notices need no opt-in.
-- **GPU panel:** set the datasource uid to `prometheus`, the host label to `Hostname`, and the Viewer token. Per-job GPU usage appears only while the SSH user has a running job, and the GPUs of that job read busy (the others idle).
+- **GPU panel:** set the datasource uid to `prometheus`, the host label to `Hostname`, and the Viewer token. Per-job GPU usage appears only while the SSH user has a running job, and the GPUs of that job read busy (the others idle). Without the Grafana token the client samples the job with `nvidia-smi` instead; the simulated GPU nodes answer it with the job's GPUs only (issue 1002).
 - **Jira:** base URL `http://10.141.255.11:8080`. A client that refuses plain HTTP for a non-local host uses the fallback `http://127.0.0.1:8080`.
 - **Drain a node** for the node-issues view: `docker exec <slurmctld container> scontrol update nodename=cn004 state=drain reason="test"`, then `state=resume`.
 
@@ -310,6 +311,34 @@ benchctl load on --personas --day 600
 `--day 600` squeezes a simulated day into 600 real seconds. Arrivals follow a curve: busiest at 14:00, quiet at night, and the ml-trainer peaks at 22:00. The queue grows and drains within minutes.
 
 Add `--seed N` for repeatable arrivals.
+
+### Make jobs use real CPU and memory
+
+By default every job is a `sleep`: Slurm shows it running, but the node's CPU and memory stay flat. To make node load and memory follow the jobs, run small, bounded `stress-ng` work instead:
+
+```bash
+benchctl load on --work stress
+benchctl submit cn001 --duration 120 --work stress
+```
+
+Each stress job:
+- runs for its own length and then ends, before its Slurm time limit;
+- uses one CPU worker at 25% load by default;
+- holds up to 32 MB of memory, and less on a node that is already fuller, so jobs that share a node never fill it.
+
+The job sits inside the node's memory limit, which the profile budget already counts, so the governor's level does not rise. A node built before stress-ng was added sleeps instead; run `benchctl up` to rebuild it.
+
+To make stress the default for every job, or to change the limits, uncomment the `jobs:` block in `sim.yaml`:
+
+```yaml
+jobs:
+  work: stress      # sleep | stress; --work sleep still gives a sleep job
+  mem_mb: 32        # most memory one job holds, 0 to 1024 (never more than a quarter of the node's job_memory_mb)
+  cpu_load: 25      # percent load of each CPU worker, 1 to 100
+  cpu_workers: 1    # CPU workers per job, 1 to 8 (never more than the job's CPUs)
+```
+
+To watch a node follow its jobs, read its memory in bytes: `benchctl exec cn001 -- cat /sys/fs/cgroup/memory.current`.
 
 ### Add engineers working tickets
 

@@ -98,3 +98,32 @@ node states and a slurmctld outage. `down`, `drain`, `resume` and `slurmctld_res
   reserved, fail, a job pending on maintenance; all undone at 120 s) and SC-61 `slurmctld-outage` (60 s, a running job survives it).
 - **Not verified** when decided: the live behaviour (flag names in `StateComplete`, the pending reason text, `squeue` on the login node during the outage) is
   from SchedMD's man pages and common reports; `tests/real/test_slurm_node_states_real.py` checks it and has not been run yet.
+
+## Addendum: bounded stress-ng jobs (issue 233)
+Decided 2026-12-02 (autonomous session; the defaults below are open to the owner's review). A synthetic job can run `stress-ng` instead of `sleep`,
+so a node's CPU and memory follow its jobs, not only its Slurm state. **Opt-in; the default stays `sleep`.**
+- **Switch**: `benchctl load on --work stress` and `benchctl submit NODE --work stress`; or `jobs: {work: stress}` in `sim.yaml`, which the flag
+  overrides (`--work sleep`). The governor's `submit-job` takes an optional `work`, `sleep` or `stress` only (SPEC 4a, W-3), and passes `--work` on;
+  the page sends none yet, so its jobs follow `sim.yaml`.
+- **One job script**: `job_wrap`/`stress_wrap` in `images/login/user_sim.py` (stdlib, copied in with `docker cp`, so no rebuild of the login node).
+  `benchctl/workload.py` loads that file for `submit`, so the simulator and `submit` cannot drift.
+- **Time**: `stress-ng --timeout` is the job's own length, which is under its `--time` (minutes rounded up plus one or two), so Slurm never has to
+  kill it. A failing persona job runs a quarter of its length, then exits 1, as with `sleep`; a stress job that ends on its own exits 0.
+- **CPU**: `min(cpus, cpu_workers)` workers at `cpu_load` percent; defaults 1 worker at 25%, so a job costs at most a quarter of a host core. The
+  node containers have no CPU limit and about 12 jobs run at once at the default rate and length, so a worker per allocated CPU at 100% would
+  saturate the workstation and slow the client under test. `cpu_load` 1 to 100, `cpu_workers` 1 to 8.
+- **Memory**: one `--vm` worker that touches its pages once and then waits (`--vm-hang 0`: memory without a second busy core). Its size is the
+  smallest of `mem_mb` (default 32, 0 to 1024), a quarter of the node's `job_memory_mb` (default 128; checked in `benchctl`), and, read by the job
+  when it starts, a quarter of what the node container has free above 32 MB (`memory.max - memory.current` of its own cgroup). Jobs sharing a
+  node each take a quarter of what is left, so together they never fill it; under 4 MB the job runs its CPU worker only. The node's job room is
+  already in its limit and in the declared per-node cost (`memory.PER_NODE_MB["slurmd"]`), so stress jobs stay inside the profile budget (G2).
+  No `--mem` is added to `sbatch`: that would change scheduling for every job.
+- **Ladder**: the governor watches host memory and PSI; stress memory stays inside node limits that admission already counted, and no node
+  reaches its limit (no OOM, no reclaim stall), so the default bounds do not raise the level. Should a node still run out, the job has raised
+  its own `oom_score_adj` to 1000 and runs `--oomable`, so the kernel kills the stress worker, not slurmd, and it does not restart. At L1 the
+  simulator still stops new arrivals (the flag, issue 476); at L2+ the governor freezes containers, stress jobs with them.
+- **Old images**: `stress-ng` is in `images/node-base`'s single apt layer (ADR 0014 addendum). A node built before it has no `stress-ng`; the job
+  then sleeps for its length, so `--work stress` never breaks the queue. The image size it adds (its Ubuntu package depends on a few graphics libraries) is not measured yet; it costs disk, not memory.
+- **Not done**: `time_dilation` (C-13) is not applied to the simulator's job lengths, as before; scenario `submit:` steps and the page's Workload
+  card have no `work` choice of their own yet (they follow `sim.yaml` `jobs.work`). Unit-tested with a stand-in `stress-ng` and a fake cgroup (it charges only `--vm-bytes`: that stress-ng's own processes fit in the 32 MB
+  reserve is checked only by the live test); `tests/real/test_stress_jobs_real.py` is written and not run; the image with stress-ng is not built in this change.

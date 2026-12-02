@@ -12,6 +12,33 @@ from . import addressing, mig, nodes, storage
 FILE = "inventory.json"
 VERSION = 1
 
+# Which thermal and power resources a node's BMC serves (issue 997, ADR 0012 addendum): legacy Chassis/1/Thermal and Power
+# (what workbench always served), modern ThermalSubsystem and EnvironmentMetrics, or both. `bmc.dialect` in sim.yaml is one
+# of these for every node, or a mapping by node kind (a kind left out is legacy), so one cluster can mix vendors.
+DIALECTS = ("legacy", "modern", "both")
+DIALECT_KINDS = ("compute", "gpu", "k8s-cpu", "k8s-gpu", "real-gpu")
+
+
+class BmcDialectError(ValueError):
+    pass
+
+
+def dialect_of(sim: dict, kind: str) -> str:
+    """The BMC dialect of a node of this kind: `bmc.dialect` (a name, or a mapping by kind), legacy when unset."""
+    cfg = (sim.get("bmc") or {}).get("dialect", "legacy")
+    return str(cfg.get(kind, "legacy")) if isinstance(cfg, dict) else str(cfg)
+
+
+def dialect_problems(sim: dict) -> list[str]:
+    """One message per wrong value of `bmc.dialect`, before anything is written."""
+    cfg = (sim.get("bmc") or {}).get("dialect", "legacy")
+    names = ", ".join(DIALECTS)
+    if isinstance(cfg, dict):
+        out = [f"bmc.dialect: {k!r} is not a node kind; use {', '.join(DIALECT_KINDS)}" for k in cfg if k not in DIALECT_KINDS]
+        return out + [f"bmc.dialect.{k} must be one of {names}, not {v!r}" for k, v in cfg.items()
+                      if k in DIALECT_KINDS and v not in DIALECTS]
+    return [] if cfg in DIALECTS else [f"bmc.dialect must be one of {names} (or a mapping by node kind), not {cfg!r}"]
+
 
 def gpu_uuid(node: str, index: int) -> str:
     return f"GPU-{node}-{index:02d}"
@@ -52,7 +79,7 @@ def _machine(name: str, kind: str, sim: dict, groups: dict[str, dict]) -> dict:
         shape = {"cpus": int(g.get("cpus", 8)), "memory_mb": int(g.get("memory_gb", 32)) * 1024}
         gpus, gpu_type = int(g.get("gpus", 0)), str(g.get("gpu_type", "")).lower() if g.get("gpus") else ""
     out = {"name": name, "kind": kind, **shape, "gpus": gpus, "gpu_type": gpu_type, "serial": serial(name),
-           "gpu_uuids": [gpu_uuid(name, i) for i in range(gpus)]}
+           "gpu_uuids": [gpu_uuid(name, i) for i in range(gpus)], "bmc_dialect": dialect_of(sim, kind)}
     if kind == "real-gpu":  # BCM category gpu at the node's own address; the BMC shows the model (issue 431)
         out |= {"category": "gpu", "gpu_model": str(sim["real_gpu"].get("model", "")), "ip": addressing.REAL_GPU_IP}
     if kind == "gpu" and (typed := mig.shape(sim, name)):  # MIG-style typed GRES: the inventory carries the shape Slurm advertises (issue 546)

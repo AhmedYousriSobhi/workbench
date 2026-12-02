@@ -28,6 +28,12 @@ partitions:
   - {name: cpu, nodes: compute}
   - {name: gpu, nodes: gpu}
 
+# jobs:                 # what a synthetic job runs (benchctl load on, benchctl submit; issue 233, ADR 0006 addendum); these are the defaults
+#   work: sleep         # sleep | stress (stress-ng, so node CPU and memory follow the job); --work overrides it per command
+#   mem_mb: 32          # stress: most memory one job holds, 0 to 1024; never above a quarter of job_memory_mb, nor of the node's free room
+#   cpu_load: 25        # stress: percent load of each CPU worker, 1 to 100
+#   cpu_workers: 1      # stress: CPU workers per job, 1 to 8 (never more than the job's --cpus)
+
 # topology:             # optional real Slurm topology (topology.conf, issue 543, docs/guides/topology.md); nodes are spread round-robin over the leaves
 #   plugin: tree        # tree | block
 #   spines: 1
@@ -75,6 +81,7 @@ bcm:
 
 bmc:
   per_node: true   # one BMC address per node (ADR 0018); a workbench selection can limit which nodes (--bmc-nodes)
+  # dialect: legacy   # Thermal/Power (default) | modern (ThermalSubsystem/EnvironmentMetrics) | both; or by kind: {compute: legacy, gpu: modern} (issue 997)
 
 # storage:               # declared mounts and a shared scratch (issue 461, ADR 0078, docs/guides/storage.md); without it /home (NFS) and /scratch (Lustre, shared) apply
 #   mounts:
