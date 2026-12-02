@@ -139,6 +139,8 @@ def generate(sim: dict, profile: dict) -> dict:
         raise slurmver.SlurmVersionError("; ".join(bad))
     if bad := topology.problems(sim, profile.get("compute_nodes")):  # one message per condition, before anything is written (issue 543)
         raise topology.TopologyError("; ".join(bad))
+    if bad := hwinventory.dialect_problems(sim):  # issue 997
+        raise hwinventory.BmcDialectError("; ".join(bad))
     services: dict = {}
     for group in profile["groups"]:
         for name, (image, mem, prio) in CATALOG.get(group, {}).items():

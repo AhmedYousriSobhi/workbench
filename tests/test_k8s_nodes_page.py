@@ -63,11 +63,12 @@ def test_describe_node_reads_a_kubernetes_node():
     def fetch(url, timeout=2.0):
         if "redfish/v1/Systems" in url:
             return {"PowerState": "Off"}
-        if "Thermal" in url:
-            return {"Temperatures": [{"Name": "CPU", "ReadingCelsius": 18}], "Fans": []}
+        if url.endswith("/sim/summary"):
+            return {"kgpu001": {"power": "Off", "temp": 18.0, "fans": 6, "fans_failed": 0}}
         return "DCGM_FI_DEV_GPU_UTIL{gpu=\"0\",node=\"kgpu001\"} 0\n"
     info = describe.gather(ON, "kgpu001", fetch, lambda c: pytest.fail("a Kubernetes node is no container"), kube_fetch=api(not_ready={"kgpu001"}))
     assert info["kind"] == "k8s-gpu" and info["kubernetes"]["state"] == "NotReady" and info["bmc"]["power"] == "Off"
+    assert info["bmc"]["cpu_temp_c"] == 18.0 and info["bmc"]["fans"] == 6
     assert "container" not in info and "slurm" not in info and "ssh" not in info and info["gpus"]["count"] == 8
     text = describe.render(info)
     assert "Kubernetes:  NotReady" in text and "kubectl describe node kgpu001" in text

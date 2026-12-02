@@ -71,3 +71,59 @@ passed before the fault, and a Jira check passed on tickets left by an earlier r
   an empty snapshot.
 - **Survive scenarios**: SC-19, SC-21, SC-44 and SC-39 assert after the fault. SC-20 asserts what happens (`down*` after `SlurmdTimeout`, job requeued), not
   that the job survives.
+
+## Addendum: node states beyond drain and a controller outage (issue 999)
+Decided 2026-12-02, autonomously (the owner asked for defaults, recorded here and in the PR). Roadmap #69 asked for down, fail, reserved and maintenance
+node states and a slurmctld outage. `down`, `drain`, `resume` and `slurmctld_restart` were already built; this adds the rest to target `slurm`:
+- **Steps**: `fail: [nodes]` (`scontrol update state=FAIL reason=...`, cleared by the existing `resume`); `maint: [nodes]` and `reserve: [nodes]`
+  (`scontrol create reservation`, names `workbench_maint` and `workbench_resv`, `flags=maint,ignore_jobs` and `flags=ignore_jobs`, `users=root` as in
+  SchedMD's maintenance example, `starttime=now`); `unreserve: true` deletes both; `slurmctld_stop: true` / `slurmctld_start: true` stop and start the
+  controller's container (slurmctld is its main process, as for `slurmctld_restart`).
+- **Defaults**: a reservation ends by itself after `duration` (default 1 h, 1 min to 24 h, rounded up to minutes), so a run stopped half-way heals; `maint` and
+  `reserve` delete their own reservation first, so a rerun never meets a duplicate name, and one of each exists at a time; a delete that fails is fine when
+  `scontrol show reservation` was read (exit 0, or `No reservations in the system`, which may exit 1) and no longer lists the name (the delete's
+  error wording is not relied on; an unreachable controller is not "gone"); `slurmctld_start` waits up to 90 s for `scontrol ping`
+  (as `teleport_outage: false` waits for Teleport), so later steps and expectations do not race the controller; `ignore_jobs` so a node with jobs can be
+  reserved (the jobs keep running).
+- **Host CLI only**: the keys are not added to the governor's `node-state` or `slurm-step` verbs. The page's player skips them with a reason (SPEC W-3),
+  and `validate` refuses a step that mixes them with a key the page plays, so a page run never plays half a step. `disruptive()` counts the outage (GV-9).
+  A config lab run (`lab_scenario.STEP_KEYS`) does not take them.
+- **Expectations**: `slurm.node_state` already matches `fail`, `maint` and `reserved` as substrings of `sinfo %T`, but `%T` shows only the base state of a
+  node that still runs jobs (`mixed`), so `slurm.node_state` takes `flags: true`: `state` must then be one of the flags of `sinfo -O StateComplete`
+  (`mixed+maintenance+reserved`: StateComplete spells `maintenance` out, seen live on 2026-12-02; it also matches as `maint`, the word `sinfo %T` prints). `slurm.job_state` takes an optional `reason` (substring of squeue `%R`), looking the job up by the name `submit` gives it
+  (`wb-NODE`): `squeue -w` lists only jobs allocated to the node, and a pending one has none. These are arguments of existing kinds, not new kinds: a new kind
+  needs words in the page's `expectWords()` (`tests/test_step_words.py`). The new step keys read as sentences on the Test run tab and in
+  `export test-report` (issue 1005: the same words in `testrunmodel.js` and `benchctl/testwords.py`; `job_state` names its `reason`). The outage scenario asserts the recovery through `slurmctld_start` itself (it fails when `scontrol ping` never answers).
+- **Scenarios**: two, not one, because an outage in the middle of the node-state scenario would break its expectations: SC-60 `slurm-node-states` (maint,
+  reserved, fail, a job pending on maintenance; all undone at 120 s) and SC-61 `slurmctld-outage` (60 s, a running job survives it).
+- **Not verified** when decided: the live behaviour (flag names in `StateComplete`, the pending reason text, `squeue` on the login node during the outage) is
+  from SchedMD's man pages and common reports; `tests/real/test_slurm_node_states_real.py` checks it and has not been run yet.
+
+## Addendum: bounded stress-ng jobs (issue 233)
+Decided 2026-12-02 (autonomous session; the defaults below are open to the owner's review). A synthetic job can run `stress-ng` instead of `sleep`,
+so a node's CPU and memory follow its jobs, not only its Slurm state. **Opt-in; the default stays `sleep`.**
+- **Switch**: `benchctl load on --work stress` and `benchctl submit NODE --work stress`; or `jobs: {work: stress}` in `sim.yaml`, which the flag
+  overrides (`--work sleep`). The governor's `submit-job` takes an optional `work`, `sleep` or `stress` only (SPEC 4a, W-3), and passes `--work` on;
+  the page sends none yet, so its jobs follow `sim.yaml`.
+- **One job script**: `job_wrap`/`stress_wrap` in `images/login/user_sim.py` (stdlib, copied in with `docker cp`, so no rebuild of the login node).
+  `benchctl/workload.py` loads that file for `submit`, so the simulator and `submit` cannot drift.
+- **Time**: `stress-ng --timeout` is the job's own length, which is under its `--time` (minutes rounded up plus one or two), so Slurm never has to
+  kill it. A failing persona job runs a quarter of its length, then exits 1, as with `sleep`; a stress job that ends on its own exits 0.
+- **CPU**: `min(cpus, cpu_workers)` workers at `cpu_load` percent; defaults 1 worker at 25%, so a job costs at most a quarter of a host core. The
+  node containers have no CPU limit and about 12 jobs run at once at the default rate and length, so a worker per allocated CPU at 100% would
+  saturate the workstation and slow the client under test. `cpu_load` 1 to 100, `cpu_workers` 1 to 8.
+- **Memory**: one `--vm` worker that touches its pages once and then waits (`--vm-hang 0`: memory without a second busy core). Its size is the
+  smallest of `mem_mb` (default 32, 0 to 1024), a quarter of the node's `job_memory_mb` (default 128; checked in `benchctl`), and, read by the job
+  when it starts, a quarter of what the node container has free above 32 MB (`memory.max - memory.current` of its own cgroup). Jobs sharing a
+  node each take a quarter of what is left, so together they never fill it; under 4 MB the job runs its CPU worker only. The node's job room is
+  already in its limit and in the declared per-node cost (`memory.PER_NODE_MB["slurmd"]`), so stress jobs stay inside the profile budget (G2).
+  No `--mem` is added to `sbatch`: that would change scheduling for every job.
+- **Ladder**: the governor watches host memory and PSI; stress memory stays inside node limits that admission already counted, and no node
+  reaches its limit (no OOM, no reclaim stall), so the default bounds do not raise the level. Should a node still run out, the job has raised
+  its own `oom_score_adj` to 1000 and runs `--oomable`, so the kernel kills the stress worker, not slurmd, and it does not restart. At L1 the
+  simulator still stops new arrivals (the flag, issue 476); at L2+ the governor freezes containers, stress jobs with them.
+- **Old images**: `stress-ng` is in `images/node-base`'s single apt layer (ADR 0014 addendum). A node built before it has no `stress-ng`; the job
+  then sleeps for its length, so `--work stress` never breaks the queue. The image size it adds (its Ubuntu package depends on a few graphics libraries) is not measured yet; it costs disk, not memory.
+- **Not done**: `time_dilation` (C-13) is not applied to the simulator's job lengths, as before; scenario `submit:` steps and the page's Workload
+  card have no `work` choice of their own yet (they follow `sim.yaml` `jobs.work`). Unit-tested with a stand-in `stress-ng` and a fake cgroup (it charges only `--vm-bytes`: that stress-ng's own processes fit in the 32 MB
+  reserve is checked only by the live test); `tests/real/test_stress_jobs_real.py` is written and not run; the image with stress-ng is not built in this change.

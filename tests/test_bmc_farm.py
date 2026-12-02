@@ -240,7 +240,7 @@ def test_summary_answers_every_node_in_one_call_and_follows_injection(server):
     assert set(s) == set(nodes) and all(v["power"] == "On" and v["fans_failed"] == 0 and v["temp"] < 90 for v in s.values())
     n = next(iter(nodes))
     call(f"{base}/sim/inject", {"node": n, "temp": 93, "fan_fail": 2})
-    assert call(f"{base}/sim/summary")[n] == {"power": "On", "temp": 93.0, "fans_failed": 2}
+    assert call(f"{base}/sim/summary")[n] == {"power": "On", "temp": 93.0, "fans": bmc.FANS, "fans_failed": 2}
     call(f"{base}/sim/inject", {"node": n, "power": "Off"})
     assert call(f"{base}/sim/summary")[n]["power"] == "Off" and call(f"{base}/sim/summary")[n]["temp"] == 18.0
     assert call(f"{base}/sim/stats")["requests"] == 0  # /sim/ is not client traffic
@@ -258,3 +258,147 @@ def test_the_event_log_keeps_the_last_entries_and_never_reuses_an_id(monkeypatch
     other = next(m for m in nodes if m != n)
     farm.event(other, "first")
     assert farm.log[other][0]["Id"] == "1"  # each node counts on its own
+
+
+# --- Redfish conformance (issue 230): what the DMTF Redfish-Service-Validator checks first, kept hermetic here --------
+
+def walk(base, headers):
+    """Every resource reachable from the service root by @odata.id links: {path: body}."""
+    seen, todo = {}, ["/redfish/v1/"]
+    while todo:
+        path = todo.pop()
+        if path in seen:
+            continue
+        status, hdrs, body = raw(base + path, headers=headers)
+        assert status == 200 and hdrs["OData-Version"] == "4.0", path
+        seen[path] = body
+        stack = [body]
+        while stack:
+            v = stack.pop()
+            if isinstance(v, dict):
+                link = v.get("@odata.id")
+                if isinstance(link, str) and v is not body and "#" not in link:
+                    todo.append(link)
+                stack.extend(v.values())
+            elif isinstance(v, list):
+                stack.extend(v)
+    return seen
+
+
+def test_every_linked_resource_answers_with_its_schema_type(secure):
+    base, nodes = secure
+    n = next(iter(nodes))
+    call(f"{base}/sim/inject", {"node": n, "temp": 95, "event": "PSU 2 lost"})
+    h, _ = login(base, f"bmc-{n}")
+    seen = walk(base, h)
+    assert len(seen) >= 20 and any("/Entries/" in p for p in seen) and any("/Sessions/" in p for p in seen)
+    for path, body in seen.items():
+        assert body["@odata.type"] == bmc.odata_type(path.removeprefix("/redfish/v1")), path
+        assert body["@odata.id"].rstrip("/") == path.rstrip("/") and body["Name"], path
+        if not body["@odata.type"].split(".")[0].endswith("Collection"):
+            assert body["Id"], path
+        else:
+            assert body["Members@odata.count"] == len(body["Members"]), path
+
+
+def test_array_members_carry_member_ids_and_log_entries_their_type(secure):
+    base, nodes = secure
+    n = next(iter(nodes))
+    call(f"{base}/sim/inject", {"node": n, "fan_fail": 1})
+    h, _ = login(base, f"bmc-{n}")
+    t = raw(f"{base}/redfish/v1/Chassis/1/Thermal", headers=h)[2]
+    assert [f["MemberId"] for f in t["Fans"]] == [str(i) for i in range(bmc.FANS)]
+    assert t["Fans"][0]["@odata.id"] == "/redfish/v1/Chassis/1/Thermal#/Fans/0"
+    assert raw(f"{base}/redfish/v1/Chassis/1/Power", headers=h)[2]["PowerControl"][0]["MemberId"] == "0"
+    entry = raw(f"{base}/redfish/v1/Systems/1/LogServices/Log/Entries", headers=h)[2]["Members"][0]
+    assert entry["EntryType"] == "Event" and entry["@odata.type"].startswith("#LogEntry.")
+    assert raw(base + entry["@odata.id"], headers=h)[2] == entry
+
+
+def test_sessions_are_listed_by_id_and_never_show_a_token(secure):
+    base, _ = secure
+    h, where = login(base)
+    coll = raw(f"{base}/redfish/v1/SessionService/Sessions", headers=h)[2]
+    assert {"@odata.id": where} in coll["Members"] and coll["Members@odata.count"] == 1
+    one = raw(base + where, headers=h)[2]
+    assert one["UserName"] == "ops" and one["@odata.type"].startswith("#Session.")
+    assert h["X-Auth-Token"] not in json.dumps(coll) + json.dumps(one)
+    with pytest.raises(HTTPError) as e:
+        raw(f"{base}/redfish/v1/SessionService/Sessions/nope", headers=h)
+    assert e.value.code == 404
+
+
+def test_metadata_version_and_odata_documents_are_open(secure):
+    base, _ = secure
+    with urlopen(f"{base}/redfish/v1/$metadata", timeout=5) as r:
+        xml = r.read().decode()
+        assert r.headers["Content-Type"] == "application/xml" and r.headers["OData-Version"] == "4.0"
+    used = {t.split(".")[0].lstrip("#") for t in [*bmc.TYPES.values(), *bmc.MEMBER_TYPES.values()]}
+    assert all(f'Namespace="{n}"' in xml for n in used)
+    assert raw(f"{base}/redfish")[2] == {"v1": "/redfish/v1/"}
+    assert {v["url"] for v in raw(f"{base}/redfish/v1/odata")[2]["value"]} >= {"/redfish/v1/Systems", "/redfish/v1/Chassis"}
+    # the next request on the same server is JSON again (the content type is reset per request)
+    assert raw(f"{base}/redfish/v1")[1]["Content-Type"] == "application/json"
+
+
+def test_odata_type_of_unknown_and_nested_paths():
+    assert bmc.odata_type("Systems/1") == "#ComputerSystem.v1_20_0.ComputerSystem"
+    assert bmc.odata_type("Systems/1/LogServices/Log/Entries/7").startswith("#LogEntry.")
+    assert bmc.odata_type("Systems/1/LogServices/Log/Entries/7/x") is None and bmc.odata_type("Nope") is None
+
+
+# --- BMC dialects (issue 997): legacy Thermal/Power, modern ThermalSubsystem/EnvironmentMetrics, or both ---------------
+
+def dialect_farm(dialect):
+    nodes = {n: {**v, "bmc_dialect": dialect} for n, v in bmc.load_nodes(inv(ROOT / "sim.yaml")).items()}
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), bmc.make_handler(bmc.Farm(nodes), bmc.Sessions(("ops", "pw"))))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, f"http://127.0.0.1:{srv.server_port}", next(iter(nodes))
+
+
+@pytest.mark.parametrize("dialect,legacy,modern", [("legacy", True, False), ("modern", False, True), ("both", True, True)])
+def test_the_chassis_links_and_serves_its_dialect_only(dialect, legacy, modern):
+    srv, base, n = dialect_farm(dialect)
+    try:
+        h, _ = login(base, f"bmc-{n}")
+        chassis = raw(f"{base}/redfish/v1/Chassis/1", headers=h)[2]
+        assert ("Thermal" in chassis and "Power" in chassis) is legacy
+        assert ("ThermalSubsystem" in chassis and "EnvironmentMetrics" in chassis) is modern
+        for path, want in (("Chassis/1/Thermal", legacy), ("Chassis/1/Power", legacy),
+                           ("Chassis/1/ThermalSubsystem", modern), ("Chassis/1/EnvironmentMetrics", modern)):
+            if want:
+                assert raw(f"{base}/redfish/v1/{path}", headers=h)[0] == 200, path
+            else:
+                with pytest.raises(HTTPError) as e:  # the 404 a real BMC of the other dialect sends: a client falls back
+                    raw(f"{base}/redfish/v1/{path}", headers=h)
+                assert e.value.code == 404, path
+        seen = walk(base, h)  # every link of this dialect answers, typed
+        assert len(seen) >= 20
+        assert all(b["@odata.type"] == bmc.odata_type(p.removeprefix("/redfish/v1")) for p, b in seen.items())
+    finally:
+        srv.shutdown()
+
+
+def test_modern_resources_read_like_a_client_and_follow_faults():
+    srv, base, n = dialect_farm("modern")
+    try:
+        call(f"{base}/sim/inject", {"node": n, "temp": 95, "fan_fail": 2})
+        h, _ = login(base, f"bmc-{n}")
+        get = lambda path: raw(base + path, headers=h)[2]
+        sub = get(get("/redfish/v1/Chassis/1")["ThermalSubsystem"]["@odata.id"])
+        temps = get(sub["ThermalMetrics"]["@odata.id"])["TemperatureReadingsCelsius"]
+        assert temps[0] == {"DeviceName": "CPU", "Reading": 95.0}
+        fans = [get(m["@odata.id"]) for m in get(sub["Fans"]["@odata.id"])["Members"]]
+        assert len(fans) == bmc.FANS and [f["Status"]["Health"] for f in fans[:3]] == ["Critical", "Critical", "OK"]
+        assert fans[0]["SpeedPercent"]["Reading"] == 0 and 0 < fans[2]["SpeedPercent"]["Reading"] <= 100
+        assert get("/redfish/v1/Chassis/1/EnvironmentMetrics")["PowerWatts"]["Reading"] >= 300
+        call(f"{base}/sim/inject", {"node": n, "power": "Off"})
+        assert get("/redfish/v1/Chassis/1/EnvironmentMetrics")["PowerWatts"]["Reading"] == 0
+        assert get(f"{sub['Fans']['@odata.id']}/Fan3")["SpeedPercent"]["SpeedRPM"] == 0
+    finally:
+        srv.shutdown()
+
+
+def test_an_inventory_without_a_dialect_is_legacy(tmp_path):
+    (tmp_path / "i.json").write_text(json.dumps({"nodes": [{"name": "cn001", "gpus": 0, "memory_mb": 1024, "cpus": 2, "serial": "S"}]}))
+    assert bmc.load_nodes(tmp_path / "i.json")["cn001"]["bmc_dialect"] == "legacy"

@@ -5,8 +5,10 @@ GET  /<node>/redfish/v1/{,Systems/1,Chassis/1,Chassis/1/Thermal,Chassis/1/Power,
 POST /<node>/redfish/v1/Systems/1/Actions/ComputerSystem.Reset   {"ResetType": "ForceOff|On|..."}
 Over TLS (:8443, how a real client sees a BMC) each node answers at the standard /redfish/v1 and is chosen by the
 Host header: bmc-<node> or <node>, e.g. the compose-network alias bmc-cn001; any other Host gets the first node.
-Everything but the service root needs a session (POST /redfish/v1/SessionService/Sessions, X-Auth-Token) or Basic
-auth with the account in the credentials file; with no file, auth is off.
+Everything but the service root, /redfish, $metadata and /redfish/v1/odata needs a session (POST
+/redfish/v1/SessionService/Sessions, X-Auth-Token) or Basic auth with the account in the credentials file; with no file,
+auth is off. Every resource carries its DMTF @odata.type and every answer OData-Version: 4.0; the DMTF
+Redfish-Service-Validator passes it (issue 230, docs/guides/redfish-conformance.md).
 
 GET  /sim/summary  {node: {"power", "temp", "fans_failed"}} for every node in one answer (the page's one call per snapshot, issue 450)
 POST /sim/tls  {"expired": true|false}: present an expired certificate (or the good one again) on the TLS ports
@@ -33,10 +35,79 @@ FIRMWARE = {"BMC": ("BMC firmware", "2.4.0"), "BIOS": ("BIOS", "1.0.0")}
 RESET_TO = {"On": "On", "ForceOn": "On", "ForceOff": "Off", "GracefulShutdown": "Off",
             "ForceRestart": "On", "GracefulRestart": "On", "PowerCycle": "On"}
 
+# @odata.type of every resource (issue 230): DMTF schema versions from the DSP8010 bundle, checked with the DMTF
+# Redfish-Service-Validator (docs/guides/redfish-conformance.md). A path with a numeric last segment under these
+# prefixes is a member of that collection.
+TYPES = {
+    "": "#ServiceRoot.v1_15_0.ServiceRoot",
+    "Systems": "#ComputerSystemCollection.ComputerSystemCollection",
+    "Systems/1": "#ComputerSystem.v1_20_0.ComputerSystem",
+    "Systems/1/LogServices": "#LogServiceCollection.LogServiceCollection",
+    "Systems/1/LogServices/Log": "#LogService.v1_4_0.LogService",
+    "Systems/1/LogServices/Log/Entries": "#LogEntryCollection.LogEntryCollection",
+    "Chassis": "#ChassisCollection.ChassisCollection",
+    "Chassis/1": "#Chassis.v1_22_0.Chassis",
+    "Chassis/1/Thermal": "#Thermal.v1_7_1.Thermal",
+    "Chassis/1/Power": "#Power.v1_7_1.Power",
+    "Chassis/1/ThermalSubsystem": "#ThermalSubsystem.v1_3_0.ThermalSubsystem",
+    "Chassis/1/ThermalSubsystem/Fans": "#FanCollection.FanCollection",
+    "Chassis/1/ThermalSubsystem/ThermalMetrics": "#ThermalMetrics.v1_3_0.ThermalMetrics",
+    "Chassis/1/EnvironmentMetrics": "#EnvironmentMetrics.v1_3_0.EnvironmentMetrics",
+    "Managers": "#ManagerCollection.ManagerCollection",
+    "Managers/1": "#Manager.v1_17_0.Manager",
+    "UpdateService": "#UpdateService.v1_11_0.UpdateService",
+    "UpdateService/FirmwareInventory": "#SoftwareInventoryCollection.SoftwareInventoryCollection",
+    "AccountService": "#AccountService.v1_12_0.AccountService",
+    "AccountService/Accounts": "#ManagerAccountCollection.ManagerAccountCollection",
+    "AccountService/Accounts/1": "#ManagerAccount.v1_10_0.ManagerAccount",
+    "SessionService": "#SessionService.v1_1_8.SessionService",
+    "SessionService/Sessions": "#SessionCollection.SessionCollection",
+}
+MEMBER_TYPES = {"UpdateService/FirmwareInventory/": "#SoftwareInventory.v1_9_0.SoftwareInventory",
+                "Systems/1/LogServices/Log/Entries/": "#LogEntry.v1_15_0.LogEntry",
+                "SessionService/Sessions/": "#Session.v1_6_0.Session",
+                "Chassis/1/ThermalSubsystem/Fans/": "#Fan.v1_5_0.Fan"}
+# Which thermal and power resources a node's BMC serves (issue 997): its `bmc_dialect` in the inventory (benchctl/hwinventory.py).
+# legacy: Thermal and Power (deprecated by DMTF, still common); modern: ThermalSubsystem and EnvironmentMetrics; both: all four.
+LEGACY, MODERN = ("Chassis/1/Thermal", "Chassis/1/Power"), ("Chassis/1/ThermalSubsystem", "Chassis/1/EnvironmentMetrics")
+DIALECT_PATHS = {"legacy": LEGACY, "modern": MODERN, "both": LEGACY + MODERN}
+MAX_FAN_RPM = 10000  # a modern fan reports its speed as a percent of this
+ODATA_VERSION = "4.0"  # every answer carries OData-Version, as the Redfish specification asks of a service
+
+
+def odata_type(path: str) -> str | None:
+    """The @odata.type of a resource path (relative to the service root), or None for an unknown path."""
+    path = path.strip("/")
+    if path in TYPES:
+        return TYPES[path]
+    return next((t for prefix, t in MEMBER_TYPES.items() if path.startswith(prefix) and "/" not in path[len(prefix):]), None)
+
+
+def metadata(root: str = "/redfish/v1") -> str:
+    """The service's $metadata: the CSDL document that names every schema the service uses, by DMTF URI."""
+    names = sorted({t.split(".")[0].lstrip("#") for t in [*TYPES.values(), *MEMBER_TYPES.values()]})
+    refs = "".join(f'  <edmx:Reference Uri="http://redfish.dmtf.org/schemas/v1/{n}_v1.xml">\n'
+                   f'    <edmx:Include Namespace="{n}"/>\n  </edmx:Reference>\n' for n in names)
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<edmx:Edmx xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx" Version="4.0">\n' + refs +
+            '  <edmx:DataServices>\n    <Schema xmlns="http://docs.oasis-open.org/odata/ns/edm" Namespace="Service">\n'
+            '      <EntityContainer Name="Service" Extends="ServiceRoot.v1_15_0.ServiceContainer"/>\n'
+            '    </Schema>\n  </edmx:DataServices>\n</edmx:Edmx>\n')
+
+
+def odata_service(root: str = "/redfish/v1") -> dict:
+    """The OData service document (/redfish/v1/odata): the top-level resources by name."""
+    names = ("Systems", "Chassis", "Managers", "UpdateService", "AccountService", "SessionService")
+    return {"@odata.context": f"{root}/$metadata", "value": [
+        {"name": "Service", "kind": "Singleton", "url": f"{root}/"},
+        *({"name": n, "kind": "Singleton", "url": f"{root}/{n}"} for n in names),
+        {"name": "Sessions", "kind": "Singleton", "url": f"{root}/SessionService/Sessions"}]}
+
 
 def load_nodes(inventory: Path) -> dict[str, dict]:
     """{node: {"gpus": n, "memory_mb": m, "cpus": c, "serial": s}} from the generated inventory.json (benchctl/hwinventory.py), in its order."""
-    return {n["name"]: {"gpus": n["gpus"], "memory_mb": n["memory_mb"], "cpus": n["cpus"], "serial": n["serial"], "gpu_model": n.get("gpu_model", "")}
+    return {n["name"]: {"gpus": n["gpus"], "memory_mb": n["memory_mb"], "cpus": n["cpus"], "serial": n["serial"], "gpu_model": n.get("gpu_model", ""),
+                        "bmc_dialect": n.get("bmc_dialect", "legacy")}
             for n in json.loads(Path(inventory).read_text())["nodes"]}
 
 
@@ -91,7 +162,7 @@ class Farm:
         out = {}
         for n in self.nodes:
             on = self.power[n] == "On"
-            out[n] = {"power": self.power[n], "fans_failed": self.fans_failed.get(n, 0),
+            out[n] = {"power": self.power[n], "fans": FANS, "fans_failed": self.fans_failed.get(n, 0),
                       "temp": self.temp.get(n, round(self.rng.uniform(40, 65), 1)) if on else 18.0}
         return out
 
@@ -99,12 +170,16 @@ class Farm:
     def resource(self, node: str, path: str, root: str | None = None) -> dict | None:
         """One Redfish resource; `root` is the service root in links (legacy /<node>/redfish/v1 when None)."""
         base, info, r = root or f"/{node}/redfish/v1", self.nodes[node], self.rng
+        served = DIALECT_PATHS.get(info.get("bmc_dialect", "legacy"), LEGACY)
+        if path.strip("/").startswith(LEGACY + MODERN) and not path.strip("/").startswith(served):
+            return None  # this BMC's dialect has no such resource: a client gets the 404 a real one would send
         on = self.power[node] == "On"
         cpu_t = self.temp.get(node, round(r.uniform(40, 65), 1)) if on else 18.0
         healthy = {"State": "Enabled" if on else "Disabled",
                    "Health": "Critical" if cpu_t >= 90 or self.fans_failed.get(node) else "OK"}
         table = {
-            "": {"@odata.id": base + "/", "RedfishVersion": "1.15.0", "Name": f"{node} service root",
+            "": {"@odata.id": base + "/", "Id": "RootService", "RedfishVersion": "1.15.0", "Name": f"{node} service root",
+                 "Links": {"Sessions": {"@odata.id": base + "/SessionService/Sessions"}},
                  "Systems": {"@odata.id": base + "/Systems"}, "Chassis": {"@odata.id": base + "/Chassis"},
                  "Managers": {"@odata.id": base + "/Managers"},
                  "UpdateService": {"@odata.id": base + "/UpdateService"},
@@ -122,19 +197,22 @@ class Farm:
                           "LogServices": {"@odata.id": f"{base}/Systems/1/LogServices"}},
             "Chassis/1": {"@odata.id": f"{base}/Chassis/1", "Id": "1", "Name": f"{node} chassis",
                           "ChassisType": "RackMount", "PowerState": self.power[node], "Status": healthy,
-                          "Thermal": {"@odata.id": f"{base}/Chassis/1/Thermal"},
-                          "Power": {"@odata.id": f"{base}/Chassis/1/Power"}},
+                          **{p.rsplit("/", 1)[1]: {"@odata.id": f"{base}/{p}"} for p in served}},
             "Chassis/1/Thermal": {
-                "@odata.id": f"{base}/Chassis/1/Thermal", "Name": "Thermal",
-                "Temperatures": [{"Name": "CPU", "ReadingCelsius": cpu_t, "UpperThresholdCritical": 90,
+                "@odata.id": f"{base}/Chassis/1/Thermal", "Id": "Thermal", "Name": "Thermal",
+                "Temperatures": [{"@odata.id": f"{base}/Chassis/1/Thermal#/Temperatures/0", "MemberId": "0",
+                                  "Name": "CPU", "ReadingCelsius": cpu_t, "UpperThresholdCritical": 90,
                                   "Status": {"Health": "Critical" if cpu_t >= 90 else "OK"}},
-                                 {"Name": "Inlet", "ReadingCelsius": 24.0 if on else 22.0}],
-                "Fans": [{"Name": f"Fan{i + 1}", "Reading": 0 if not on or i < self.fans_failed.get(node, 0)
+                                 {"@odata.id": f"{base}/Chassis/1/Thermal#/Temperatures/1", "MemberId": "1",
+                                  "Name": "Inlet", "ReadingCelsius": 24.0 if on else 22.0}],
+                "Fans": [{"@odata.id": f"{base}/Chassis/1/Thermal#/Fans/{i}", "MemberId": str(i),
+                          "Name": f"Fan{i + 1}", "Reading": 0 if not on or i < self.fans_failed.get(node, 0)
                           else r.randint(5000, 9000), "ReadingUnits": "RPM",
                           "Status": {"Health": "Critical" if i < self.fans_failed.get(node, 0) else "OK"}}
                          for i in range(FANS)]},
-            "Chassis/1/Power": {"@odata.id": f"{base}/Chassis/1/Power", "Name": "Power",
-                                "PowerControl": [{"PowerConsumedWatts": r.randint(300, 900) if on else 0}]},
+            "Chassis/1/Power": {"@odata.id": f"{base}/Chassis/1/Power", "Id": "Power", "Name": "Power",
+                                "PowerControl": [{"@odata.id": f"{base}/Chassis/1/Power#/PowerControl/0", "MemberId": "0",
+                                                  "Name": "System power", "PowerConsumedWatts": r.randint(300, 900) if on else 0}]},
             "Managers/1": {"@odata.id": f"{base}/Managers/1", "Id": "1", "ManagerType": "BMC",
                            "Name": f"{node} BMC", "Model": "SimBMC", "FirmwareVersion": "2.4.0",
                            "Status": {"State": "Enabled", "Health": "OK"}},
@@ -144,9 +222,10 @@ class Farm:
             "Systems/1/LogServices/Log/Entries": {
                 "@odata.id": f"{base}/Systems/1/LogServices/Log/Entries", "Name": "Log Entries",
                 "Members@odata.count": len(self.log[node]),
-                "Members": [{**e, "@odata.id": f"{base}/Systems/1/LogServices/Log/Entries/{e['Id']}"}
-                            for e in self.log[node]]},
+                "Members": [self.entry(base, e) for e in self.log[node]]},
         }
+        for e in self.log[node]:  # each entry is also its own resource: a client may follow the member links (issue 230)
+            table[f"Systems/1/LogServices/Log/Entries/{e['Id']}"] = self.entry(base, e)
         for fw, (name, version) in FIRMWARE.items():
             table[f"UpdateService/FirmwareInventory/{fw}"] = {
                 "@odata.id": f"{base}/UpdateService/FirmwareInventory/{fw}", "Id": fw, "Name": name, "Version": version}
@@ -157,15 +236,50 @@ class Farm:
         for coll, members in links.items():
             table[coll] = {"@odata.id": f"{base}/{coll}", "Name": coll.rsplit("/", 1)[-1],
                            "Members@odata.count": len(members), "Members": [{"@odata.id": f"{base}/{m}"} for m in members]}
-        table["UpdateService"] = {"@odata.id": f"{base}/UpdateService", "Name": "Update service",
+        table["UpdateService"] = {"@odata.id": f"{base}/UpdateService", "Id": "UpdateService", "Name": "Update service",
                                   "FirmwareInventory": {"@odata.id": f"{base}/UpdateService/FirmwareInventory"}}
-        table["AccountService"] = {"@odata.id": f"{base}/AccountService", "Name": "Account service",
+        table["AccountService"] = {"@odata.id": f"{base}/AccountService", "Id": "AccountService", "Name": "Account service",
                                    "Accounts": {"@odata.id": f"{base}/AccountService/Accounts"}}
-        table["AccountService/Accounts/1"] = {"@odata.id": f"{base}/AccountService/Accounts/1", "Id": "1",
-                                              "UserName": self.account, "RoleId": "ReadOnly", "Enabled": True}
-        table["SessionService"] = {"@odata.id": f"{base}/SessionService", "Name": "Session service", "ServiceEnabled": True,
+        table["AccountService/Accounts/1"] = {"@odata.id": f"{base}/AccountService/Accounts/1", "Id": "1", "Name": "User account",
+                                              "UserName": self.account, "RoleId": "ReadOnly", "Enabled": True,
+                                              "AccountTypes": ["Redfish"]}
+        table["SessionService"] = {"@odata.id": f"{base}/SessionService", "Id": "SessionService", "Name": "Session service", "ServiceEnabled": True,
                                    "Sessions": {"@odata.id": f"{base}/SessionService/Sessions"}}
-        return table.get(path.strip("/"))
+        if any(p in MODERN for p in served):
+            table.update(self.modern(node, base, on, cpu_t, healthy))
+        body = table.get(path.strip("/"))
+        return None if body is None else {"@odata.type": odata_type(path), **body}
+
+    def modern(self, node: str, base: str, on: bool, cpu_t: float, healthy: dict) -> dict:
+        """ThermalSubsystem (a Fans collection of Fan resources, ThermalMetrics) and EnvironmentMetrics: the same readings and
+        faults as the legacy Thermal and Power, in the shape newer BMCs send (issue 997)."""
+        r, failed, sub = self.rng, self.fans_failed.get(node, 0), f"{base}/Chassis/1/ThermalSubsystem"
+        out = {"Chassis/1/ThermalSubsystem": {
+                   "@odata.id": sub, "Id": "ThermalSubsystem", "Name": "Thermal subsystem", "Status": healthy,
+                   "Fans": {"@odata.id": f"{sub}/Fans"}, "ThermalMetrics": {"@odata.id": f"{sub}/ThermalMetrics"}},
+               "Chassis/1/ThermalSubsystem/ThermalMetrics": {
+                   "@odata.id": f"{sub}/ThermalMetrics", "Id": "ThermalMetrics", "Name": "Thermal metrics",
+                   "TemperatureReadingsCelsius": [{"DeviceName": "CPU", "Reading": cpu_t},
+                                                  {"DeviceName": "Inlet", "Reading": 24.0 if on else 22.0}]},
+               "Chassis/1/EnvironmentMetrics": {
+                   "@odata.id": f"{base}/Chassis/1/EnvironmentMetrics", "Id": "EnvironmentMetrics", "Name": "Environment metrics",
+                   "PowerWatts": {"Reading": r.randint(300, 900) if on else 0}, "TemperatureCelsius": {"Reading": cpu_t}}}
+        fans = []
+        for i in range(FANS):
+            rpm = 0 if not on or i < failed else r.randint(5000, 9000)
+            fans.append(f"Chassis/1/ThermalSubsystem/Fans/Fan{i + 1}")
+            out[fans[-1]] = {"@odata.id": f"{base}/{fans[-1]}", "Id": f"Fan{i + 1}", "Name": f"Fan{i + 1}",
+                             "SpeedPercent": {"Reading": round(rpm * 100 / MAX_FAN_RPM, 1), "SpeedRPM": rpm},
+                             "Status": {"State": "Enabled" if on else "Disabled", "Health": "Critical" if i < failed else "OK"}}
+        out["Chassis/1/ThermalSubsystem/Fans"] = {"@odata.id": f"{sub}/Fans", "Name": "Fans", "Members@odata.count": FANS,
+                                                  "Members": [{"@odata.id": f"{base}/{f}"} for f in fans]}
+        return out
+
+    @staticmethod
+    def entry(base: str, e: dict) -> dict:
+        """One hardware event log entry as a Redfish LogEntry."""
+        return {"@odata.id": f"{base}/Systems/1/LogServices/Log/Entries/{e['Id']}", "@odata.type": MEMBER_TYPES["Systems/1/LogServices/Log/Entries/"],
+                "Name": f"Log entry {e['Id']}", "EntryType": "Event", **e}
 
 
 PROBE = "x-workbench-probe"  # the web UI sets this on its own polls so they are not drawn as client traffic
@@ -269,13 +383,33 @@ class Sessions:
         with self.lock:
             if len(self.tokens) >= self.MAX:
                 self.tokens.pop(next(iter(self.tokens)))
-            self.tokens[token] = sid
+            self.tokens[token] = (sid, user)
         return token, sid
 
     def logout(self, sid: str) -> bool:
         with self.lock:
-            hit = next((t for t, i in self.tokens.items() if i == sid), None)
+            hit = next((t for t, (i, _) in self.tokens.items() if i == sid), None)
             return self.tokens.pop(hit, None) is not None
+
+    def listing(self) -> list[tuple[str, str]]:
+        """(session id, user) of every open session, oldest first; never a token."""
+        with self.lock:
+            return list(self.tokens.values())
+
+    def resource(self, path: str) -> dict | None:
+        """The session collection or one session (no token in it), or None."""
+        open_ = self.listing()
+        if path == "SessionService/Sessions":
+            return {"@odata.id": SESSIONS, "@odata.type": TYPES[path], "Name": "Sessions",
+                    "Members@odata.count": len(open_), "Members": [{"@odata.id": f"{SESSIONS}/{sid}"} for sid, _ in open_]}
+        sid = path.removeprefix("SessionService/Sessions/")
+        user = next((u for i, u in open_ if i == sid and "/" not in sid), None)
+        return None if user is None else self.session(sid, user)
+
+    @staticmethod
+    def session(sid: str, user: str) -> dict:
+        return {"@odata.id": f"{SESSIONS}/{sid}", "@odata.type": MEMBER_TYPES["SessionService/Sessions/"],
+                "Id": sid, "Name": "User session", "UserName": user}
 
     def allows(self, headers) -> bool:
         if not self.creds:
@@ -294,6 +428,7 @@ class Sessions:
 
 SESSIONS = "/redfish/v1/SessionService/Sessions"
 ROOTS = ("/redfish/v1", "/redfish/v1/")
+OPEN = ("$metadata", "odata")  # readable without a session, as the specification asks (with the root and /redfish)
 
 
 def node_for(farm: Farm, host_header: str) -> str:
@@ -314,6 +449,7 @@ def make_handler(farm: Farm, sessions: Sessions | None = None, stats: dict | Non
         def parse_request(self):  # the clock for the latency of this request starts here, not at the keep-alive wait before it
             ok = super().parse_request()
             self._t0 = time.monotonic()
+            self.content_type = None  # one handler serves every request of a keep-alive connection: reset per request
             return ok
 
         def _send(self, code: int, obj, headers: dict | None = None) -> None:
@@ -325,8 +461,9 @@ def make_handler(farm: Farm, sessions: Sessions | None = None, stats: dict | Non
                         stats["errors"] += 1
             data = b"" if obj is None else (json.dumps(obj) if not isinstance(obj, str) else obj).encode()
             self.send_response(code)
-            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Type", getattr(self, "content_type", None) or "application/json")
             self.send_header("Content-Length", str(len(data)))
+            self.send_header("OData-Version", ODATA_VERSION)
             for k, v in (headers or {}).items():
                 self.send_header(k, v)
             self.end_headers()
@@ -363,10 +500,20 @@ def make_handler(farm: Farm, sessions: Sessions | None = None, stats: dict | Non
                 return self._send(200, {"served": farm.set_tls is not None, "expired": farm.tls_expired})
             if self.path.split("?")[0] == "/sim/traffic":
                 return self._send(200, SHAPES.traffic(since_of(self.path)))
+            if sessions is not None and self.path.split("?")[0].rstrip("/") == "/redfish":  # the version document, open like the root
+                return self._send(200, {"v1": "/redfish/v1/"})
             hit = self._split()
-            if hit and self.path.split("?")[0] not in ROOTS and self._unauthorized():
+            if hit and self.path.split("?")[0] not in ROOTS and hit[1] not in OPEN and self._unauthorized():
                 return
-            body = farm.resource(*hit) if hit else None
+            if hit and hit[1] == "$metadata":
+                self.content_type = "application/xml"
+                return self._send(200, metadata(hit[2] or f"/{hit[0]}/redfish/v1"))
+            if hit and hit[1] == "odata":
+                return self._send(200, odata_service(hit[2] or f"/{hit[0]}/redfish/v1"))
+            if hit and sessions is not None and hit[1].startswith("SessionService/Sessions"):
+                body = sessions.resource(hit[1])
+            else:
+                body = farm.resource(*hit) if hit else None
             self._send(200, body) if body is not None else self._send(404, {"error": "not found"})
 
         def do_DELETE(self):
@@ -395,7 +542,7 @@ def make_handler(farm: Farm, sessions: Sessions | None = None, stats: dict | Non
                     if made is None:
                         return self._send(401, {"error": "invalid credentials"})
                     token, sid = made
-                    return self._send(201, {"@odata.id": f"{SESSIONS}/{sid}", "Id": sid, "UserName": req["UserName"]},
+                    return self._send(201, Sessions.session(sid, str(req["UserName"])),
                                       {"X-Auth-Token": token, "Location": f"{SESSIONS}/{sid}"})
                 hit = self._split()
                 if hit and hit[1] == "Systems/1/Actions/ComputerSystem.Reset":

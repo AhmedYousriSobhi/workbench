@@ -27,6 +27,8 @@ node and then break something under it, and `--trace` prints what Slurm logged a
 | `slurmd-disabled-mid-job` | keeps `slurmd` down for 45 s, then starts it | the node turns not-responding, then `down*` after about twice `SlurmdTimeout`, and the job is requeued (a 45 s outage does not keep it; the orphaned `slurmstepd` is gone when `slurmd` returns); the node then returns |
 | `slurmctld-restart-mid-job` | restarts the `slurmctld` container with a real job on `cn001` and a simulated GPU job on `gpu001` | the nodes keep the work; slurmctld recovers state from `StateSaveLocation` |
 | `drain-mid-job` | drains `cn001` under a 40 s job | the job finishes; the node shows `draining`, then `drained` |
+| `slurmctld-outage` | stops the `slurmctld` container for 60 s with a job running on `cn001`, then starts it | every client command fails with `Unable to contact slurm controller`; the node keeps the job; slurmctld comes back from its saved state (CLI only) |
+| `slurm-node-states` | puts `cn002` in a maintenance reservation, `cn001` in a plain one, marks `cn003` `FAIL`; all back at 120 s | `sinfo` shows `maint`, `reserved` and `fail`; a job pinned to `cn002` pends with `ReqNodeNotAvail, May be reserved for other job` (CLI only) |
 
 Two job kinds, both made like `benchctl submit` (a `sleep` for `duration` seconds): a **real** job is a process on
 `cn001` under a real `slurmstepd`. A **simulated** job is one on `gpu001` with `gpus: 2`: its GPU figures come from
@@ -113,9 +115,12 @@ The first run's output did not name the skipped test (since issue 639 `verify.sh
 | `slurmd_restart: [nodes]` | kill `slurmd`; the supervisor starts it again |
 | `slurmd_stop: [nodes]` / `slurmd_start: [nodes]` | keep it down / let it start |
 | `slurmctld_restart: true` | restart the `slurmctld` container |
+| `slurmctld_stop: true` / `slurmctld_start: true` | a controller outage: stop the container; start it and wait for `scontrol ping` (CLI only) |
+| `fail: [nodes]` | `scontrol update state=FAIL reason=...`; `resume` clears it (CLI only) |
+| `maint: [nodes]` / `reserve: [nodes]` / `unreserve: true` | a maintenance (`maint`) or plain (`reserved`) reservation for `users=root`, ending by itself after `duration` (default 1h); `unreserve` deletes both (CLI only) |
 | `power_down: [nodes]` / `power_up: [nodes]` / `reboot: [nodes]` | Slurm's own power save and reboot (`scontrol power down|up`, `scontrol reboot ASAP`), through the BMC farm: [power-and-reboot.md](power-and-reboot.md). Not the same as `power_off`/`power_on` above, which kill and revive a node behind Slurm's back |
 
-`expect` adds `slurm.job_state: {node, state, within}` and `slurm.stepd: {node, alive, within}`. From the page they are done by the governor (see above); with no governor `--workdir` they are skipped.
+`expect` adds `slurm.job_state: {node, state, reason, within}` and `slurm.stepd: {node, alive, within}`; `slurm.node_state` takes `flags: true` to match a state flag such as `maint` ([scenarios](../manual/06-scenarios.md)). The CLI-only keys are skipped on the page with a reason. From the page they are done by the governor (see above); with no governor `--workdir` they are skipped.
 
 ## Under the hood
 
@@ -139,6 +144,7 @@ Source: `benchctl/slurmtrace.py`, `benchctl/scenario.py`, `images/node-base/slur
 | The command refuses to start | the governor admits no new work (L2 and above); free memory and run it again |
 | On the page the steps show skipped | the governor was not started with `--workdir`; use `./scripts/benchctl start` |
 | `squeue: no answer from slurmctld` | expected for a few seconds after `slurmctld_restart` |
+| `Unable to contact slurm controller` after a stopped run of `slurmctld-outage` | the controller is still stopped: run a one-step scenario with `{slurmctld_start: true}`, or `benchctl up` |
 
 ## Learn more
 

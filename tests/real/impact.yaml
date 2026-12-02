@@ -46,7 +46,7 @@
   tests: [test_topology_real, test_qos_real, test_power_real, test_slurmresilience_real, test_cluster_real, test_stack_real, test_slurmkeys_real, test_compose_real]
 - name: Slurm statistics and workload
   paths: ["benchctl/slurmstats.py", "benchctl/slurmtrace.py", "benchctl/workload.py"]
-  tests: [test_gpu_follows_slurm_real, test_scenario_real, test_cluster_real, test_traffic_record_real, test_usersim_real]
+  tests: [test_gpu_follows_slurm_real, test_scenario_real, test_cluster_real, test_traffic_record_real, test_usersim_real, test_stress_jobs_real]
 - name: Kubernetes
   paths: ["benchctl/k8s.py", "benchctl/dra.py", "benchctl/k8sreads.py", "benchctl/kubeconfigs.py", "k8s/**", "scenarios/k8s-*.yaml"]
   tests: [test_k8s_real, test_k8s_reads_real, test_wire_capture_real, test_compose_real]
@@ -57,7 +57,7 @@
   paths: ["benchctl/kubeaudit.py", "webui/kubeaudit.py"]
   tests: [test_kube_audit_real]
 - name: bmc-farm
-  paths: ["components/bmc-farm/**", "components/bmc-forwarder/**"]
+  paths: ["components/bmc-farm/**", "components/bmc-forwarder/**", "scripts/fetch_redfish_schemas.py"]
   tests: [test_mocks_real, test_bmc_tls_real, test_power_real, test_cluster_real, test_traffic_record_real]
 - name: bcm-mock
   paths: ["components/bcm-mock/**", "images/login/cmsh.py"]
@@ -70,7 +70,7 @@
   tests: [test_jira_dc_real]
 - name: GPU exporters
   paths: ["components/gpu-exporter-farm/**", "components/dcgm-exporter/**", "benchctl/dcgm.py", "observability/**"]
-  tests: [test_mocks_real, test_gpu_follows_slurm_real, test_gpu_grafana_real, test_dcgm_real, test_agent_recipes_real, test_alerting_real, test_prom_targets_real]
+  tests: [test_mocks_real, test_gpu_follows_slurm_real, test_gpu_grafana_real, test_dcgm_real, test_agent_recipes_real, test_alerting_real, test_prom_targets_real, test_nvidia_smi_real]
 - name: prometheus targets
   paths: ["benchctl/promtargets.py", "benchctl/k8s.py", "benchctl/teleport.py", "benchctl/dcgm.py", "benchctl/real_gpu.py"]
   tests: [test_prom_targets_real, test_k8s_real, test_k8s_reads_real, test_teleport_real, test_teleport_prune_real, test_teleport_kube_real, test_slurm_metrics_real]
@@ -106,13 +106,13 @@
   tests: [test_webui_real, test_webui_browser, test_flow_real, test_cluster_real, test_launcher_real, test_traffic_record_real, test_desktop_helper_browser]
 - name: access, login and jump nodes
   paths: ["images/login/**", "images/jump/**", "benchctl/logins.py", "benchctl/teleport.py", "benchctl/teleportaudit.py", "benchctl/nodeshell.py", "benchctl/nodes.py"]
-  tests: [test_login_real, test_access_real, test_teleport_real, test_teleport_prune_real, test_teleport_kube_real, test_node_ssh_real, test_ssh_faults_real, test_ssh_counter_real, test_node_tools_real, test_cmsh_real, test_usersim_real]
+  tests: [test_login_real, test_access_real, test_teleport_real, test_teleport_prune_real, test_teleport_kube_real, test_node_ssh_real, test_ssh_faults_real, test_ssh_counter_real, test_node_tools_real, test_cmsh_real, test_usersim_real, test_stress_jobs_real]
 - name: a CLI run shown on the web page (ADR 0086 phase 4)
   paths: ["benchctl/pagefeed.py", "benchctl/testreport.py", "benchctl/testwords.py"]
   tests: [test_webui_real]
 - name: scenarios and faults
   paths: ["benchctl/scenario.py", "benchctl/authfaults.py", "scenarios/**"]
-  tests: [test_scenario_real, test_authfaults_real, test_slurmresilience_real, test_ssh_faults_real]
+  tests: [test_scenario_real, test_authfaults_real, test_slurmresilience_real, test_ssh_faults_real, test_slurm_node_states_real]
 - name: describe, export, diagnostics
   paths: ["benchctl/describe.py", "benchctl/export.py", "benchctl/hwinventory.py", "benchctl/diag.py", "benchctl/measure.py"]
   tests: [test_describe_real, test_export_real, test_inventory_real, test_benchctl_real, test_workbench_real]

@@ -2,6 +2,7 @@
 
 GET  /metrics      Prometheus text format; /metrics?node=NAME is one node (a dead one answers 503), as Prometheus scrapes it (issue 458)
 GET  /sim/summary  {node: {"gpu_util": [per GPU], "xid", "ib_down", "nic_flap"}} for every node that is up, in one small answer (the page, issue 450)
+GET  /sim/gpus?node=N  one node's GPUs as nvidia-smi reports them (images/node-base/nvidia-smi, issue 1002); 404 unknown node, 503 powered off
 POST /sim/inject   {"node": "gpu001", "xid": 79} | {"node": ..., "temp": 92} | {"node": ..., "clear": true}
 """
 import json
@@ -185,6 +186,20 @@ class State:
                     "nic_flap": n in self.flapping}
                 for n, gpus in self.nodes.items() if n not in self.down}
 
+    def gpu_view(self, node: str) -> dict:
+        """One node's GPUs for the node's nvidia-smi (issue 1002): the same ranges as the DCGM series below, so a GPU a job
+        holds is busy and the others idle; a pinned temperature applies to every GPU."""
+        r, busy = self.rng, self.alloc.get(node, set())
+        gpus = []
+        for g in range(self.nodes[node]):
+            on = g in busy
+            used = r.randint(int(self.fb_total * 0.6), int(self.fb_total * 0.95)) if on else r.randint(300, 700)
+            gpus.append({"index": g, "uuid": f"GPU-{node}-{g:02d}", "util": r.randint(70, 100) if on else r.randint(0, 3),
+                         "memory_util": r.randint(30, 70) if on else 0, "memory_used": used,
+                         "temp": round(self.temp_override.get(node, r.uniform(60, 80) if on else r.uniform(35, 45)), 1),
+                         "power": round(r.uniform(400, 650) if on else r.uniform(70, 95), 2), "xid": self.xid.get(node, 0) if g == 0 else 0})
+        return {"node": node, "model": self.model, "memory_total": self.fb_total, "gpus": gpus}
+
     def render(self, only: str | None = None) -> str:
         """The metrics of every node that is up, or of `only` (what Prometheus scrapes per node, issue 458)."""
         r = self.rng
@@ -299,6 +314,14 @@ def make_handler(state: State):
             elif urlparse(self.path).path == "/sim/storage":  # what df and lfs print on a node (benchctl/storage.py, images/node-base/fakefs.py)
                 node = (parse_qs(urlparse(self.path).query).get("node") or [""])[0]  # a login node is not a hardware node: it reaches every mount
                 self._send(200, json.dumps(state.storage_view(node)), "application/json")
+            elif urlparse(self.path).path == "/sim/gpus":  # what nvidia-smi prints on a node (images/node-base/nvidia-smi, issue 1002)
+                node = (parse_qs(urlparse(self.path).query).get("node") or [""])[0]
+                if node not in state.nodes:
+                    self._send(404, json.dumps({"error": f"no node {node}"}), "application/json")
+                elif node in state.down:  # a powered-off node: its nvidia-smi finds no driver
+                    self._send(503, json.dumps({"error": f"{node} is down"}), "application/json")
+                else:
+                    self._send(200, json.dumps(state.gpu_view(node)), "application/json")
             elif urlparse(self.path).path == "/metrics":
                 node = (parse_qs(urlparse(self.path).query).get("node") or [None])[0]
                 if node is None:

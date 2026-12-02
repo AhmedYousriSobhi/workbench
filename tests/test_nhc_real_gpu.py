@@ -17,7 +17,8 @@ def series(temp=40, xid=0, node="rgpu001"):
 
 
 def run(tmp_path, metrics, smi="ok", slowdown=92):
-    """Run the runner with only this check on; smi is 'ok', 'none' (no card listed) or 'absent' (no nvidia-smi)."""
+    """Run the runner with only this check on; smi is 'ok', 'none' (no card listed), 'absent' (no nvidia-smi) or 'standin'
+    (only the simulated nodes' stand-in on PATH, issue 1002: it fails like a node without a driver, and is not a card)."""
     work = tmp_path / "w"
     (work / "bin").mkdir(parents=True)
     (work / "checks").mkdir()
@@ -28,7 +29,11 @@ def run(tmp_path, metrics, smi="ok", slowdown=92):
     tools.mkdir()
     for tool in ("bash", "env", "grep", "awk", "timeout", "cat", "hostname", "dirname", "basename", "sh"):
         (tools / tool).symlink_to(shutil.which(tool))
-    if smi != "absent":
+    if smi == "standin":
+        stub = work / "bin" / "nvidia-smi"
+        stub.write_text("#!/bin/sh\necho \"NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver.\"\nexit 9\n")
+        stub.chmod(0o755)
+    elif smi != "absent":
         listing = "GPU 0: Stub Card (UUID: GPU-1)" if smi == "ok" else ""
         stub = work / "bin" / "nvidia-smi"
         stub.write_text(f'#!/bin/sh\nif [ "$1" = -L ]; then echo "{listing}"; else echo "    GPU Slowdown Temp                 : {slowdown} C"; fi\n')
@@ -36,7 +41,8 @@ def run(tmp_path, metrics, smi="ok", slowdown=92):
     calls, scontrol = work / "calls.txt", work / "scontrol"
     scontrol.write_text(f'#!/bin/sh\nif [ "$1" != show ]; then echo "$@" >> {calls}; fi\n')
     scontrol.chmod(0o755)
-    env = {**os.environ, "PATH": f"{work / 'bin'}:{tools}", "NHC_METRICS_FILE": str(work / "m.txt"), "NHC_SCONTROL": str(scontrol),
+    real = work / "bin" / "nvidia-smi" if smi in ("ok", "none") else work / "no-real-tool"  # the real tool's path (/usr/bin on a node)
+    env = {**os.environ, "PATH": f"{work / 'bin'}:{tools}", "NHC_NVIDIA_SMI": str(real), "NHC_METRICS_FILE": str(work / "m.txt"), "NHC_SCONTROL": str(scontrol),
            "NHC_NODE": "rgpu001", "NHC_EXPECTED_GPUS": "0", "NHC_STATE_DIR": str(work), "NHC_CHECKS_DIR": str(work / "checks"), "NHC_ENV_FILE": str(work / "none")}
     r = subprocess.run(["bash", str(RUNNER)], env=env, capture_output=True, text=True, timeout=30, check=False)
     return r, (calls.read_text().strip() if calls.exists() else "")
@@ -66,6 +72,17 @@ def test_a_temperature_over_the_slowdown_threshold_drains(tmp_path):
 def test_a_node_without_nvidia_smi_skips_it(tmp_path):
     r, calls = run(tmp_path, series(xid=79, temp=99), smi="absent")
     assert r.returncode == 0 and calls == ""
+
+
+def test_the_simulated_nodes_stand_in_is_not_taken_for_a_card(tmp_path):
+    """Issue 1002: every node has the nvidia-smi stand-in; only the real tool's path counts. A live run drained every node before."""
+    r, calls = run(tmp_path, series(xid=79, temp=99), smi="standin")
+    assert r.returncode == 0 and calls == ""
+
+
+def test_the_check_names_the_real_tools_path():
+    text = TEMPLATE.read_text()
+    assert "${NHC_NVIDIA_SMI:-/usr/bin/nvidia-smi}" in text and "command -v nvidia-smi" not in text
 
 
 def test_the_validator_accepts_the_template_as_a_check(tmp_path):
