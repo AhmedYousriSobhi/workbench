@@ -30,9 +30,7 @@ SIM = yaml.safe_load((ROOT / "sim.yaml").read_text())
 WITH_TOPOLOGY = {**SIM, "topology": {"plugin": "tree", "spines": 1, "leaves_per_spine": 2}}
 
 # (scenario, YAML step number) -> why that step still shows JSON. Only shrinks: give the step words, then remove its entry.
-_NO_WORDS_999 = "CLI-only slurm keys of #999: their words need testrunmodel.js and testwords.py together, webui/ was off limits then; issue 1005"
-RAW_OK: dict[tuple[str, int], str] = {**{("slurm-node-states", n): _NO_WORDS_999 for n in (1, 2, 4, 5)},
-                                      **{("slurmctld-outage", n): _NO_WORDS_999 for n in (2, 3)}}
+RAW_OK: dict[tuple[str, int], str] = {}
 # (scenario, expectation number E) -> why that expectation still shows JSON. Only shrinks.
 EXPECT_RAW_OK: dict[tuple[str, int], str] = {}
 
@@ -45,7 +43,9 @@ SAMPLES = [  # (target, do): one per key the engine or a mock's /sim/inject acce
     ("slurm", {"power_off": N}), ("slurm", {"power_on": N}), ("slurm", {"power_down": N}), ("slurm", {"power_up": N}),
     ("slurm", {"reboot": N, "reason": "r"}), ("slurm", {"slurmd_stop": N}), ("slurm", {"slurmd_start": N}),
     ("slurm", {"slurmd_restart": N}), ("slurm", {"slurmctld_restart": True}), ("slurm", {"submit": {"node": "gpu001", "gpus": 2, "user": "bob"}}),
-    ("slurm", {"cancel": True}),
+    ("slurm", {"cancel": True}), ("slurm", {"fail": N, "reason": "failing DIMM"}), ("slurm", {"maint": N, "duration": "30m"}),
+    ("slurm", {"reserve": N, "duration": "30m"}), ("slurm", {"unreserve": True}), ("slurm", {"slurmctld_stop": True}),
+    ("slurm", {"slurmctld_start": True}),
     ("slurm-upgrade", {"to": "26.05.5", "daemons": ["slurmctld", "login", "cn001"]}),
     ("switch", {"leaf": "leaf1", "state": "down"}), ("switch", {"leaf": "leaf1", "state": "up"}),
     ("ssh", {"state": "down"}), ("ssh", {"state": "up"}), ("ssh", {"state": "hung"}), ("ssh", {"rotate_host_key": True}),
@@ -118,7 +118,7 @@ def test_every_shipped_step_reads_as_words():
 def test_every_step_key_the_engine_accepts_has_words():
     have = {(t, k) for t, do in SAMPLES for k in do} | {(t, do["fault"]) for t, do in SAMPLES if t == "jira-real" and "fault" in do}
     have |= {(t, do["tickets"]["action"]) for t, do in SAMPLES if "tickets" in do}
-    need = ({("slurm", k) for k in (*scenario.SLURM_STATES, *scenario.DAEMON_KEYS, "power_down", "power_up", "reboot")}
+    need = ({("slurm", k) for k in (*scenario.SLURM_STATES, *scenario.DAEMON_KEYS, *scenario.SLURM_CLI_KEYS, "power_down", "power_up", "reboot")}
             | {("ssh", k) for k in scenario.SSH_KEYS} | {("k8s", k) for k in k8s.STEP_KEYS} | {("auth", k) for k in authfaults.KEYS}
             | {("netem", k) for k in netemfaults.KEYS} | {("jira-real", m) for m in scenario.JIRA_REAL_MODES}
             | {("jira", a) for a in scenario.JIRA_ACTIONS} | {("jira-real", a) for a in scenario.JIRA_REAL_TICKET_ACTIONS}

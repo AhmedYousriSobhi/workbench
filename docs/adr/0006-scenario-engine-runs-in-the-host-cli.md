@@ -92,9 +92,8 @@ node states and a slurmctld outage. `down`, `drain`, `resume` and `slurmctld_res
   node that still runs jobs (`mixed`), so `slurm.node_state` takes `flags: true`: `state` must then be one of the flags of `sinfo -O StateComplete`
   (`mixed+maint+reserved`). `slurm.job_state` takes an optional `reason` (substring of squeue `%R`), looking the job up by the name `submit` gives it
   (`wb-NODE`): `squeue -w` lists only jobs allocated to the node, and a pending one has none. These are arguments of existing kinds, not new kinds: a new kind
-  needs words in the page's `expectWords()` (`tests/test_step_words.py`), and `webui/` was off limits while this was built. For the same reason the new
-  step keys have no words on the Test run tab yet: they are listed in that test's `RAW_OK` until issue 1005 adds them to `testrunmodel.js` and
-  `benchctl/testwords.py` together. The outage scenario asserts the recovery through `slurmctld_start` itself (it fails when `scontrol ping` never answers).
+  needs words in the page's `expectWords()` (`tests/test_step_words.py`). The new step keys read as sentences on the Test run tab and in
+  `export test-report` (issue 1005: the same words in `testrunmodel.js` and `benchctl/testwords.py`; `job_state` names its `reason`). The outage scenario asserts the recovery through `slurmctld_start` itself (it fails when `scontrol ping` never answers).
 - **Scenarios**: two, not one, because an outage in the middle of the node-state scenario would break its expectations: SC-60 `slurm-node-states` (maint,
   reserved, fail, a job pending on maintenance; all undone at 120 s) and SC-61 `slurmctld-outage` (60 s, a running job survives it).
 - **Not verified** when decided: the live behaviour (flag names in `StateComplete`, the pending reason text, `squeue` on the login node during the outage) is
