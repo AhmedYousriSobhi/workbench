@@ -980,12 +980,18 @@ def job_states(node: str, runner=checks.run) -> list[str]:
     return r.stdout.split() if r.returncode == 0 else []
 
 
+FLAG_NAMES = {"maintenance": "maint"}  # StateComplete word -> the short form `sinfo %T` prints (seen live 2026-12-02)
+
+
 def node_flags(node: str, runner=checks.run) -> set[str]:
     """The node's base state and every state flag, from `sinfo -O StateComplete` (`idle+maint+reserved`), lower case, without the
     `*`/`~`/`#` markers: `%T` shows `mixed` for a node in a maintenance reservation that still runs jobs, this still shows `maint`."""
     r = runner(["docker", "exec", SLURMCTLD, "sinfo", "-h", "-N", "-n", node, "-O", "StateComplete:200"])
     first = r.stdout.strip().split("\n")[0].strip().lower() if r.returncode == 0 else ""
-    return {f.strip("*~#!%$@^-") for f in first.split("+") if f.strip("*~#!%$@^-")}
+    flags = {f.strip("*~#!%$@^-") for f in first.split("+") if f.strip("*~#!%$@^-")}
+    # StateComplete spells some flags out where `%T` abbreviates them (live run 2026-12-02: `idle+maintenance+reserved`): a scenario
+    # names either form.
+    return flags | {short for long_, short in FLAG_NAMES.items() if long_ in flags}
 
 
 def job_reasons(node: str, runner=checks.run) -> list[tuple[str, str]]:

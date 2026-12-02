@@ -198,3 +198,12 @@ def test_the_shipped_scenarios_validate_and_use_selectors():
     keys = {k for s in scenario.load("slurm-node-states")["steps"] for k in s["do"]}
     assert {"fail", "maint", "reserve", "unreserve", "resume"} <= keys
     assert scenario.disruptive(scenario.load("slurmctld-outage"))
+
+
+def test_node_flags_read_the_spelled_out_maintenance_flag_as_maint():
+    """Live run 2026-12-02: `sinfo -O StateComplete` printed `IDLE+MAINTENANCE+RESERVED` where `%T` prints `maint`."""
+    import subprocess
+
+    out = subprocess.CompletedProcess([], 0, "IDLE+MAINTENANCE+RESERVED   \n", "")
+    flags = scenario.node_flags("cn002", runner=lambda cmd: out)
+    assert {"maint", "maintenance", "reserved", "idle"} <= flags

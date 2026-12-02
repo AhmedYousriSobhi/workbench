@@ -90,7 +90,7 @@ node states and a slurmctld outage. `down`, `drain`, `resume` and `slurmctld_res
   A config lab run (`lab_scenario.STEP_KEYS`) does not take them.
 - **Expectations**: `slurm.node_state` already matches `fail`, `maint` and `reserved` as substrings of `sinfo %T`, but `%T` shows only the base state of a
   node that still runs jobs (`mixed`), so `slurm.node_state` takes `flags: true`: `state` must then be one of the flags of `sinfo -O StateComplete`
-  (`mixed+maint+reserved`). `slurm.job_state` takes an optional `reason` (substring of squeue `%R`), looking the job up by the name `submit` gives it
+  (`mixed+maintenance+reserved`: StateComplete spells `maintenance` out, seen live on 2026-12-02; it also matches as `maint`, the word `sinfo %T` prints). `slurm.job_state` takes an optional `reason` (substring of squeue `%R`), looking the job up by the name `submit` gives it
   (`wb-NODE`): `squeue -w` lists only jobs allocated to the node, and a pending one has none. These are arguments of existing kinds, not new kinds: a new kind
   needs words in the page's `expectWords()` (`tests/test_step_words.py`). The new step keys read as sentences on the Test run tab and in
   `export test-report` (issue 1005: the same words in `testrunmodel.js` and `benchctl/testwords.py`; `job_state` names its `reason`). The outage scenario asserts the recovery through `slurmctld_start` itself (it fails when `scontrol ping` never answers).
