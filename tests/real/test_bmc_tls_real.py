@@ -6,6 +6,7 @@ import hashlib
 import http.client
 import json
 import os
+import shutil
 import ssl
 from pathlib import Path
 
@@ -130,3 +131,36 @@ def _tunnel_up(port: int) -> bool:
         return request("GET", "/redfish/v1", "bmc-cn002", port=port)[0] == 200
     except OSError:
         return False
+
+
+# --- DMTF Redfish-Service-Validator (issue 230): opt-in, skips without the tool or a schema cache -------------------
+VALIDATOR = os.environ.get("WORKBENCH_RF_VALIDATOR") or shutil.which("rf_service_validator")
+SCHEMAS = Path(os.environ.get("WORKBENCH_RF_SCHEMAS", ROOT / "compose/generated/redfish-schemas"))
+
+
+def validator_counts(out: str) -> dict[str, int]:
+    """PASS, WARN, FAIL and NOT TESTED from the summary table the validator prints."""
+    lines = out.splitlines()
+    head = next(i for i, line in enumerate(lines) if "PASS" in line and "FAIL" in line)
+    nums = [int(x) for x in lines[head + 2].replace("|", " ").split()]
+    return dict(zip(("pass", "warn", "fail", "not_tested"), nums))
+
+
+@pytest.mark.skipif(not VALIDATOR, reason="rf_service_validator not installed (docs/guides/redfish-conformance.md)")
+@pytest.mark.skipif(not (SCHEMAS / "info.json").is_file(), reason=f"no DMTF schema cache in {SCHEMAS} (docs/guides/redfish-conformance.md)")
+def test_dmtf_redfish_service_validator_finds_no_failure(farm, tmp_path):
+    """The real conformance tool against the shared listener (first node) and one GPU node's own BMC address.
+    --nooemcheck: Oem.GpuCount/GpuModel keep their documented shape (ADR 0037), a known gap of ADR 0012."""
+    import subprocess
+
+    from benchctl import addressing
+
+    user, pw = farm
+    bmc_ips = addressing.plan(yaml.safe_load((ROOT / "sim.yaml").read_text()))["bmc"]
+    gpu = next(n for n in bmc_ips if n.startswith("gpu"))
+    for target in (f"https://127.0.0.1:{PORT}", f"https://{bmc_ips[gpu]}"):
+        out = subprocess.run([VALIDATOR, "-r", target, "-u", user, "-p", pw, "--authtype", "Session", "--nooemcheck",
+                              "--skipschema", "--schema_directory", str(SCHEMAS), "--logdir", str(tmp_path / "logs")],
+                             capture_output=True, text=True, timeout=600, check=False).stdout
+        counts = validator_counts(out)
+        assert counts["fail"] == 0 and counts["pass"] >= 200, (target, counts)
