@@ -28,7 +28,7 @@ export function groupSummary(arr, k = '') {
   const ok = arr.length - bad.length, parts = ATTN_ORDER.filter(s => by[s]).map(s => `${by[s]} ${ATTN_WORD[s]}`);
   const head = `${arr.length} ${noun(k, arr.length)} · ${ok} healthy`;
   const attn = bad.length ? `${bad.length} ${bad.length === 1 ? 'needs' : 'need'} attention: ${parts.join(', ')}` : 'all healthy';
-  return { count: arr.length, ok, bad, by, head, attn, text: `${head} · ${attn}`, sig: arr.map(n => n.name + ':' + n.state).join(',') };
+  return { count: arr.length, ok, bad, by, head, attn, text: `${head} · ${attn}`, sig: arr.map(n => n.name + ':' + n.state + ':' + (n.label || '')).join(',') };
 }
 
 // How many marks fit on one line of `avail` units: each mark has its width, and when not all fit, room is kept for the +N more text.

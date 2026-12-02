@@ -20,6 +20,7 @@ export function buildFlowBase() {
   if (S.circuit) { buildCircuit(); S.cvSig = circuitSignature(); return; }
   $('ovtable').innerHTML = ''; delete $('flow').dataset.ov; delete $('flow').dataset.cv;
   const g = $('flow'), nodes = nodeList(), lgs = loginList(), svcs = svcList().filter(x => x[0] !== 'teleport'), tpBox = svcList().find(x => x[0] === 'teleport');
+  if (!groupsOn(nodes)) { S.groupOpen = null; S.groupPage = 0; }  // below the threshold there are no groups to keep open (issue 335)
   g.innerHTML = ''; S.dots = []; S.tiles = {}; S.groupSpots = {}; S.svcPos = {}; S.svcOut = {}; S.svcLane = {}; S.flowNodes = flowSig(nodes); S.flowFitKey = fitKey();
   const CHIPS = [['Monitoring app', lgs[0].name], ['Prometheus', 'prometheus'], ['curl · scripts', null], ['You: ssh · tsh', lgs[0].name]];
   const acc = [...(tpBox ? [tpBox] : []), ...accExtra(), ...lgs], fit = flowFit(), col = fit.col, nS = svcs.length;
@@ -32,7 +33,7 @@ export function buildFlowBase() {
     if (Math.abs(nu - u) < 0.03) break;
     u += (nu - u) * 0.7;
   }
-  P = flowGeom(nodes, acc, svcs, fit.a, col, u); S.unitNow = u; const { mA, mS } = P;  // the last layout uses the size the CSS will use
+  P = flowGeom(nodes, acc, svcs, fit.a, col, u); S.unitNow = u; S.groupItems = groupsOn(nodes) ? P.tiles : null; const { mA, mS } = P;  // the last layout uses the size the CSS will use
   G.clients = P.clients; G.injector = P.injector; G.cluster = P.cluster;
   g.setAttribute('viewBox', `0 0 ${P.FW} ${P.H}`); g.setAttribute('data-fit', col ? 'c' : 'n'); g.style.setProperty('--u', u.toFixed(3));
   const fr = (rc, rx) => sv('rect', { class: 'frame', x: rc.x, y: rc.y, width: rc.w, height: rc.h, rx });
@@ -197,14 +198,14 @@ export function buildFlowBase() {
 }
 // ---- the node-group level (issue 335, ADR 0029 addendum): a group tile per node group, the opened group's nodes underneath ----
 const groupRect = {};  // kind -> where its tile was drawn, so a state change repaints it in place
-const phone = () => matchMedia('(max-width:640px)').matches;
+const tap = () => matchMedia('(max-width:640px), (pointer: coarse)').matches;  // a touch screen has no double tap: one tap opens a group
 function groupEl(k, arr, rc) {  // the tile is one button (Enter, Space, double-click); the marks of its failing nodes are buttons of their own beside it
   const { x, y, w, h, m, u } = rc, s = groupSummary(arr, k), open = S.groupOpen === k, sub = UF.sub * u;
   const box = sv('g', { id: 'gp-' + k, class: 'grp', 'data-ent': groupEnt(k), 'data-group': k, 'data-sig': s.sig, 'data-names': arr.map(n => n.name).join(' ') });
   const tile = sv('g', { class: 'hit', role: 'button', tabindex: 0, 'aria-expanded': open, 'data-gtile': k,
     'aria-label': `${GROUP_TITLE[k]}: ${s.text}. ${open ? 'Its nodes are shown under the group tiles; press Enter to hide them' : 'Press Enter or double-click to show its nodes'}` });
-  const act = open ? 'Hide nodes ▴' : 'Show nodes ▾', pw = textW(act, 'sub', u, 600) + 20 * u, ph = sub * 2, px = x + w - 10 - pw, py = y + m.y1 - sub * 1.35, pill = sv('g', { class: 'gopen' });
-  pill.append(sv('rect', { x: px, y: py, width: pw, height: ph, rx: ph / 2 }), sv('text', { class: 'sub', x: px + pw / 2, y: py + ph / 2 + sub * 0.36, 'text-anchor': 'middle' }, act));
+  const act = open ? 'Hide nodes ▴' : 'Show nodes ▾', pw = textW(act, 'sub', u, 600) + 20 * u, ph = sub * 2, px = x + w - 10 - pw, py = y + m.y1 - sub * 1.35, pill = sv('g', { class: 'gopen' }), hh = 40 * u, hw = Math.max(pw, hh);
+  pill.append(sv('rect', { class: 'ghit', x: px + pw / 2 - hw / 2, y: py + ph / 2 - hh / 2, width: hw, height: hh }), sv('rect', { x: px, y: py, width: pw, height: ph, rx: ph / 2 }), sv('text', { class: 'sub', x: px + pw / 2, y: py + ph / 2 + sub * 0.36, 'text-anchor': 'middle' }, act));
   tile.append(sv('rect', { class: 'gtile' + (s.bad.length ? ' attn' : '') + (open ? ' open' : ''), x, y, width: w, height: h, rx: 9 }),
     sv('text', { class: 'sn', x: x + 12, y: y + m.y1 }, fitText(`${open ? '▾' : '▸'} ${s.head}`, 'sn', u, Math.max(40, px - x - 24), 600)), pill);
   const bw = w - 24, sw = bw / Math.max(1, arr.length), gp = sw > 5 ? 1.5 : 0;  // the health bar: one segment per node in the group's order; not healthy is taller and outlined
@@ -218,8 +219,8 @@ function groupEl(k, arr, rc) {  // the tile is one button (Enter, Space, double-
   const { aw, shown } = L;
   if (L.t) tile.append(sv('text', { class: 'sub', x: x + 12, y: ty }, L.t));
   if (shown < s.bad.length) tile.append(sv('text', { class: 'sub gmore', x: Math.min(x + 12 + aw + widths.slice(0, shown).reduce((a, b) => a + b + 6, 0), x + w - moreW), y: ty }, more(shown)));
-  tile.addEventListener('click', e => { e.stopPropagation(); if (e.target.closest('.gopen, .gmore') || phone()) toggleGroup(k); });  // a phone has no double tap: one tap opens
-  tile.addEventListener('dblclick', e => { e.stopPropagation(); if (!e.target.closest('.gopen, .gmore') && !phone()) toggleGroup(k); });  // the group opens; the focus view is F or a double-click on a node
+  tile.addEventListener('click', e => { e.stopPropagation(); if (e.detail <= 1 && (e.target.closest('.gopen, .gmore') || tap())) toggleGroup(k); });  // the second click of a double-click does not close it again
+  tile.addEventListener('dblclick', e => { e.stopPropagation(); if (!e.target.closest('.gopen, .gmore') && !tap()) toggleGroup(k); });  // the group opens; the focus view is F or a double-click on a node
   tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleGroup(k); } });
   for (const ev of ['pointerenter', 'focus']) tile.addEventListener(ev, () => showTip(tile, [`${GROUP_TITLE[k]} · ${s.head}`, `${s.attn} · double-click or Enter to ${open ? 'hide' : 'show'} the nodes`]));
   for (const ev of ['pointerleave', 'blur']) tile.addEventListener(ev, hideTip);
@@ -253,8 +254,9 @@ function detailEl([, k, ry, pg], P, u) {  // the header of the node area: a hint
 }
 export function groupOpenNow() { const nodes = nodeList(); return !S.circuit && !!S.groupOpen && groupsOn(nodes) && nodeGroups(nodes).some(([k]) => k === S.groupOpen); }
 export function toggleGroup(k, open = S.groupOpen !== k) {  // open or close one group; one is open at a time, and the drawing keeps its size and scale
+  const inFlow = $('flow').contains(document.activeElement);
   S.groupOpen = open ? k : null; S.groupPage = 0; buildFlow();
-  document.querySelector(`#gp-${k} [data-gtile]`)?.focus({ preventScroll: true });
+  if (inFlow) document.querySelector(`#gp-${k} [data-gtile]`)?.focus({ preventScroll: true });  // the keyboard stays on the group; from the breadcrumb or elsewhere it stays put
   const t = document.querySelector('#flow .gdetail text.ftitle');
   announce(open && t ? `${t.textContent}, under the group tiles` : `${GROUP_TITLE[k]} hidden`);
 }

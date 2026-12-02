@@ -39,8 +39,9 @@ tools solve this with semantic zoom: an overview first, detail on demand.
 each node group (Slurm compute, Slurm GPU with the real card, Kubernetes) as one **group tile**: the count and how many are healthy,
 a health bar (one segment per node: filled is healthy, an outlined taller segment is not), the nodes that need attention counted
 by state in words (`3 need attention: 1 fault, 1 down, 1 warning`) and a **mark** per failing node (its state glyph and name).
-Double-click, Enter or Space on a group tile, or its **Show nodes** pill, opens it; Esc, the tile again, or the cluster's name in
-the breadcrumb (*All clusters › workbench › Slurm compute nodes*) closes it. On a phone one tap opens it.
+Double-click, Enter or Space on a group tile, or its **Show nodes** pill (a 40 px target), opens it; Esc, the tile again, or the
+cluster's name in the breadcrumb (*All clusters › workbench › Slurm compute nodes*) closes it. On a touch screen (a coarse pointer, or
+640 px and narrower) one tap opens it. Switching to the Circuit view closes it.
 
 - **Stable layout.** The group tiles keep fixed slots and the opened group's nodes appear in a **node area** under them. The
   node area has the same number of rows whether it is empty or full, so the drawing never changes size or scale: no other part
@@ -52,7 +53,7 @@ the breadcrumb (*All clusters › workbench › Slurm compute nodes*) closes it.
   count, or only the marks, to make room. A mark is a button that opens the node like a node
   tile, and a double-click focuses it. A group tile with a failing node keeps its colour under the focus view and the lenses.
 - **Keyboard.** Tab order: a group tile, the marks of its failing nodes, the next group, then the node area's page buttons and
-  its nodes (`groupTabStops`, tested). Every node is reachable: through its group's pages, its mark, or the node list beside the
+  its nodes (`groupTabStops`; `ui_shots.py` walks Tab through the page and compares, collapsed and open). Every node is reachable: through its group's pages, its mark, or the node list beside the
   diagram. After Enter or Esc the keyboard stays on the group tile; a page button keeps it after a page turn.
 - **Entities.** A group tile carries the graph's group id (`nodes` for the Slurm groups, `k8s-nodes`), so F, the focus view, the
   lenses and the blast radius treat it as the group. Its double-click opens the group instead of focusing it. A blast on a node

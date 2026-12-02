@@ -701,6 +701,21 @@ BIG_CLUSTER = """([nc, ng, nk]) => { const c = JSON.parse(lastCluster), mk = (p,
 GROUP_POS = """() => { const o = document.querySelector('#flow').getBoundingClientRect(); return [...document.querySelectorAll('#flow > .frame, #flow .blk, #flow .grp, #flow > .ftitle')].map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.x - o.x), Math.round(r.y - o.y), Math.round(r.width), Math.round(r.height)]; }); }"""
 
 
+TAB_ID = """() => { const a = document.activeElement, id = a.id || ''; return a.dataset.gtile ? 'group:' + a.dataset.gtile : id.startsWith('gm-') ? 'mark:' + id.slice(3)
+  : id === 'gpg-prev' ? 'page:previous' : id === 'gpg-next' ? 'page:next' : id.startsWith('nd-') ? 'node:' + id.slice(3) : 'other:' + (id || a.tagName); }"""
+
+
+def tab_walk(page, w: str, state: str) -> list[str]:
+    """Tab from the first group tile and compare the stops with groupTabStops() over the layout drawn (issue 335)."""
+    want = page.evaluate("groupTabStops(groupItems, Object.fromEntries([...document.querySelectorAll('#flow .grp')].map(g => [g.dataset.group, g.querySelectorAll('[data-mark]').length])))")[:14]
+    page.focus("#flow [data-gtile]")
+    got = [page.evaluate(TAB_ID)]
+    for _ in want[1:]:
+        page.keyboard.press("Tab")
+        got.append(page.evaluate(TAB_ID))
+    return [] if got == want else [f"Tab order of the node groups ({state}) at {w}: {got} instead of {want}"]
+
+
 def check_node_groups(page, size: tuple[int, int], shot: str) -> list[str]:
     """The node-group level (issue 335): a very large cluster opens with its node groups collapsed; Enter, a double-click, Esc and
     the breadcrumb open and close one; nothing else moves; failing nodes stay as marks that open the node; no page scroll."""
@@ -712,9 +727,12 @@ def check_node_groups(page, size: tuple[int, int], shot: str) -> list[str]:
         out.append(f"node groups: the page scrolls at {w}")
     if m["tiles"] != ["compute", "gpu", "k8s"] or m["nd"] or m["bad"] != 3 or not m["marks"] or ["gm-cn007", "gm-cn019", "gm-cn040"][: len(m["marks"])] != m["marks"] or (len(m["marks"]) < 3 and not page.locator("#gp-compute .gmore").count()):  # worst first; a narrow tile counts the rest (+N more)
         out.append(f"node groups at {w} did not open collapsed with the failing nodes as marks: {m}")
-    small = page.evaluate("() => [...document.querySelectorAll('#flow [data-gtile], #flow [data-mark]')].map(e => { const r = e.getBoundingClientRect(); return [e.id || e.dataset.gtile, Math.round(r.height)]; }).filter(x => x[1] < 40)")
+    small = page.evaluate("() => [...document.querySelectorAll('#flow [data-gtile], #flow [data-mark], #flow .gopen')].map(e => { const r = e.getBoundingClientRect(); return [e.id || e.dataset.gtile || 'show-nodes pill', Math.round(r.height)]; }).filter(x => x[1] < 40)")
     if small and size[0] >= 640 and float(page.evaluate("getComputedStyle(document.querySelector('#flow')).getPropertyValue('--u')")) < 2.55:  # at the scale cap (a narrow panel) and in the phone drawing every part of the classic diagram is drawn smaller, node tiles too
         out.append(f"node groups: tap targets under 40 px at {w}: {small}")
+    if page.evaluate("sessionStorage.getItem('workbench-level')") != "full":
+        out.append("the level chosen (full) was not saved for the visit")
+    out += tab_walk(page, w, "collapsed")
     page.screenshot(path=shot.replace(".png", "-collapsed.png"))
     before = page.evaluate(GROUP_POS)
     page.focus("#flow [data-gtile=compute]"); page.keyboard.press("Enter"); page.wait_for_timeout(300)
@@ -723,6 +741,8 @@ def check_node_groups(page, size: tuple[int, int], shot: str) -> list[str]:
         out.append(f"Enter on a group tile did not open it at {w}: {o}")
     if page.evaluate(GROUP_POS) != before:
         out.append(f"opening a node group moved a part of the diagram at {w}")
+    out += tab_walk(page, w, "open")
+    page.focus("#flow [data-gtile=compute]")
     page.screenshot(path=shot.replace(".png", "-open.png"))
     if page.locator("#gpg-next").count():
         page.focus("#gpg-next"); page.keyboard.press("Enter"); page.wait_for_timeout(300)
@@ -748,6 +768,15 @@ def check_node_groups(page, size: tuple[int, int], shot: str) -> list[str]:
     if page.evaluate("[document.querySelector('#gp-compute').hasAttribute('data-blast'), document.querySelector('#gm-cn002').hasAttribute('data-blast')]") != [True, True]:
         out.append(f"a blast on a node inside a collapsed group did not mark its group tile and its mark at {w}")
     page.evaluate("setBlast(null)")
+    page.click("#lens [data-lens=client]"); page.wait_for_timeout(200)
+    if page.evaluate("[document.querySelector('#gp-compute').hasAttribute('data-ldim'), document.querySelector('#gm-cn002').hasAttribute('data-ldim')]") != [False, False]:
+        out.append(f"a lens dimmed a group tile with failing nodes, or a mark, at {w}")
+    page.click("#lens [data-lens=all]"); page.wait_for_timeout(200)
+    if size[0] >= 640:  # a double-click on the Show nodes pill opens the group once
+        page.locator("#gp-gpu .gopen text").dblclick(); page.wait_for_timeout(300)
+        if page.get_attribute("#flow [data-gtile=gpu]", "aria-expanded") != "true":
+            out.append(f"a double-click on Show nodes did not leave the group open at {w}")
+        page.keyboard.press("Escape"); page.wait_for_timeout(300)
     page.focus("#gm-cn002"); page.keyboard.press("Enter"); page.wait_for_timeout(500)
     if page.locator("#pop").is_hidden():
         out.append(f"a failing-node mark did not open the node at {w}")

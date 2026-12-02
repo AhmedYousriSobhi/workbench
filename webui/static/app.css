@@ -426,7 +426,7 @@
   /* the node-group level (issue 335): a group tile, the marks of its failing nodes, the node area's page buttons; state is also in words and glyphs */
   #flow .gtile { fill:var(--panel); stroke:var(--line); stroke-width:1.5; } #flow .gtile.attn { stroke:var(--warn); stroke-width:2.2; } #flow .gtile.open { stroke:var(--accent); stroke-width:2.5; }
   #flow .hit:is(:hover,:focus-visible) .ovseg.ok { stroke:none; } #flow .hit .ovseg.bad { stroke:var(--bad); } #flow .ghit, #flow .hit:is(:hover,:focus-visible) .ghit { fill:transparent; stroke:none; }
-  #flow .gopen rect { fill:none; stroke:var(--accent); stroke-width:1.5; } #flow text.gmore { fill:var(--accent-text); text-decoration:underline; }
+  #flow .gopen rect { fill:none; stroke:var(--accent); stroke-width:1.5; } #flow .gopen .ghit { fill:transparent; stroke:none; } #flow text.gmore { fill:var(--accent-text); text-decoration:underline; }
   #flow .gmark { fill:var(--panel); stroke:var(--line); stroke-width:2; } #flow .gmark.warn { stroke:var(--warn); } #flow .gmark.fault { stroke:var(--bad); stroke-width:3; } #flow .gmark.down { stroke:var(--pending); stroke-dasharray:3 3; } #flow .gmark.unknown { stroke:var(--line); stroke-dasharray:1 3; }
   #flow .gpg { fill:var(--panel); stroke:var(--accent); stroke-width:1.5; } #flow .gpg.off { stroke:var(--line); stroke-dasharray:3 3; } #flow [aria-disabled=true] { cursor:default; } #flow [aria-disabled=true] text { fill:var(--dim); }
   #flow [data-focus] .gtile { stroke:var(--accent); stroke-width:3.5; } #flow [data-blast] .gtile, #flow [data-blast] .gmark { stroke:var(--bad); stroke-dasharray:7 4; stroke-width:3.5; }

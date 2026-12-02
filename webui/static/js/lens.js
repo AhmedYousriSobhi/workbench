@@ -15,7 +15,8 @@ export function lensSet() {  // entities and edges of the lens plane; the client
 export function applyLens() {
   const g = $('flow'), ls = lensSet(), gr = clusterNow().graph;
   g.querySelectorAll('[data-ent]').forEach(el => {
-    const id = el.getAttribute('data-ent'), ent = gr && gr.entities.find(e => e.id === id), on = !ls || ls.ents.has(id) || (ent && ent.group && ls.ents.has(ent.group));
+    const id = el.getAttribute('data-ent'), ent = gr && gr.entities.find(e => e.id === id), failing = el.hasAttribute('data-mark') || !!el.querySelector('.gtile.attn');  // the node-group level: a failing node is never hidden (issue 335)
+    const on = !ls || failing || ls.ents.has(id) || (ent && ent.group && ls.ents.has(ent.group));
     if (on) el.removeAttribute('data-ldim'); else el.setAttribute('data-ldim', '1');
   });
   g.querySelectorAll('path.lane[data-edge], g.wire[data-edge]').forEach(l => { if (!ls || ls.edges.has(l.getAttribute('data-edge'))) l.removeAttribute('data-ldim'); else l.setAttribute('data-ldim', '1'); });

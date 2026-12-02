@@ -34,6 +34,7 @@ test('a group tile says the count, how many are healthy and the ones that are no
   assert.equal(one.text, '1 GPU node · 0 healthy · 1 needs attention: 1 no data');
   assert.equal(groupSummary(many(3, 'k8s', 'kn'), 'k8s').attn, 'all healthy');
   assert.notEqual(groupSummary([node('a', 'compute')]).sig, groupSummary([node('a', 'compute', 'fault')]).sig);  // a state change repaints the tile
+  assert.notEqual(groupSummary([node('a', 'compute', 'fault')]).sig, groupSummary([{ ...node('a', 'compute', 'fault'), label: 'Overheat' }]).sig);  // so does a new label (the mark's name)
 });
 
 test('marks fit the line; when not all fit, room is kept for +N more, and never more than MARKS_MAX', () => {

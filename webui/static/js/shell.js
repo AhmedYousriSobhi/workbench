@@ -39,7 +39,7 @@ export function setView(iso, remember) {  // 2.5D game style or the flat baselin
   if (remember) try { localStorage.setItem('workbench-view', iso ? 'iso' : 'flat'); } catch (e) { /* not remembered */ }
 }
 export function setCircuit(on) {  // the Cluster level of the zoom (redesign step 3) or the diagram that was here before it
-  if (S.circuit === on) return; S.circuit = on;
+  if (S.circuit === on) return; S.circuit = on; S.groupOpen = null; S.groupPage = 0;  // a node group opened in the classic diagram does not survive a view switch (issue 335)
   if (on) { S.treeWas = !$('nodeswrap').classList.contains('treeoff'); setTree(false, false); } else if (S.treeWas) setTree(true, false);  // the circuit wants the width the node list uses
   try { sessionStorage.setItem('workbench-circuit', on ? '1' : '0'); } catch (e) { /* not remembered */ }  // the classic diagram lasts for this visit only (#730)
   $('nodeswrap').classList.toggle('circuit', on);
