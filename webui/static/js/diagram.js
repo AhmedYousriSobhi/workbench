@@ -2,15 +2,16 @@ import { S } from './state.js';
 import { applyFocus, focusOn, tagEntities } from './focus.js';
 import { applyBlast } from './blast.js';
 import { applyLens } from './lens.js';
-import { $, setText } from './util.js';
+import { $, announce, setText } from './util.js';
 import { refreshZoom, syncZoom } from './zoom.js';
 import { buildCircuit, circuitSignature, paintCircuit } from './circuit.js';
 import { buildOverview, curLevel, refreshOverview, setLevel } from './overview.js';
 import { STATE_ICON } from './cluster.js';
 import { ACC_PORT, G, REAL_SERVICES, accExtra, accUp, hasService, reduced, svcFit, svcList } from './flowstate.js';
 import { at, curve, dpath, poly, sv } from './svg.js';
-import { channelXs, groupRows, labelFrac, pickChannel, polyFrac, ruleDrop, sweepXs } from './diagramroute.js';
-import { CLIENT_INFO, asButton, clusterNow, nodeList, openPop } from './inspector.js';
+import { channelXs, clearOf, groupRows, labelFrac, pickChannel, polyFrac, ruleDrop, sweepXs } from './diagramroute.js';
+import { CLIENT_INFO, asButton, clusterNow, hideTip, nodeList, openPop, showTip } from './inspector.js';
+import { GROUP_TITLE, fitMarks, groupEnt, groupSummary, groupsOn, nodeGroups } from './nodegroups.js';
 import { GAP, KIND_NAME, MODE_TEXT, SVC_ICON, SVC_METHOD, UF, fitKey, fitText, flowFit, flowGeom, flowSig, loginAddr, loginKind, loginList, loginRuns, portLine, stackUp, textW } from './geometry.js';
 
 export function buildFlow() { buildFlowBase(); tagEntities(); applyFocus(); applyBlast(); applyLens(); syncZoom(); }
@@ -19,7 +20,7 @@ export function buildFlowBase() {
   if (S.circuit) { buildCircuit(); S.cvSig = circuitSignature(); return; }
   $('ovtable').innerHTML = ''; delete $('flow').dataset.ov; delete $('flow').dataset.cv;
   const g = $('flow'), nodes = nodeList(), lgs = loginList(), svcs = svcList().filter(x => x[0] !== 'teleport'), tpBox = svcList().find(x => x[0] === 'teleport');
-  g.innerHTML = ''; S.dots = []; S.tiles = {}; S.svcPos = {}; S.svcOut = {}; S.svcLane = {}; S.flowNodes = flowSig(nodes); S.flowFitKey = fitKey();
+  g.innerHTML = ''; S.dots = []; S.tiles = {}; S.groupSpots = {}; S.svcPos = {}; S.svcOut = {}; S.svcLane = {}; S.flowNodes = flowSig(nodes); S.flowFitKey = fitKey();
   const CHIPS = [['Monitoring app', lgs[0].name], ['Prometheus', 'prometheus'], ['curl · scripts', null], ['You: ssh · tsh', lgs[0].name]];
   const acc = [...(tpBox ? [tpBox] : []), ...accExtra(), ...lgs], fit = flowFit(), col = fit.col, nS = svcs.length;
   let u = S.unitNow, P;  // drawing units per screen pixel: the drawing is laid out, measured against the panel, and laid out again until the text size settles
@@ -84,7 +85,7 @@ export function buildFlowBase() {
       if (l.mode !== 'teleport') sshLane(`ssh:${l.name}`, 'ssh', p, edge('ssh', poly([{ x: p.x + p.w / 2, y: cb }, { x: p.x + p.w / 2, y: p.y }]), 'direct SSH', gapTop, `ln-ssh-${l.name}`, `clients>${l.name}:ssh`), `clients>${l.name}:ssh`);
       if (l.mode !== 'ssh' && tpBox) { const by = p.y + p.h, uy = by + 20 + (uu++) * 26, sx = tpP.x + tpP.w / 2 - 14; edge('teleport', poly([{ x: sx, y: tpP.y + tpP.h }, { x: sx, y: uy }, { x: p.x + p.w / 2 - 14, y: uy }, { x: p.x + p.w / 2 - 14, y: by }]), '', 0.5, null, `teleport>${l.name}:teleport`); }
     }
-    const gRows = groupRows(P.tiles, P.cluster.y, u), chs = channelXs(P.cluster.x, P.cols, P.tw, GAP), usedCh = [], gapMid = (P.access.y + P.access.h + P.cluster.y) / 2, accEnd = P.access.y + P.access.h;
+    const gRows = groupRows(P.tiles, P.cluster.y, u), chs = clearOf(channelXs(P.cluster.x, P.cols, P.tw, GAP), P.tiles, P.cluster.x), usedCh = [], gapMid = (P.access.y + P.access.h + P.cluster.y) / 2, accEnd = P.access.y + P.access.h;
     const titleR = P.cluster.x + 16 + W('Cluster nodes', 'title', 700, true) + 8;  // channels right of the frame title and of the group title: a line never runs through text
     const crossR = Math.max(titleR, ...Object.values(gRows).map(r => P.cluster.x + 24 + W(GROUP_TITLE[r.label], 'title', 700, true) + 10)), jogs = [];
     const toGroup = (p, want, grp, avoid) => {  // ends on the rule over its own group (#388): the Slurm group is the first, so any free x right of the frame title does; the Kubernetes group is reached down a channel between tile columns, right of every title it passes
@@ -182,6 +183,8 @@ export function buildFlowBase() {
   const tm = P.tileM;
   for (const item of P.tiles) {
     if (item[0] === 'label') { g.append(sv('text', { class: 'ftitle', x: P.cluster.x + 24, y: P.cluster.y + item[2] + 4 }, GROUP_TITLE[item[1]]), sv('path', { class: 'grule', d: `M${P.cluster.x + 16} ${P.cluster.y + item[2] + ruleDrop(u)} H${P.cluster.x + P.cluster.w - 16}` })); continue; }  // the rule under a group title is where the lines to that group end (#388)
+    if (item[0] === 'group') { const [, k, rx, ry, w, h, arr] = item; groupRect[k] = { x: P.cluster.x + rx, y: P.cluster.y + ry, w, h, m: P.groupM, u }; g.append(groupEl(k, arr, groupRect[k])); continue; }  // a very large cluster: one tile per node group (issue 335)
+    if (item[0] === 'detail') { g.append(detailEl(item, P, u)); continue; }
     const [, n, rx, ry] = item, x = P.cluster.x + rx, ty = P.cluster.y + ry, glyph = STATE_ICON[n.state] || '?';
     const tg = asButton(sv('g', { id: 'nd-' + n.name }), `${n.name}: ${n.label}. Details`, () => openPop(tg, 'node', n.name), () => { const c = nodeList().find(m => m.name === n.name) || n; return [`${c.name} · ${c.label}`, 'click for how to reach it and its actions']; });
     const [temp, gpu] = tileFacts(n), cr = UF.tile * u * 0.8, ccx = x + P.tw - 8 - cr, ccy = ty + tm.y1 - UF.tile * u * 0.3;
@@ -192,7 +195,82 @@ export function buildFlowBase() {
   }
   g.append(labels, sv('g', { id: 'dots' })); paintBlocks();
 }
-export const GROUP_TITLE = { compute: 'Slurm compute nodes', gpu: 'Slurm GPU nodes', k8s: 'Kubernetes nodes' };
+// ---- the node-group level (issue 335, ADR 0029 addendum): a group tile per node group, the opened group's nodes underneath ----
+const groupRect = {};  // kind -> where its tile was drawn, so a state change repaints it in place
+const phone = () => matchMedia('(max-width:640px)').matches;
+function groupEl(k, arr, rc) {  // the tile is one button (Enter, Space, double-click); the marks of its failing nodes are buttons of their own beside it
+  const { x, y, w, h, m, u } = rc, s = groupSummary(arr, k), open = S.groupOpen === k, sub = UF.sub * u;
+  const box = sv('g', { id: 'gp-' + k, class: 'grp', 'data-ent': groupEnt(k), 'data-group': k, 'data-sig': s.sig });
+  const tile = sv('g', { class: 'hit', role: 'button', tabindex: 0, 'aria-expanded': open, 'data-gtile': k,
+    'aria-label': `${GROUP_TITLE[k]}: ${s.text}. ${open ? 'Its nodes are shown under the group tiles; press Enter to hide them' : 'Press Enter or double-click to show its nodes'}` });
+  const act = open ? 'Hide nodes ▴' : 'Show nodes ▾', pw = textW(act, 'sub', u, 600) + 20 * u, ph = sub * 2, px = x + w - 10 - pw, py = y + m.y1 - sub * 1.35, pill = sv('g', { class: 'gopen' });
+  pill.append(sv('rect', { x: px, y: py, width: pw, height: ph, rx: ph / 2 }), sv('text', { class: 'sub', x: px + pw / 2, y: py + ph / 2 + sub * 0.36, 'text-anchor': 'middle' }, act));
+  tile.append(sv('rect', { class: 'gtile' + (s.bad.length ? ' attn' : '') + (open ? ' open' : ''), x, y, width: w, height: h, rx: 9 }),
+    sv('text', { class: 'sn', x: x + 12, y: y + m.y1 }, fitText(`${open ? '▾' : '▸'} ${s.head}`, 'sn', u, Math.max(40, px - x - 24), 600)), pill);
+  const bw = w - 24, sw = bw / Math.max(1, arr.length), gp = sw > 5 ? 1.5 : 0;  // the health bar: one segment per node in the group's order; not healthy is taller and outlined
+  arr.forEach((n, j) => tile.append(sv('rect', { class: 'ovseg ' + (n.state === 'ok' ? 'ok' : 'bad'), x: x + 12 + j * sw, y: y + m.bar, width: Math.max(1.5, sw - gp), height: n.state === 'ok' ? m.okH : m.barH, rx: 1.5 })));
+  const ty = y + m.mk + m.mh / 2 + sub * 0.36, attn = s.bad.length ? s.attn : '✓ ' + s.attn, aw = textW(attn, 'sub', u) + 12;
+  tile.append(sv('text', { class: 'sub', x: x + 12, y: ty }, fitText(attn, 'sub', u, bw)));
+  const label = n => `${STATE_ICON[n.state] || '?'} ${n.name}`, widths = s.bad.map(n => textW(label(n), 'tile', u, 600) + 16 * u);
+  const more = c => `+${s.bad.length - c} more`, moreW = textW(more(0), 'sub', u) + 16, shown = aw < bw ? fitMarks(widths, bw - aw, moreW) : 0;
+  if (shown < s.bad.length) tile.append(sv('text', { class: 'sub gmore', x: x + 12 + aw + widths.slice(0, shown).reduce((a, b) => a + b + 6, 0), y: ty }, more(shown)));
+  tile.addEventListener('click', e => { e.stopPropagation(); if (e.target.closest('.gopen, .gmore') || phone()) toggleGroup(k); });  // a phone has no double tap: one tap opens
+  tile.addEventListener('dblclick', e => { e.stopPropagation(); if (!e.target.closest('.gopen, .gmore')) toggleGroup(k); });  // the group opens; the focus view is F or a double-click on a node
+  tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleGroup(k); } });
+  for (const ev of ['pointerenter', 'focus']) tile.addEventListener(ev, () => showTip(tile, [`${GROUP_TITLE[k]} · ${s.head}`, `${s.attn} · double-click or Enter to ${open ? 'hide' : 'show'} the nodes`]));
+  for (const ev of ['pointerleave', 'blur']) tile.addEventListener(ev, hideTip);
+  box.append(tile);
+  let mx = x + 12 + aw;
+  s.bad.slice(0, shown).forEach((n, i) => {  // a failing node is never hidden: a mark with its state glyph and name, a button that opens the node
+    const mw = widths[i], my = y + m.mk, cy = my + (m.mh - m.chipH) / 2;
+    const mg = asButton(sv('g', { id: 'gm-' + n.name, 'data-ent': n.name, 'data-mark': n.state }), `${n.name}: ${n.label}. Details`, () => openPop(mg, 'node', n.name), () => [`${n.name} · ${n.label}`, 'click for how to reach it and its actions']);
+    mg.append(sv('rect', { class: 'ghit', x: mx, y: my, width: mw, height: m.mh }), sv('rect', { class: 'gmark ' + n.state, x: mx, y: cy, width: mw, height: m.chipH, rx: 6 }),
+      sv('text', { class: 'ndt', x: mx + 8 * u, y: cy + m.chipH / 2 + UF.tile * u * 0.36 }, label(n)));
+    box.append(mg); mx += mw + 6;
+  });
+  for (const n of arr) S.groupSpots[n.name] = { x, y, w, h, g: box };  // fault dots for a node without a tile of its own end on its group
+  return box;
+}
+function detailEl([, k, ry, pg], P, u) {  // the header of the node area: a hint while every group is collapsed, else the opened group, its range and the pages
+  const x = P.cluster.x + 24, y = P.cluster.y + ry, hdr = P.groupM.hdr, sub = UF.sub * u, el = sv('g', { class: 'gdetail' }), ty = y + hdr / 2 + sub * 0.36;
+  if (!pg) { el.append(sv('text', { class: 'sub', x, y: ty }, fitText('Double-click a group above, or Tab to it and press Enter, to show its nodes here.', 'sub', u, P.cluster.w - 48))); return el; }
+  const range = pg.pages > 1 ? `nodes ${pg.first}–${pg.last} of ${pg.total} · page ${pg.page + 1} of ${pg.pages}` : `all ${pg.total} nodes`;
+  const btns = pg.pages > 1 ? [['prev', '◂ Previous', 'Previous', -1, pg.page <= 0], ['next', 'Next ▸', 'Next', 1, pg.page >= pg.pages - 1]] : [];
+  const bh = Math.min(hdr - 4, 40 * u), bws = btns.map(b => textW(b[1], 'sub', u, 600) + 24 * u), left = P.cluster.x + P.cluster.w - 24 - bws.reduce((a, b) => a + b + 8, 0);
+  el.append(sv('text', { class: 'ftitle', x, y: ty }, fitText(`${GROUP_TITLE[k]}: ${range}`, 'title', u, left - x - 8, 700)));
+  let bx = left + 8;
+  btns.forEach(([id, t, word, d, off], i) => {  // Tab order: Previous, then Next; an end of the list is announced as unavailable, never hidden
+    const by = y + (hdr - bh) / 2, b = asButton(sv('g', { id: 'gpg-' + id }), `${word} page of ${GROUP_TITLE[k]}${off ? ': none' : ''}`, () => { if (!off) groupPageTo(pg.page + d, id); });
+    if (off) b.setAttribute('aria-disabled', 'true');
+    b.append(sv('rect', { class: 'gpg' + (off ? ' off' : ''), x: bx, y: by, width: bws[i], height: bh, rx: 8 }), sv('text', { class: 'sub', x: bx + bws[i] / 2, y: by + bh / 2 + sub * 0.36, 'text-anchor': 'middle' }, t));
+    el.append(b); bx += bws[i] + 8;
+  });
+  return el;
+}
+export function groupOpenNow() { const nodes = nodeList(); return !S.circuit && !!S.groupOpen && groupsOn(nodes) && nodeGroups(nodes).some(([k]) => k === S.groupOpen); }
+export function toggleGroup(k, open = S.groupOpen !== k) {  // open or close one group; one is open at a time, and the drawing keeps its size and scale
+  S.groupOpen = open ? k : null; S.groupPage = 0; buildFlow();
+  document.querySelector(`#gp-${k} [data-gtile]`)?.focus({ preventScroll: true });
+  const t = document.querySelector('#flow .gdetail text.ftitle');
+  announce(open && t ? `${t.textContent}, under the group tiles` : `${GROUP_TITLE[k]} hidden`);
+}
+export function groupPageTo(p, keep) {
+  S.groupPage = Math.max(0, p); buildFlow();
+  const b = $('gpg-' + keep), other = $('gpg-' + (keep === 'next' ? 'prev' : 'next'));
+  (b && b.getAttribute('aria-disabled') !== 'true' ? b : other || b)?.focus({ preventScroll: true });
+  const t = document.querySelector('#flow .gdetail text.ftitle'); if (t) announce(t.textContent);
+}
+function repaintGroupTiles(nodes) {  // a node's state changed without a rebuild: repaint its group tile in place and keep the keyboard where it was
+  if (S.circuit || !groupsOn(nodes)) return;
+  let any = false;
+  for (const [k, arr] of nodeGroups(nodes)) {
+    const old = document.getElementById('gp-' + k), rc = groupRect[k]; if (!old || !rc || old.getAttribute('data-sig') === groupSummary(arr, k).sig) continue;
+    const a = document.activeElement, was = a && old.contains(a) ? (a.id || 'tile') : null, nw = groupEl(k, arr, rc);
+    old.replaceWith(nw); any = true;
+    if (was) (document.getElementById(was) || nw.querySelector('[data-gtile]')).focus({ preventScroll: true });
+  }
+  if (any) { applyFocus(); applyBlast(); applyLens(); }
+}
 export const tileFacts = n => n.kind === 'k8s' ? ['KWOK', n.gpus ? `${n.gpus} GPU` : 'CPU'] : [n.temp != null ? `${n.temp} °C` : '', n.gpus ? `${n.gpus_busy || 0}/${n.gpus} GPU` : ''];
 export function paintTiles() {  // node states change without a rebuild; a different node list does rebuild
   const nodes = nodeList(), sig = flowSig(nodes);
@@ -200,6 +278,7 @@ export function paintTiles() {  // node states change without a rebuild; a diffe
   if (curLevel() === 'overview') { if (S.circuit) refreshZoom(); else refreshOverview(); return; }
   if (S.circuit) { if (circuitSignature() !== S.cvSig) buildFlow(); else { paintCircuit(); refreshZoom(); } return; }
   for (const n of nodes) { const t = S.tiles[n.name]; if (t) { t.g.setAttribute('aria-label', `${n.name}: ${n.label}. Details`); t.g.children[0].setAttribute('class', 'nd ' + n.state); t.g.children[2].textContent = STATE_ICON[n.state] || '?'; t.g.children[3].setAttribute('class', 'busy' + (n.gpus_busy > 0 ? ' on' : '')); const [fa, fb] = tileFacts(n); t.g.children[4].textContent = fa; if (t.g.children[6]) t.g.children[6].textContent = fb; t.g.children[5].setAttribute('class', 'ndc ' + n.state); } }
+  repaintGroupTiles(nodes);
 }
 export function paintBlocks() {
   if (curLevel() === 'overview') { if (S.circuit) refreshZoom(); else refreshOverview(); return; }
@@ -233,6 +312,7 @@ export function init() {
   $('crumb-all').onclick = () => setLevel('overview', false);
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && S.focusId && !S.pool && curLevel() === 'full' && !S.openNode && $('ckey').hidden && $('pop').hidden && !document.querySelector('dialog[open]:not(.drawer)')) { focusOn(null); return; }
+    if (e.key === 'Escape' && groupOpenNow() && !S.pool && curLevel() === 'full' && !S.openNode && $('ckey').hidden && $('pop').hidden && !document.querySelector('dialog[open]:not(.drawer)')) { toggleGroup(S.groupOpen, false); return; }  // then an opened node group (issue 335)
     if (e.key === 'Escape' && S.dived && !S.pool && curLevel() === 'full' && !S.openNode && $('ckey').hidden && $('pop').hidden && !document.querySelector('dialog[open]:not(.drawer)')) setLevel('overview', false); });
 
 }

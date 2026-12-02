@@ -6,6 +6,8 @@ import { loginList } from './geometry.js';
 import { clusterTitle, curLevel } from './overview.js';
 import { POOLS } from './circuitlayout.js';
 import { zoomTo } from './zoom.js';
+import { groupOpenNow, toggleGroup } from './diagram.js';
+import { GROUP_TITLE } from './nodegroups.js';
 
 export const ENT_NAME = id => ({ clients: 'Clients', faults: 'Faults', nodes: 'Cluster nodes', teleport: 'Teleport proxy', jump: 'Jump host', controller: 'Controller' })[id] || (svcList().find(x => x[0] === id) || [])[1] || id;
 export function tagEntities() {  // each clickable or framed part of the drawing gets the id of its entity in the declared graph
@@ -26,7 +28,7 @@ export function focusSet(id) {  // the entity, its neighbours over declared edge
 export function applyFocus() {
   const g = $('flow'), fs = S.focusId ? focusSet(S.focusId) : null, gr = clusterNow().graph;
   if (S.focusId && !fs) S.focusId = null;
-  const keep = el => !!el.querySelector('.blk.down, .nd.fault, .nd.warn, .fring.on, .cv-sq:not(.ok)') || el.matches('.cv-part.down, .cv-part.flt');  // faulted parts stay visible while the rest is dimmed
+  const keep = el => !!el.querySelector('.blk.down, .nd.fault, .nd.warn, .fring.on, .cv-sq:not(.ok), .gtile.attn') || el.hasAttribute('data-mark') || el.matches('.cv-part.down, .cv-part.flt');  // faulted parts stay visible while the rest is dimmed
   g.querySelectorAll('[data-ent]').forEach(el => {
     const id = el.getAttribute('data-ent'), ent = gr && gr.entities.find(e => e.id === id), inSet = fs && (fs.ents.has(id) || (ent && ent.group && fs.ents.has(ent.group)) || id === S.focusId);
     if (fs && !inSet && !keep(el)) el.setAttribute('data-dim', '1'); else el.removeAttribute('data-dim');
@@ -45,7 +47,8 @@ export function paintFocusPane(fs) {
 }
 export function focusOn(id) { S.focusId = id; if (id) hidePop(false); applyFocus(); announce(id ? `Focused on ${ENT_NAME(id)} and its neighbours` : 'Focus cleared'); }
 export function paintCrumb() {
-  const ov = curLevel() === 'overview', show = !ov && (S.dived || S.focusId || S.pool);
+  const ov = curLevel() === 'overview', grp = !ov && !S.pool && groupOpenNow(), show = !ov && (S.dived || S.focusId || S.pool || grp);
+  $('crumb-sep4').hidden = !grp; $('crumb-group').hidden = !grp; $('crumb-group').textContent = grp ? GROUP_TITLE[S.groupOpen] : '';  // an opened node group (issue 335)
   $('crumb-sep3').hidden = !S.pool; $('crumb-pool').hidden = !S.pool; $('crumb-pool').textContent = S.pool ? POOLS[S.pool].join(' · ') : '';
   $('crumb').hidden = !show; $('crumb-all').hidden = !S.dived; $('crumb-sep1').hidden = !S.dived;
   $('crumb-name').textContent = clusterTitle(); $('crumb-sep2').hidden = !S.focusId || !!S.pool; $('crumb-focus').textContent = S.focusId ? ENT_NAME(S.focusId) : '';
@@ -54,6 +57,6 @@ export function paintCrumb() {
 export function init() {
   $('flow').addEventListener('dblclick', e => { const el = e.target.closest('[data-ent]'); if (curLevel() === 'overview') return; if (el) focusOn(el.getAttribute('data-ent') === S.focusId ? null : el.getAttribute('data-ent')); else if (S.focusId) focusOn(null); });
   $('flow').addEventListener('keydown', e => { if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey) { const el = e.target.closest && e.target.closest('[data-ent]'); if (el) { e.preventDefault(); focusOn(el.getAttribute('data-ent') === S.focusId ? null : el.getAttribute('data-ent')); } } });
-  $('crumb-name').onclick = () => { if (S.pool) zoomTo('cluster'); else if (S.focusId) focusOn(null); };
+  $('crumb-name').onclick = () => { if (S.pool) zoomTo('cluster'); else { if (S.focusId) focusOn(null); if (groupOpenNow()) toggleGroup(S.groupOpen, false); } };
 
 }

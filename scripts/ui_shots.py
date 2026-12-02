@@ -693,6 +693,60 @@ def check_services_count(browser, base_url: str, ui_token: str, vp: str, size: t
     return bad
 
 
+BIG_CLUSTER = """([nc, ng, nk]) => { const c = JSON.parse(lastCluster), mk = (p, k, n) => Array.from({length: n}, (_, i) => ({name: p + String(i + 1).padStart(3, '0'), kind: k, state: 'ok', label: 'Healthy', temp: 45, power: 'On', gpus: k === 'gpu' ? 8 : 0, gpus_busy: 0}));
+  c.nodes = [...mk('cn', 'compute', nc), ...mk('gn', 'gpu', ng), ...mk('kn', 'k8s', nk)];
+  for (const [i, st] of [[6, 'fault'], [18, 'down'], [39, 'warn']]) { c.nodes[i].state = st; c.nodes[i].label = st; }
+  c.graph.entities = c.graph.entities.filter(e => !e.group).concat(c.nodes.map(x => ({id: x.name, type: x.kind + '-node', group: x.kind === 'k8s' ? 'k8s-nodes' : 'nodes'})));
+  lastCluster = JSON.stringify(c); renderCluster(c); setLevel('full', true); }"""
+GROUP_POS = """() => { const o = document.querySelector('#flow').getBoundingClientRect(); return [...document.querySelectorAll('#flow > .frame, #flow .blk, #flow .grp, #flow > .ftitle')].map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.x - o.x), Math.round(r.y - o.y), Math.round(r.width), Math.round(r.height)]; }); }"""
+
+
+def check_node_groups(page, size: tuple[int, int], shot: str) -> list[str]:
+    """The node-group level (issue 335): a very large cluster opens with its node groups collapsed; Enter, a double-click, Esc and
+    the breadcrumb open and close one; nothing else moves; failing nodes stay as marks that open the node; no page scroll."""
+    out, w = [], f"{size[0]}x{size[1]}"
+    page.evaluate(BIG_CLUSTER, [150, 40, 12])
+    page.wait_for_timeout(400)
+    m = page.evaluate("() => ({scroll: document.documentElement.scrollHeight - innerHeight, tiles: [...document.querySelectorAll('#flow [data-gtile]')].map(e => e.dataset.gtile), nd: document.querySelectorAll('#flow .nd').length, marks: [...document.querySelectorAll('#flow [data-mark]')].map(e => e.id), bad: document.querySelectorAll('#flow [data-gtile=compute] .ovseg.bad').length})")
+    if m["scroll"] > 2:
+        out.append(f"node groups: the page scrolls at {w}")
+    if m["tiles"] != ["compute", "gpu", "k8s"] or m["nd"] or m["marks"] != ["gm-cn007", "gm-cn019", "gm-cn040"] or m["bad"] != 3:
+        out.append(f"node groups at {w} did not open collapsed with the failing nodes as marks: {m}")
+    small = page.evaluate("() => [...document.querySelectorAll('#flow [data-gtile], #flow [data-mark]')].map(e => { const r = e.getBoundingClientRect(); return [e.id || e.dataset.gtile, Math.round(r.height)]; }).filter(x => x[1] < 40)")
+    if small and float(page.evaluate("getComputedStyle(document.querySelector('#flow')).getPropertyValue('--u')")) < 2.55:  # at the scale cap (a narrow panel) every part of the classic diagram is drawn smaller, node tiles too
+        out.append(f"node groups: tap targets under 40 px at {w}: {small}")
+    page.screenshot(path=shot.replace(".png", "-collapsed.png"))
+    before = page.evaluate(GROUP_POS)
+    page.focus("#flow [data-gtile=compute]"); page.keyboard.press("Enter"); page.wait_for_timeout(300)
+    o = page.evaluate("() => ({nd: document.querySelectorAll('#flow .nd').length, exp: document.querySelector('#flow [data-gtile=compute]').getAttribute('aria-expanded'), act: document.activeElement.dataset.gtile, crumb: $('crumb-group').hidden ? '' : $('crumb-group').textContent, scroll: document.documentElement.scrollHeight - innerHeight})")
+    if not 0 < o["nd"] <= 150 or o["exp"] != "true" or o["act"] != "compute" or o["crumb"] != "Slurm compute nodes" or o["scroll"] > 2:
+        out.append(f"Enter on a group tile did not open it at {w}: {o}")
+    if page.evaluate(GROUP_POS) != before:
+        out.append(f"opening a node group moved a part of the diagram at {w}")
+    page.screenshot(path=shot.replace(".png", "-open.png"))
+    if page.locator("#gpg-next").count():
+        page.focus("#gpg-next"); page.keyboard.press("Enter"); page.wait_for_timeout(300)
+        if page.evaluate("document.querySelector('#flow .nd').parentNode.id") == "nd-cn001" or page.evaluate("document.activeElement.id") != "gpg-next":
+            out.append(f"Next page did not show the next nodes or lost the keyboard at {w}")
+    page.keyboard.press("Escape"); page.wait_for_timeout(300)
+    if page.locator("#flow .nd").count() or page.evaluate("curLevel()") != "full" or page.evaluate("document.activeElement.dataset.gtile") != "compute":
+        out.append(f"Esc did not close the node group (and only it) at {w}")
+    page.locator("#flow [data-gtile=gpu] text.sn").dblclick(); page.wait_for_timeout(300)
+    if not page.locator("#flow .nd").count() or page.evaluate("focusId") or page.text_content("#crumb-group") != "Slurm GPU nodes":
+        out.append(f"a double-click did not open the GPU group (or it focused instead) at {w}")
+    page.click("#crumb-name"); page.wait_for_timeout(300)
+    if page.locator("#flow .nd").count() or not page.locator("#crumb-group").is_hidden():
+        out.append(f"the breadcrumb did not close the node group at {w}")
+    page.evaluate("() => { const c = JSON.parse(lastCluster); c.nodes[1].state = 'fault'; c.nodes[1].label = 'fault'; lastCluster = JSON.stringify(c); renderCluster(c); paintTiles(); }")
+    if page.evaluate("[...document.querySelectorAll('#flow [data-mark]')].map(e => e.id)")[:2] != ["gm-cn002", "gm-cn007"]:
+        out.append(f"a node turning faulty did not show as a mark on its group tile at {w}")
+    page.focus("#gm-cn007"); page.keyboard.press("Enter"); page.wait_for_timeout(500)
+    if page.locator("#pop").is_hidden():
+        out.append(f"a failing-node mark did not open the node at {w}")
+    page.keyboard.press("Escape")
+    return out
+
+
 def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -1044,17 +1098,28 @@ def capture(out: Path) -> dict:
                     if not page.locator("#ovprev:visible").count():
                         result["a11y"].append("hovering the cluster card showed no preview of the design underneath")
                     page.mouse.move(2, 2); page.dblclick("#flow .ovcard"); page.wait_for_timeout(500)
-                    if page.locator("#flow .nd").count() != 50 or page.locator("#crumb:visible").count() != 1:
-                        result["a11y"].append("double-click did not open the full diagram with a breadcrumb")
+                    if page.locator("#flow [data-gtile]").count() != 1 or page.locator("#flow .nd").count() or page.locator("#crumb:visible").count() != 1:  # 50 nodes: the group level (issue 335)
+                        result["a11y"].append("double-click did not open the full diagram, with its node group collapsed, and a breadcrumb")
                     page.keyboard.press("Escape"); page.wait_for_timeout(400)
                     if not page.locator("#flow .ovcard").count():
                         result["a11y"].append("Esc did not return to the overview")
                     page.focus("#flow .ovcard"); page.keyboard.press("Enter"); page.wait_for_timeout(400)
-                    if page.locator("#flow .nd").count() != 50:
+                    if page.locator("#flow [data-gtile]").count() != 1:
                         result["a11y"].append("Enter on the cluster card did not open the full diagram")
                     page.click("#crumb-all"); page.wait_for_timeout(300)
                     if not page.locator("#flow .ovcard").count() or not page.locator("#ovtable table").count():
                         result["a11y"].append("the breadcrumb did not return to the overview, or the cluster table is missing")
+                page.close()
+            for w, h in ((1280, 900), (1920, 1080)):  # one very large cluster (issue 335): node groups collapse to group tiles
+                page = browser.new_page(viewport={"width": w, "height": h}, bypass_csp=True)
+                page.add_init_script(TEST_HOOK)
+                page.goto(login_url(base_url, ui_token))
+                page.wait_for_selector("#flow rect.blk")
+                page.wait_for_timeout(1200)
+                page.evaluate(SYNTH_CLUSTER)
+                gshot = str(out / f"node-groups-{w}x{h}.png")
+                result["a11y"].extend(check_node_groups(page, (w, h), gshot))
+                result["shots"] += [gshot.replace(".png", "-collapsed.png"), gshot.replace(".png", "-open.png")]
                 page.close()
             for w, h, count in ((1280, 900, 2), (1280, 900, 12), (1920, 1080, 12)):  # several clusters (#327): a grid of cards that fits the panel; entering one shows that cluster
                 page = browser.new_page(viewport={"width": w, "height": h}, bypass_csp=True)
