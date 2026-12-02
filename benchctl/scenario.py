@@ -455,7 +455,7 @@ def cli_problems(do: dict) -> list[str]:
 
 def reservation_commands(do: dict) -> list[list[str]]:
     """`scontrol create reservation` for `maint` (flags maint,ignore_jobs: sinfo shows `maint`, a job asking for the node pends with
-    `ReqNodeNotAvail, Reserved for maintenance`) and `reserve` (ignore_jobs: `reserved`). users=root, as SchedMD's maintenance example, so
+    `ReqNodeNotAvail, May be reserved for other job`) and `reserve` (ignore_jobs: `reserved`). users=root, as SchedMD's maintenance example, so
     no simulated user may use the nodes; it starts now and ends by itself after `duration`. Run after `delete_reservation` of the same name."""
     minutes = -(-int(parse_duration(do.get("duration", RESV_DEFAULT_S))) // 60)
     return [["docker", "exec", SLURMCTLD, "scontrol", "create", "reservation", f"reservationname={name}", "starttime=now",

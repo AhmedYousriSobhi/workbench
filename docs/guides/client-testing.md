@@ -268,7 +268,7 @@ Two scenarios give the client Slurm states beyond drain and down, and a controll
 
 | Scenario | What the client meets | Put right by |
 |---|---|---|
-| `slurm-node-states` (SC-60) | `sinfo` shows `maint` on the second compute node, `reserved` on the first and `fail` on the third (`scontrol show node` has the reason); a job pinned to the second pends with `ReqNodeNotAvail, Reserved for maintenance` | at 120 s the reservations are deleted and the node resumed; a reservation also ends by itself after its `duration` (30 min here) |
+| `slurm-node-states` (SC-60) | `sinfo` shows `maint` on the second compute node, `reserved` on the first and `fail` on the third (`scontrol show node` has the reason); a job pinned to the second pends with `ReqNodeNotAvail, May be reserved for other job` | at 120 s the reservations are deleted and the node resumed; a reservation also ends by itself after its `duration` (30 min here) |
 | `slurmctld-outage` (SC-61) | `sinfo`, `squeue` and `scontrol` on the login node fail with `Unable to contact slurm controller (connect failure)`, slurmrestd answers errors, while the running job stays on its node; the client should report the controller unreachable, not the nodes down | started again at 75 s; the step waits until `scontrol ping` answers |
 
 > [!WARNING]

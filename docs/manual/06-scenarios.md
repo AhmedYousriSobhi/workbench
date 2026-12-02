@@ -82,7 +82,7 @@ The command exits 1 when a step errors or an `expect` line does not hold.
 | SC-20 | `slurmd-disabled-mid-job` | `slurmd` stays down 45 s under a running job, then returns |
 | SC-19 | `slurmctld-restart-mid-job` | `slurmctld` restarts with a real and a simulated GPU job running |
 | SC-61 | `slurmctld-outage` | `slurmctld` is stopped for 60 s: `sinfo` and `squeue` on the login node fail with `Unable to contact slurm controller`, the running job keeps running; then it starts again and the step waits for `scontrol ping` (CLI only, the page skips the outage) |
-| SC-60 | `slurm-node-states` | node states beyond drain and down: the second compute node in a maintenance reservation (`maint`; a job asking for it pends with `ReqNodeNotAvail, Reserved for maintenance`), the first in a plain reservation (`reserved`), the third marked `FAIL`; all back at 120 s (CLI only, the page skips these steps) |
+| SC-60 | `slurm-node-states` | node states beyond drain and down: the second compute node in a maintenance reservation (`maint`; a job asking for it pends with `ReqNodeNotAvail, May be reserved for other job`), the first in a plain reservation (`reserved`), the third marked `FAIL`; all back at 120 s (CLI only, the page skips these steps) |
 | SC-03 | `drain-mid-job` | a node is drained under a running job; the job finishes, the node ends drained |
 | SC-14 | `k8s-node-notready` | a Kubernetes GPU node reports NotReady, then recovers (needs the `k8s` part) |
 | SC-41 | `disk-full` | `/scratch` fills to 99 % of bytes and 90 % of inodes; `df`, `lfs df` and the `node_filesystem` series show it ([guide](../guides/storage.md)) |
@@ -219,7 +219,7 @@ Every scenario carries an `expect`, or is listed with its reason in `NO_EXPECT` 
 
 **Node states and the controller outage** (`slurm`, issue 999):
 - `fail: [node]` sets `scontrol update state=FAIL reason=...`: `sinfo` shows `fail` (`failing` while a job still runs). `resume` clears it.
-- `maint: [node]` creates the reservation `workbench_maint` (`flags=maint,ignore_jobs`, `users=root`, starts now). `sinfo` shows `maint` on an idle node, and a job asking for the node pends with `ReqNodeNotAvail, Reserved for maintenance`.
+- `maint: [node]` creates the reservation `workbench_maint` (`flags=maint,ignore_jobs`, `users=root`, starts now). `sinfo` shows `maint` on an idle node, and a job asking for the node pends with `ReqNodeNotAvail, May be reserved for other job`.
 - `reserve: [node]` creates `workbench_resv` (`flags=ignore_jobs`, `users=root`): `sinfo` shows `reserved` on an idle node.
 - A reservation ends by itself after `duration` (default `1h`), so a run stopped half-way heals. A second `maint` replaces the first. `unreserve: true` deletes both, and is fine when there is none.
 - `slurmctld_stop: true` stops the controller's container; `slurmctld_start: true` starts it and waits up to 90 s for `scontrol ping`. Every client command fails in between. `slurmctld_restart` is the short version.

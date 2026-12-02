@@ -64,7 +64,7 @@ def test_maintenance_reservation_shows_maint_and_holds_a_pinned_job(clean):
     assert wait_for(lambda: "maint" in scenario.node_flags(NODE), timeout=20), scenario.node_flags(NODE)
     assert "workbench_maint" in checks.run(["docker", "exec", SLURMCTLD, "scontrol", "-o", "show", "reservation"]).stdout
     assert step({"submit": {"node": NODE, "duration": 60}}).status == "ok"
-    exp = {"slurm.job_state": {"node": NODE, "state": "PENDING", "reason": "Reserved for maintenance"}}
+    exp = {"slurm.job_state": {"node": NODE, "state": "PENDING", "reason": "ReqNodeNotAvail"}}  # Slurm 25.11: ReqNodeNotAvail, May be reserved for other job
     _, holds, _ = scenario.expectation(exp)
     assert wait_for(holds, timeout=60), scenario.job_reasons(NODE)
     assert step({"unreserve": True}).status == "ok"

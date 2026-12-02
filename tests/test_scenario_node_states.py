@@ -177,8 +177,9 @@ def test_flags_is_checked_like_exact():
 
 def test_job_state_with_a_reason_finds_a_pending_job_by_its_name():
     seen = []
-    ans = lambda cmd: seen.append(cmd) or CP("PENDING|(ReqNodeNotAvail, Reserved for maintenance)\nRUNNING|cn002\n")
-    assert holds({"slurm.job_state": {"node": "cn002", "state": "PENDING", "reason": "reserved for maintenance"}}, ans)
+    ans = lambda cmd: seen.append(cmd) or CP("PENDING|(ReqNodeNotAvail, May be reserved for other job)\nRUNNING|cn002\n")
+    # the reason Slurm 25.11 gives a job pinned to a node in a maintenance reservation (live run 2026-12-02); matched case-insensitively
+    assert holds({"slurm.job_state": {"node": "cn002", "state": "PENDING", "reason": "reqnodenotavail"}}, ans)
     assert seen[0] == ["docker", "exec", SLURMCTLD, "squeue", "-h", "-n", "wb-cn002", "-o", "%T|%R"]
     assert not holds({"slurm.job_state": {"node": "cn002", "state": "RUNNING", "reason": "maintenance"}}, ans)
     assert not holds({"slurm.job_state": {"node": "cn002", "state": "PENDING", "reason": "x"}}, lambda c: CP(code=1))

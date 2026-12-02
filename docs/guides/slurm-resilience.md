@@ -28,7 +28,7 @@ node and then break something under it, and `--trace` prints what Slurm logged a
 | `slurmctld-restart-mid-job` | restarts the `slurmctld` container with a real job on `cn001` and a simulated GPU job on `gpu001` | the nodes keep the work; slurmctld recovers state from `StateSaveLocation` |
 | `drain-mid-job` | drains `cn001` under a 40 s job | the job finishes; the node shows `draining`, then `drained` |
 | `slurmctld-outage` | stops the `slurmctld` container for 60 s with a job running on `cn001`, then starts it | every client command fails with `Unable to contact slurm controller`; the node keeps the job; slurmctld comes back from its saved state (CLI only) |
-| `slurm-node-states` | puts `cn002` in a maintenance reservation, `cn001` in a plain one, marks `cn003` `FAIL`; all back at 120 s | `sinfo` shows `maint`, `reserved` and `fail`; a job pinned to `cn002` pends with `ReqNodeNotAvail, Reserved for maintenance` (CLI only) |
+| `slurm-node-states` | puts `cn002` in a maintenance reservation, `cn001` in a plain one, marks `cn003` `FAIL`; all back at 120 s | `sinfo` shows `maint`, `reserved` and `fail`; a job pinned to `cn002` pends with `ReqNodeNotAvail, May be reserved for other job` (CLI only) |
 
 Two job kinds, both made like `benchctl submit` (a `sleep` for `duration` seconds): a **real** job is a process on
 `cn001` under a real `slurmstepd`. A **simulated** job is one on `gpu001` with `gpus: 2`: its GPU figures come from
