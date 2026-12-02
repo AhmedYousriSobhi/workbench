@@ -1,10 +1,34 @@
 # Plan: HPC UX and realism review (issue 998)
 
-Status: outline; sections are filled one commit at a time. Nothing here is built or decided.
+Status: proposal for the owner, written 2026-12-02. Nothing here is built or decided; no code, SPEC or ADR was changed.
 
 ## Summary
 
-To be written last: the verdict, the top ten recommendations and the decisions the owner must make.
+**Verdict.** workbench is broad and honest about what is real: real Slurm, a real Kubernetes control plane, real
+Prometheus, fixed addresses, a governor that keeps a 16 GB laptop alive, and an agent interface that is better than most
+real tools. Its weak spots are not missing endpoints. They are (1) **failure semantics**: four root-cause faults, one XID,
+and scenarios that script the reaction instead of letting Slurm and NHC react; (2) **no oracle**: half the scenarios assert
+nothing, and what the client should show lives in a hand-filled worksheet; (3) **verification**: no item is verified
+against the monitoring client yet (issue 859 already orders that pass second).
+
+**Top ten recommendations** (details and acceptance criteria in section 4):
+
+| # | Recommendation | Priority | Plan item |
+|---|---|---|---|
+| 1 | Do the client pass of issue 859 before new realism; fix the progress legend so `review` means what the data says | High | Q8, U20 |
+| 2 | Make `node-down` let Slurm mark the node `down*` itself instead of a scripted drain; align the worksheet | High | Q1 |
+| 3 | Fault catalogue v2 from published failure data: ECC and row remap, XID 13, 48, 74, 94, thermal throttle, PSU, slow MDS | High | N1 |
+| 4 | Every scenario asserts something; the page checks read-only expectations through the governor | High | N2 |
+| 5 | A per-scenario `observe:` field with the real product's ground truth and a source URL; the worksheet generated from it | High | N3 |
+| 6 | One consistent world: BMC power follows GPU power, no random job counts beside Slurm's own | Medium | Q2 |
+| 7 | Real workload states and tenancy: `TIMEOUT`, arrays, dependencies, multi-node jobs, accounts with fairshare, GPU TRES always on | Medium | Q3, Q4, N5 |
+| 8 | InfiniBand error counters and a gray link fault that never goes down | Medium | Q9 |
+| 9 | Ground truth on the page: firing alerts under Needs attention, then a queue panel | Medium | Q5, N6 |
+| 10 | Maintenance as a change: reservation (issue 999) plus an Alertmanager silence plus a Jira change ticket | Medium | N4 |
+
+Quick wins Q1 to Q9 cost no memory. Nothing here changes code, SPEC or an ADR: each item waits for the owner, and
+section 5 lists the 13 decisions, starting with the one that shapes the rest: is realism judged by what the client reads
+today, or by what a real site exposes?
 
 ## How this review was done
 
@@ -312,4 +336,33 @@ verified against the monitoring client.
 
 ## 5. Open questions for the owner
 
-To be written.
+Each question says what I know, what I do not, and my recommendation.
+
+1. **Which rule decides realism work?** Issue 467 was closed because the monitoring client asked for nothing more; G5 also
+   says the client is general-purpose and workbench must behave like the real service. Half of section 2 depends on which
+   rule wins. *Recommendation:* client evidence for new endpoints and resources; real-product semantics for faults and
+   states on surfaces the client already reads (the R1, R12, R17 kind).
+2. **`node-down` (Q1):** may the shipped scenario change from a scripted drain to Slurm's own `down*`? The worksheet already
+   expects "down". *Recommendation:* yes, and keep a separate `drain-mid-job` for the drain path.
+3. **Which new faults first (N1, Q9)?** I do not know which of them the client would show. *Recommendation:* `gpu-ecc-dbe`,
+   `ib-link-degraded` and `gpu-thermal-throttle` first: they match the largest failure classes in the Llama 3 and Delta data.
+4. **May the page evaluate expectations (N2)** through the governor's existing read verbs? It widens what the page asks
+   the governor, not its privilege (W-3). *Recommendation:* yes, read-only expectations only.
+5. **A new scenario field `observe:` (N3)** with the real product's ground truth and a source URL per line. It changes SPEC
+   C-9 and the JSON contract. *Recommendation:* yes; it is the step from cluster to test oracle (3.1).
+6. **Tenancy and queue scale defaults (N5):** how many accounts and users, and what pending-job bound? *Recommendation:*
+   6 accounts, 40 users, a bound of 2,000 pending jobs, all after a `benchctl measure` of slurmctld.
+7. **Accounting history (L1):** is a high-dilation replay at `up` acceptable, and may MariaDB's tmpfs cap grow?
+   *Recommendation:* replay only through Slurm's own commands; never write SQL into slurmdbd's tables.
+8. **Phantom powered-down nodes (L2)** against ADR 0080's revisit rule. *Recommendation:* a spike that measures slurmctld
+   at 200 and 1,000 declared nodes, then decide.
+9. **A prebuilt image (L8):** is publishing a node image with Slurm binaries acceptable under ADR 0002 and the licence?
+   I do not know the owner's reason for "not redistributed". *Recommendation:* decide explicitly and record it in ADR 0002.
+10. **DCGM names (R15, L7):** the exporter's `main` branch renames its default series with units; the pinned 4.4.2-4.7.0
+    tag does not. *Recommendation:* watch the releases; act when a tagged release ships it.
+11. **Grammar (U7):** should `run scenario NAME` become the canonical form with `scenario run` kept as an alias (ADR 0015)?
+    *Recommendation:* yes, with the alias kept for good.
+12. **Progress vocabulary (Q8):** keep `review` for "merged, not verified live", or rename it? *Recommendation:* rename to
+    `built` so the legend and the data agree.
+13. **Names on the page (861 B1):** still open; `web-infrastructure-light.png` shows Topology, Infrastructure architecture
+    and Cluster architecture on one screen. *Recommendation:* "Topology" for the diagram everywhere and "Build cluster" for the sheet.
