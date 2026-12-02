@@ -206,11 +206,109 @@ Each table: the gap, what a real site exposes, what workbench does today, the tw
 
 ## 3. What workbench would be better to have and be
 
-To be written: positioning and features within the hard constraints.
+### 3.1 Positioning: from "a cluster on a laptop" to "a test oracle for HPC monitoring clients"
+
+workbench already does the hard part: real Slurm, real Kubernetes control plane, real Prometheus, fixed addresses, a
+governor that keeps a 16 GB laptop alive. What a tester still has to supply by hand is the **oracle**: what the client
+should have shown, and when. Today that lives in a worksheet whose rows often say "Decide before the run" (U12).
+
+The most valuable step is to make each scenario carry its own ground truth, in the real product's terms:
+
+- **What changes, in which tool's words:** for example `sinfo` state `down*` with reason "Not responding", the BMC's
+  `PowerState Off`, the `cmsh` status, the alert name, the Jira ticket.
+- **By when:** the bound that follows from the real timers (`SlurmdTimeout`, `HealthCheckInterval`, the scrape and
+  evaluation intervals), not a guess.
+- **From which source:** a link to the vendor or project documentation that says so.
+
+That turns the worksheet into an export (AG-10 `export test-report` already holds the run's facts) and gives every client,
+not only one, the same reference. It also keeps the "never fit workbench to one client" rule: the ground truth is the real
+product's behaviour, written down once.
+
+### 3.2 Realism by failure semantics, not by surface breadth
+
+The published failure data (section 2) says AI clusters lose most time to GPU, HBM and fabric faults, many of them gray.
+workbench's surfaces (SSH, Slurm, Redfish, DCGM series, cmsh, Jira) are broad enough for G5; its fault catalogue is not.
+A fault catalogue of about fifteen root causes, each applying every physical effect at once (the ADR 0006 fault model),
+gives more test value per MB than any new endpoint: every entry costs no memory.
+
+### 3.3 One consistent world
+
+A monitoring client correlates sources. Random, independent values break that: BMC power against GPU power (U22),
+random job counts against Slurm's (U21), equal OST fill (R20), identical firmware (R26). One rule would fix the class:
+**every number a mock serves is derived from shared state** (the inventory, Slurm allocations, injected faults), and
+randomness only adds jitter around it. The inventory file (ADR 0051) is the natural home.
+
+### 3.4 Show the fidelity tier of every part
+
+Epic 474 set the principle "mock, real on K nodes, real everywhere". Make the tier visible: in `describe workbench --json`,
+in the page's part pop-up and in the client-testing table, so a tester knows whether a mismatch is a client bug or a
+workbench gap without reading ADR 0025.
+
+### 3.5 Scale without containers (an owner decision)
+
+A client meets thousands of nodes at a real site. ADR 0080 rejected multiple-slurmd and asks to revisit only when a test
+needs more than about 64 nodes. A different lever exists: nodes declared in `slurm.conf` that are powered down by Slurm's
+power saving are shown with `~` in `sinfo` and are "neither pinged nor able to register while powered down"
+([power save guide](https://slurm.schedmd.com/power_save.html)) [verified]. A few hundred such nodes would cost no
+container [judgement: slurmctld memory must be measured]. It is realistic (large sites power idle nodes down) but those
+nodes could never run a job, so it is a scale illusion for parsers, not a capacity. It touches ADR 0080's revisit
+trigger and needs the owner.
+
+### 3.6 What workbench should not become
+
+- A general HPC emulator for operator training. Every surface should still answer "would a monitoring client read this?"
+- A second production: the config lab (G6) must stay small, time-boxed and never connected to production (NF-9).
+- A web app that hides the CLI: the page should show ground truth and run scenarios; deep work stays in `benchctl` and the docs.
 
 ## 4. Improvement plan
 
-To be written: quick wins, next, later; each item with acceptance criteria, memory cost, SPEC requirement and owner decision.
+Each item names the findings it closes, its acceptance criteria, its memory cost on the 16 GB host, the SPEC requirement it
+touches and whether the owner must decide first. Memory figures come from `benchctl/memory.py` (`MEASURED_MB`, measured
+2026-11-05); anything new is marked as an estimate with the `benchctl measure` step that would confirm it.
+
+Before any of it: the client pass that issue 859 already orders second (U20). New realism is worth less while no item is
+verified against the monitoring client.
+
+### 4.1 Quick wins (one PR each, no memory)
+
+| # | Item | Acceptance criteria | Memory | SPEC | Owner |
+|---|---|---|---|---|---|
+| Q1 | `node-down` tells the truth (U15, R1) | The power-off makes Slurm detect the outage (the governor's `node-state off` freeze, or stopping `slurmd` with the BMC off); the expectation is `down` within 2 x `SlurmdTimeout` plus a margin; the worksheet row and `client-stress` agree; a `tests/real` test asserts it on the container | 0 | C-9, G5 | **yes**: it changes what a shipped scenario asserts |
+| Q2 | One consistent world, first slice (U21, U22, R24) | BMC `PowerConsumedWatts` = a base load plus the node's GPU power from shared state; `hpc_jobs_*` derived from the Slurm allocations the exporter already follows, or removed and the `hpc-overview` dashboard moved to Slurm's own metrics; a unit test checks BMC power against the GPU sum | 0 | C-3, C-6, C-7 | no, unless a client reads `hpc_jobs_*` |
+| Q3 | GPU hours always accounted (R3) | With the accounting part, `AccountingStorageTRES` includes `gres/gpu`; `sacct -o AllocTRES` shows `gres/gpu=N` for a GPU job in a live run | 0 | C-1 | no |
+| Q4 | Real job end states (R2, R9) | Personas add jobs that hit their time limit (`TIMEOUT`), arrays, a dependency chain, a two-node job and a heterogeneous job, with rates in `sim.yaml`; a live run shows each state in `sacct` | 0 (same caps) | C-8 | **yes**: C-8 says the rates are not yet confirmed |
+| Q5 | Firing alerts under Needs attention (U10) | One entry per firing alert name, read by the page's backend from Alertmanager over localhost HTTP (no Docker, W-3); nothing shown when Prometheus is off (W-10); `ui_shots.py` still passes the one-screen check | 0 (page stays under 50 MB) | W-5, W-10, W-12 | no |
+| Q6 | Grouped `--help` and `validate scenario FILE` (U5, U8) | `benchctl --help` shows panels; `tests/test_cli_order.py` updated; `validate scenario FILE` runs the scenario validator on any path, one line per problem, exit 1 on a problem | 0 | section 7, ADR 0015 | panels no; the new verb **yes** (SPEC section 7 lists every verb) |
+| Q7 | Start here by role (U1, U17) | One page with three rows (client tester, lab user, agent), each with at most five links in order; the README's "10 minute walk-through" points at tutorial 1, or getting-started is cut to match the label | 0 | none | no |
+| Q8 | An honest progress legend (U20) | The legend says what `review` means today (merged, not yet verified live), or the items are re-statused; `python -m benchctl.progress --unverified` output is linked from issue 859 | 0 | ADR 0090 (858) | **yes**: vocabulary |
+| Q9 | InfiniBand error counters and a gray link fault (R17, R18) | The exporter adds node_exporter-style port error counters (names checked against node_exporter's `infiniband` collector source first); fault `ib-link-degraded`: counters climb, the port stays Active; one rule; a scenario with `expect` | 0 | C-6, C-7, C-9 | **yes**: client evidence rule |
+
+### 4.2 Next (two to four sessions each)
+
+| # | Item | Acceptance criteria | Memory | SPEC | Owner |
+|---|---|---|---|---|---|
+| N1 | Fault catalogue v2 (U14, R12, R13, R23) | Faults with every effect applied together: `gpu-ecc-dbe` (XID 48 and row remap pending; NHC drains with a "reboot to remap" reason), `gpu-contained-ecc` (XID 94: the job fails, the node stays), `gpu-app-xid13` (no drain), `nvlink-error` (XID 74), `gpu-thermal-throttle` (clocks fall, no XID), `psu-redundancy-lost` (Redfish), `mds-slow`; each with inject and clear, a scenario with `expect`, a row in manual chapter 6 citing NVIDIA's triage guide | 0 | C-9, C-6, C-3, C-15 | **yes**: which faults first |
+| N2 | Every scenario asserts; the page checks (U13, U11) | All 59 scenarios have `expect`, or `expect: none` with a reason that `validate` accepts; the page evaluates the read-only expectations (`slurm.node_state`, `jira.*`, `k8s.*`) through existing governor read verbs, never Docker | 0 | C-9, W-3, W-6 | **yes** for the page part (W-3) |
+| N3 | Ground truth per scenario, `observe:` (U12, 3.1) | An optional list per scenario: source (`sinfo`, Redfish, `cmsh`, alert, ticket), what it says, within how long, and a reference URL; shown on the Test run page and in `export test-report`; the worksheet's "should show" column is generated from it; JSON schema and contract version bumped | 0 | C-9, AG-10, G5 | **yes**: a new scenario field |
+| N4 | Maintenance window end to end (R34), after issue 999 | Scenario `maintenance-window`: a `MAINT` reservation, an Alertmanager silence on the same nodes, a Jira change ticket, drain, reboot, resume, the silence ends; expectations: no alert ticket during the window, the change ticket closed after it | 0 | C-5, C-7, C-9 | **yes**: the scenario engine calls Alertmanager's API |
+| N5 | Tenancy and queue scale (R4, R5) | `sim.yaml` generates N accounts with M users each, fairshare and limits (`sshare` shows them); `load on` takes a pending-job bound above 20; `benchctl measure` of slurmctld with 1,000 and 5,000 pending jobs recorded in the memory guide | users about 0; slurmctld growth unknown (41 MB measured idle): measure | section 3, C-8, GV-9 | **yes**: defaults and the bound |
+| N6 | A queue panel (U9) | Per partition: nodes by state, running and pending jobs, the top pending reasons; from an extended `slurm-stats` read through the governor; fits 1280 x 800 with six nodes (W-12); a `ui_shots.py` check | 0 (page under 50 MB) | W-12, W-17k, W-3 | **yes**: one-screen layout |
+| N7 | Storage that misbehaves like Lustre (R20, R22, R23) | Per-OST fill from `sim.yaml` (skew, one OST full or inactive), `lfs quota -g` and `-p`, `mds-slow` making `ls` and `lfs df` block for a set time; scenarios with `expect` | 0 | C-11 | **yes** (C-11) |
+| N8 | GPU Operator objects on KWOK (R32, R33) | Operator namespace fixtures: device plugin, DCGM exporter and validator DaemonSets with KWOK pods; a fault where one node's validator crash-loops and `nvidia.com/gpu` allocatable drops to 0; an NCCL-test Job fixture | etcd objects only (etcd measured at 130 MB, at its cap): measure | C-2 | **yes** (ADR 0034 scope) |
+| N9 | Node log lines (R30) | Each GPU fault also writes the kernel line a real node shows (the `NVRM: Xid` shape taken from NVIDIA's documentation, not invented) to a bounded file on the node, readable over SSH | a few MB of files per node, not RAM unless on tmpfs [judgement] | C-6, C-15 | **yes**: line formats need sources |
+
+### 4.3 Later (decision first, or larger)
+
+| # | Item | Acceptance criteria | Memory | SPEC | Owner |
+|---|---|---|---|---|---|
+| L1 | Accounting history (R6) | `sacct -S now-30days` returns jobs and `sreport cluster utilization` is not empty after `up`, through a high-dilation replay of a synthetic trace (Slurm's own API) rather than SQL writes | MariaDB is on a 100 MB tmpfs (C-11; 204 MB measured working set): may need a larger cap | C-1, C-11 | **yes** |
+| L2 | Scale illusion with powered-down nodes (3.5) | `sim.yaml` declares N phantom nodes in their own partition; `sinfo` shows them `idle~`; no job can ever land there; slurmctld memory measured at N = 200 and 1,000 | slurmctld growth: measure | C-1, ADR 0080 | **yes** |
+| L3 | BCM node lifecycle (R26, R27, R28) | `cmsh` device status shows provisioning states (names from the BCM administrator manual), `softwareimage; list`, a firmware-drift fault, a `reprovision` fault that power-cycles the BMC and takes the Slurm node down and back | 0 (bcm-mock 12 MB measured) | C-4, C-3 | **yes**: client evidence |
+| L4 | Alert routing (R31) | Generated Alertmanager configuration with severity routes, inhibition (a down node silences its GPU alerts) and a second receiver | 0 (Alertmanager 20 MB, an estimate) | C-7 | **yes** |
+| L5 | Site policy in the lab (R8) | `import lab` takes `job_submit.lua` and `Licenses=`; Slurm built with Lua (image size measured); `validate lab` runs the script | image size only | C-24, C-1 | **yes** |
+| L6 | Power and cooling depth (R25) | Only with a captured client request (issue 467 rule): PSU, power cap, `CoolingUnit` and `LeakDetection` resources | 0 | C-3 | **yes** |
+| L7 | DCGM name dialect (R15) | When an exporter release ships unit-suffixed names, the hand-written exporter offers `classic` or `units` names; the client-testing table says which a site may run | 0 | C-6 | **yes** |
+| L8 | A prebuilt node image (U2) | A published image cuts the first start to a pull; or the docs state the build time honestly per machine class | 0 RAM; registry storage | NF-5, ADR 0002 | **yes**: licence and policy |
 
 ## 5. Open questions for the owner
 
