@@ -4,6 +4,7 @@ import { $ } from './util.js';
 import { dockWide } from './inspector.js';
 import { curLevel } from './overview.js';
 import { kindOf } from './svg.js';
+import { detailRows, groupGrid, groupsOn, nodeGroups } from './nodegroups.js';
 
 export function flowSig(nodes) { return nodes.map(n => n.name).join(',') + (hasTeleport() ? '+teleport' : '') + accExtra().map(b => '+' + b[0] + (accUp(b[0]) ? '' : ':down')).join('') + '|' + loginList().map(l => l.name + ':' + l.mode + ':' + loginKind(l) + (l.up === false ? ':down' : '')).join(','); }
 // ---- the diagram (#192): clients -> services and access (login nodes, Teleport) -> nodes, one labelled line per way in ----
@@ -50,7 +51,8 @@ export function flowFit() {  // the shape of the panel the diagram must fill; na
   return { a, col: a > 0 };
 }
 export const fitKey = () => { const f = flowFit(); return (curLevel() === 'overview' ? 'o' : '') + (f.a ? 'c' + Math.round(f.a * 6) : 'n'); };
-export function tileGrid(nodes, cols, tw, th, top = 52) {  // node tiles by group, relative to the cluster frame: [label|node, ...], and the height the frame needs
+export function tileGrid(nodes, cols, tw, th, top = 52, grp = null) {  // node tiles by group, relative to the cluster frame: [label|node, ...], and the height the frame needs
+  if (grp) return groupGrid(nodes, cols, tw, th, { top, gap: GAP, ...grp });  // a very large cluster: group tiles and one opened group (issue 335, nodegroups.js)
   let ry = top; const items = [];
   for (const k of ['compute', 'gpu', 'k8s']) {
     const rows = nodes.filter(n => kindOf(n) === k); if (!rows.length) continue;
@@ -60,8 +62,16 @@ export function tileGrid(nodes, cols, tw, th, top = 52) {  // node tiles by grou
   }
   return { items, h: ry + 4 };
 }
+// A group tile (issue 335), in drawing units: the summary line, the health bar (a healthy node is a short filled segment, one that is
+// not a taller outlined one) and the row of failing-node marks, each with a 40 px tap target. `hdr` is the node area's header.
+export function groupTileM(u) {
+  const sn = UF.sn * u, y1 = 8 + sn * 0.9, bar = y1 + 10, barH = 16 * u, mk = bar + barH + 6, mh = 40 * u;
+  return { y1, bar, barH, okH: 10 * u, mk, mh, chipH: 26 * u, h: Math.ceil(mk + mh + 6), hdr: Math.ceil(48 * u) };
+}
+export const groupOpts = (nodes, u) => !groupsOn(nodes) ? null : { open: S.groupOpen, page: S.groupPage, gh: groupTileM(u).h, hdr: groupTileM(u).hdr };
 export function flowGeom(nodes, acc, svcs, a, col, u) {
-  const M = 8, nS = svcs.length, P = { col, u, tb: 26 }, W = (t, k, w) => textW(t, k, u, w);
+  const M = 8, nS = svcs.length, P = { col, u, tb: 26 }, W = (t, k, w) => textW(t, k, u, w), grp = groupOpts(nodes, u);
+  if (grp) P.groupM = groupTileM(u);
   const tn = UF.tile * u, tw0 = Math.max(64, Math.ceil(Math.max(0, ...nodes.map(n => W(n.name, 'tile', 600))) + 16 + tn * 1.7));  // room for the name and the status circle
   const th0 = Math.ceil(10 + tn * 0.9 + tn * 1.3 + 10), thFacts = Math.ceil(th0 + tn * 1.35), twFacts = Math.ceil(W('8/8 GPU', 'sub') + 16);
   P.tileM = { y1: 8 + tn * 0.9, y2: 8 + tn * 0.9 + tn * 1.3, y3: 8 + tn * 0.9 + tn * 2.6 };
@@ -76,9 +86,10 @@ export function flowGeom(nodes, acc, svcs, a, col, u) {
     const make = (w, ex) => {
       const g1 = GAPY + ex * 0.25, g2 = GAPY + ex * 0.25, pitch = mS.h + 10 + (ex * 0.75) / Math.max(nS, 1);
       const y2 = M + R1 + g1, svH = 46 + nS * pitch + 8, y3 = y2 + ACCH + g2;
-      let tw = tw0, th = th0, cols = Math.max(3, Math.floor((w - 48 + GAP) / (tw + GAP))), tg = tileGrid(nodes, cols, tw, th, top);
+      let tw = tw0, th = th0, cols = Math.max(3, Math.floor((w - 48 + GAP) / (tw + GAP))), tg = tileGrid(nodes, cols, tw, th, top, grp && { ...grp, rows: 0 });
+      if (grp) tg = tileGrid(nodes, cols, tw, th, top, { ...grp, rows: detailRows(nodeGroups(nodes), cols, th, GAP, y2 + svH - y3 - tg.h) });  // the node area takes the rows the Services column leaves, the same whether a group is open or not
       const free = Math.max(y2 + svH - y3, tg.h);  // the tiles grow (up to 2x) into the height the Services column leaves, and then show temperature and GPU load
-      for (let t = 1.1; t <= 2; t += 0.1) { const w2 = Math.max(Math.round(tw0 * t), twFacts), h2 = Math.max(Math.round(th0 * t), thFacts), c2 = Math.max(3, Math.floor((w - 48 + GAP) / (w2 + GAP))), g = tileGrid(nodes, c2, w2, h2, top); if (g.h > free) break; tw = w2; th = h2; cols = c2; tg = g; }
+      for (let t = 1.1; t <= 2 && !grp; t += 0.1) { const w2 = Math.max(Math.round(tw0 * t), twFacts), h2 = Math.max(Math.round(th0 * t), thFacts), c2 = Math.max(3, Math.floor((w - 48 + GAP) / (w2 + GAP))), g = tileGrid(nodes, c2, w2, h2, top); if (g.h > free) break; tw = w2; th = h2; cols = c2; tg = g; }
       const bottom = Math.max(y2 + svH, y3 + tg.h);
       return { cols, tg, tw, th, pitch, y2, y3, svH, bottom, W: M + w + GW + svW + M, H: bottom + M };
     };
@@ -95,7 +106,7 @@ export function flowGeom(nodes, acc, svcs, a, col, u) {
     return P;
   }
   const BH = 68, PIT = 92, chipsH = 316, AW = 336;  // narrow screens: Clients and Faults | Access over Services | Cluster nodes
-  const natural = 1180, cwide = 504, cols = Math.max(3, Math.floor((cwide - 48 + GAP) / (tw0 + GAP))), tg = tileGrid(nodes, cols, tw0, th0);
+  const natural = 1180, cwide = 504, cols = Math.max(3, Math.floor((cwide - 48 + GAP) / (tw0 + GAP))), tg = tileGrid(nodes, cols, tw0, th0, 52, grp && { ...grp, lane: false, rows: detailRows(nodeGroups(nodes), cols, th0, GAP, 4 * (th0 + GAP)) });
   const accH = 56 + acc.length * PIT, topH = Math.max(accH, tg.h), AX = 252, cx = 668;
   const svTop = 8 + topH + 84, svH = 46 + BH + 40, rightEdge = cx + cwide, H = Math.max(8 + chipsH + 20 + 124 + 20, svTop + svH + 20);
   const SPITCH = Math.min(222, Math.floor((rightEdge - AX - 36) / Math.max(nS, 1)));

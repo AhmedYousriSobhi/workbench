@@ -87,6 +87,21 @@ node --test "webui/tests/js/poollayout.test.mjs"   # paging, filters, KPIs, stat
 
 The page's width must not depend on the view: never size `.cols` or `#nodeswrap` from a view's content. `ui_shots.py` does not catch a width jump, so look at Fleet, Cluster and Pool at two window widths after a layout change.
 
+## The node-group level (the classic diagram)
+
+From `GROUP_AT` nodes (50) the classic diagram collapses each node group to a group tile (issue 335, ADR 0029 addendum). `nodegroups.js` is the pure part, tested without a browser: which groups exist (`nodeGroups`), what a tile says (`groupSummary`), how many failing-node marks fit (`fitMarks`), the layout (`groupGrid`: group tiles in fixed slots, then a node area of fixed rows for the opened group, a page at a time) and the Tab order (`groupTabStops`). `geometry.tileGrid` hands a grouped frame to `groupGrid`; `diagram.js` draws it (`groupEl`, `detailEl`) and repaints a group tile in place when a node's state changes.
+
+**Rules when you change it:**
+1. Opening a group or turning a page must not change the frame's height: every other part keeps its place. The Node test compares the layouts, `ui_shots.py` compares positions in the browser.
+2. A failing node is never hidden: a bar segment and a count always, a mark while there is room.
+3. State is never colour alone: the marks carry the state glyph, the tile says the counts in words.
+4. The open group is `S.groupOpen` (and `S.groupPage`); Esc closes it after the focus view and before leaving the cluster.
+
+```bash
+node --test webui/tests/js/nodegroups.test.mjs      # threshold, groups, words, marks, pages, a layout that does not move, Tab order
+.venv/bin/python scripts/ui_shots.py                  # in a browser: 150 + 40 + 12 nodes at 1280x900 and 1920x1080, Enter, double-click, Esc, breadcrumb, marks
+```
+
 ## The run layer (a scenario on the diagram)
 
 `runlayermodel.js` (pure, `node --test`) turns the run state (`GET /api/scenarios/run`) into the scenario's steps, grouped by their YAML number, one badge per part, the expectation pins and the words for the rail and the strip. `runlayer.js` draws it into `#flow` as `#runlayer`, again after every rebuild of the Circuit view (ADR 0086).

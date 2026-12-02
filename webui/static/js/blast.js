@@ -14,7 +14,7 @@ export function applyBlast() {
   g.querySelectorAll('[data-blast]').forEach(el => el.removeAttribute('data-blast'));
   if (b) {
     for (const k of b.services) g.querySelectorAll(`[data-ent="${k}"]`).forEach(el => el.setAttribute('data-blast', '1'));
-    for (const n of b.nodes) g.querySelectorAll(`[data-ent="${n}"]`).forEach(el => el.setAttribute('data-blast', '1'));
+    for (const n of b.nodes) { const hit = g.querySelectorAll(`[data-ent="${n}"]`); (hit.length ? hit : g.querySelectorAll(`.grp[data-names~="${n}"]`)).forEach(el => el.setAttribute('data-blast', '1')); }  // a node inside a collapsed group: its group tile (issue 335)
     for (const k of b.services) g.querySelectorAll(`path.lane[data-edge="clients>${k}:api"], g.wire[data-edge="clients>${k}:api"]`).forEach(el => el.setAttribute('data-blast', '1'));
   }
   const pane = $('blastpane'); pane.hidden = !b; paintInspector();

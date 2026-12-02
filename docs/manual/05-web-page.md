@@ -204,6 +204,14 @@ The switcher under the title (*2.5D*, *Flat*, *Overview*) picks how the diagram 
 
 ![The overview: one card for the cluster, with a preview of the design underneath](img/web-global-view-light.png)
 
+**A very large cluster: node groups.** From 50 nodes, the full diagram (2.5D and Flat) draws each node group (compute, GPU, Kubernetes) as one group tile instead of a tile per node.
+- A group tile shows the count, how many are healthy, a health bar (a taller outlined segment for each node that is not healthy) and the nodes that need attention, in words and as marks (✗ cn007, ⏻ cn019).
+- Press a mark (or Tab to it and press Enter) to open that node. Failing nodes are never hidden: past 12 marks the tile says *+N more*.
+- To show a group's nodes: double-click its tile, press Enter on it or use **Show nodes**. They appear under the group tiles, a page at a time (**◂ Previous**, **Next ▸**). Nothing else moves.
+- To hide them: press Esc, use the tile again or the cluster's name in the breadcrumb (*All clusters › workbench › Slurm compute nodes*).
+- One group is open at a time. On a phone or tablet one tap opens it. Every node is also in the node list beside the diagram.
+- The Circuit view needs no group level: a large pool is drawn in squares of eight nodes and opens at the Pool level.
+
 *2.5D* and *Flat* are drawing styles. Flat is the plain baseline and the default on every device. 2.5D draws the same diagram as raised slabs on a tiled floor with glowing lines, and a lens also lifts its plane (ADR 0030). Choosing 2.5D is remembered in the browser and then wins over the default.
 
 ### Fold the list away

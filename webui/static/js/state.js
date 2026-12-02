@@ -41,6 +41,10 @@ export const S = {
   flowLevel: 0,
   flowNodes: '',
   tiles: {},
+  groupOpen: null,    // a very large cluster (issue 335): the node group whose nodes are shown under the group tiles; null = all collapsed
+  groupPage: 0,       // the page of that group's nodes
+  groupSpots: {},
+  groupItems: null,   // the frame's tile items while groups are on: ui_shots.py walks Tab against groupTabStops(groupItems)     // node name -> its group tile, for a node that has no tile of its own (fault dots end there)
   svcPos: {},
   popOpener: null,
   unitNow: 1.5,

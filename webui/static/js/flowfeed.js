@@ -17,7 +17,8 @@ export function animating() { return !S.flowPaused && !reduced.matches && S.flow
 export function launch(ev) {
   if (!S.svcPos[ev.to]) return;
   const sp = S.svcPos[ev.to], fault = ev.from === 'injector', origin = fault ? { x: G.injector.x + G.injector.w, y: G.injector.y + G.injector.h / 2 } : S.svcOut[ev.to] || { x: G.clients.x + G.clients.w, y: G.clients.y + G.clients.h / 2 };
-  const targets = fault && ev.nodes?.some(n => S.tiles[n]) ? ev.nodes.filter(n => S.tiles[n]).map(n => ({ pt: { x: S.tiles[n].x, y: S.tiles[n].y + S.tiles[n].h / 2 }, node: n })) : [{ pt: ev.to === 'teleport' ? { x: sp.x, y: sp.y + sp.h / 2 } : sp.entry || { x: sp.x + sp.w / 2, y: sp.y }, node: null }];
+  const spot = n => S.tiles[n] || (S.groupSpots[n]?.g.isConnected ? S.groupSpots[n] : null);  // a node inside a collapsed group: its group tile (issue 335)
+  const targets = fault && ev.nodes?.some(spot) ? ev.nodes.filter(spot).map(n => ({ pt: { x: spot(n).x, y: spot(n).y + spot(n).h / 2 }, node: n })) : [{ pt: ev.to === 'teleport' ? { x: sp.x, y: sp.y + sp.h / 2 } : sp.entry || { x: sp.x + sp.w / 2, y: sp.y }, node: null }];
   for (const t of targets) for (let i = 0; i < Math.min(ev.n, 5) && S.dots.length < 60; i++) {
     const err = !fault && i < Math.min(ev.err || 0, 5);  // an answer the mock counted as an error is a triangle, not a circle (#314); shape carries it, colour only helps
     const el = fault ? sv('rect', { class: 'pk', width: 14, height: 14, rx: 2 }) : err ? sv('polygon', { class: 'pk err', points: '0,-10 10,8 -10,8' }) : sv('circle', { class: 'pk', r: 7 }), trail = sv('circle', { class: 'pkt', r: 5 });
@@ -27,7 +28,7 @@ export function launch(ev) {
   if (!S.raf) S.raf = requestAnimationFrame(step);
 }
 export function hit(d) {
-  const t = d.node && S.tiles[d.node]; if (!t) return;
+  const t = d.node && (S.tiles[d.node] || (S.groupSpots[d.node]?.g.isConnected ? S.groupSpots[d.node] : null)); if (!t) return;
   const r = sv('rect', { class: 'ring', x: t.x, y: t.y, width: t.w, height: t.h, rx: 5 }); t.g.append(r); setTimeout(() => r.remove(), 1200);
 }
 export function step(now) {

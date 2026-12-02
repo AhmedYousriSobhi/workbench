@@ -45,3 +45,11 @@ export function pickChannel(chs, want, { lo = -Infinity, hi = Infinity, avoid = 
   const ok = x => x >= lo && x <= hi && x >= minX && ![...avoid, ...used].some(a => Math.abs(a - x) < clear);
   return chs.filter(ok).reduce((a, x) => (a == null || Math.abs(x - want) < Math.abs(a - want) ? x : a), null);
 }
+
+// With node groups collapsed (issue 335) a group tile spans the tile columns: a line to the Kubernetes group may come down only
+// right of every group tile above that group's title. Without group tiles the channels are returned as they are.
+export function clearOf(chs, items, frameX) {
+  const k = items.findIndex(it => it[0] === 'label' && it[1] === 'k8s'); if (k < 0) return chs;
+  const right = Math.max(-Infinity, ...items.slice(0, k).filter(it => it[0] === 'group').map(it => frameX + it[2] + it[4]));
+  return right === -Infinity ? chs : chs.filter(x => x > right);
+}

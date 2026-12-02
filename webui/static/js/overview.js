@@ -21,7 +21,7 @@ export function paintLevelUi() {
   paintCrumb();
 }
 export function setLevel(l, dive) {
-  S.levelPin = l; S.dived = !!dive && l === 'full'; if (l === 'overview') S.activeCluster = null; try { sessionStorage.setItem('workbench-level', l); } catch (e) { /* not remembered */ }
+  S.levelPin = l; S.dived = !!dive && l === 'full'; if (l === 'overview') S.activeCluster = null; if (l === 'overview' || dive) { S.groupOpen = null; S.groupPage = 0; } try { sessionStorage.setItem('workbench-level', l); } catch (e) { /* not remembered */ }  // leaving or entering a cluster closes an opened node group (issue 335)
   hidePreview(); try { renderCluster(JSON.parse(S.lastCluster)); } catch (e) { /* no data yet */ } buildFlow(); paintLevelUi(); if (l === 'full') $('flow').focus?.();
 }
 export const ACCESS_WORD = { ssh: 'direct SSH', teleport: 'Teleport only' };
