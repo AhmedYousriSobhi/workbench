@@ -3,9 +3,9 @@
 <!-- GENERATED from docs/progress.yaml by `python -m benchctl.progress`; do not edit. -->
 Last updated 2026-11-18. Legend: ✅ Done 🔍 In review 🟡 Partial ⬜ To do. Mermaid diagrams render on GitHub; for any browser open [progress.html](progress.html).
 
-**93% built** (40 done, 158 in review, 11 partial, 4 to do, 213 items).
+**93% built** (40 done, 159 in review, 11 partial, 4 to do, 214 items).
 
-Verified, built items by highest level: 0 client, 21 live, 38 unit only, 139 not stated.
+Verified, built items by highest level: 0 client, 21 live, 39 unit only, 139 not stated.
 
 ## Roadmap
 
@@ -154,9 +154,10 @@ _A real scheduler the app can read, built from sim.yaml._
 | Basic Linux tools on every node | 🔍 In review | not stated | node-base's one apt layer adds ping, ip, ss, dig, nc, traceroute, tcpdump, curl, ps, lsof, strace, vi and similar, so nodes, login nodes and the controller can be troubleshot from inside. Issue 441. The live test (verify.sh --unit node_tools) is for the owner to run. | `images/node-base/Dockerfile`, `tests/test_node_tools.py`, `tests/real/test_node_tools_real.py` | - |
 | NHC check for the real card | 🔍 In review | not stated | Check real-gpu-health (on by default, owner decision 2026-11-14; inert without nvidia-smi; also a template) drains rgpu001 on a missing card (nvidia-smi -L), a non-zero XID or a temperature over the card's slowdown threshold; the node's health check reads the real exporter (WORKBENCH_NHC_URL -> NHC_METRICS_URL in the node env file) because the farm has no series for it. Unit-tested with a stub; the live wiring test in tests/real/test_real_gpu_real.py is for the owner to run. Issue 437. A card that vanished completely (no series) is still checked because the runner runs checks on a node with NHC_METRICS_URL set (issue 709). | `images/node-base/nhc.d/real-gpu-health.sh`, `images/node-base/nhc.d/templates/real-gpu-health.sh`, `images/node-base/entrypoint.sh`, `benchctl/real_gpu.py`, `tests/test_nhc_real_gpu.py`, `docs/guides/nhc-checks.md`, `docs/adr/0037-real-gpu-passthrough.md` | - |
 | dcgmi on every node | 🔍 In review | not stated | node-base copies the dcgmi client (5 MB) from the pinned exporter image; the wrapper points it at the node's exporter host engine (WORKBENCH_DCGM_HOST), which listens on the cluster network, so dcgmi discovery -l works on rgpu001 and on the GPU nodes of the dcgm part; other nodes have no engine. Issue 443. Live tests (verify.sh --unit dcgm, real_gpu) are for the owner to run. | `images/node-base/Dockerfile`, `images/node-base/dcgmi`, `benchctl/dcgm.py`, `benchctl/real_gpu.py`, `components/dcgm-exporter/start.sh` | - |
+| nvidia-smi on simulated GPU nodes (issue 1002) | 🔍 In review | Unit | A stdlib stand-in answers --query-gpu (csv, noheader, nounits, header units), -L, -i and a short table from the exporter farm's GET /sim/gpus?node=N (same ranges as the DCGM series). Inside a job or step only its GPUs, renumbered from 0; a CPU or powered-off node gets the driver error (exit 9); the real-GPU node runs the real tool. The monitoring client's no-DCGM job sample (srun --overlap --whole ... nvidia-smi) now has an answer. Unit-tested; the live test is written, not run; the monitoring client not exercised. | `images/node-base/nvidia-smi`, `images/node-base/Dockerfile`, `components/gpu-exporter-farm/exporter.py`, `tests/test_nvidia_smi.py`, `tests/real/test_nvidia_smi_real.py`, `docs/adr/0025-slurm-is-real-the-rest-is-simulated.md`, `SPEC.md C-6` | [#1004](https://github.com/AhmedYousriSobhi/workbench/pull/1004) |
 | benchctl up / down / scale | ✅ Done | Live | Pre-flight, staged start (observability, slurm, nodes), skips unbuilt mocks, scale regenerates slurm.conf, Grafana token created once (0600). Verified live with min; scale really stops containers. | `benchctl/stack.py` | #45 |
 
-6/11 done
+6/12 done
 
 ### Mocks (90%)
 
