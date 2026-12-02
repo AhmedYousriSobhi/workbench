@@ -71,7 +71,7 @@ def stress_wrap(seconds: int, cpus: int = 1, mem_mb: int = STRESS["mem_mb"], cpu
             f"h=$(( ($(cat $c/memory.max) - $(cat $c/memory.current)) / 1048576 - {RESERVE_MB} )); h=$((h / 4)); "
             "[ $h -lt $m ] && m=$h; fi; "
             f'v=; [ $m -ge {MIN_VM_MB} ] && v="--vm 1 --vm-bytes ${{m}}M --vm-hang 0"; '
-            f"stress-ng --cpu {workers} --cpu-load {int(cpu_load)} $v --timeout {seconds}s --oomable --quiet; "
+            f"stress-ng --temp-path \"${{TMPDIR:-/tmp}}\" --cpu {workers} --cpu-load {int(cpu_load)} $v --timeout {seconds}s --oomable --quiet; "
             f"else sleep {seconds}; fi")
 
 

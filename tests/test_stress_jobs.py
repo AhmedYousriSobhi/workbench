@@ -71,6 +71,8 @@ def test_sleep_stays_the_default_everywhere():
 def test_a_stress_job_is_bounded_in_time_cpu_and_memory():
     w = us.stress_wrap(300, cpus=8, mem_mb=32, cpu_load=25, cpu_workers=2)
     assert "--timeout 300s" in w and "--cpu 2 --cpu-load 25" in w and "m=32;" in w and "--vm-hang 0" in w
+    # a job starts in a directory the user may not write (sbatch from /): stress-ng aborts unless its temp path is writable (live run 2026-12-02)
+    assert '--temp-path "${TMPDIR:-/tmp}"' in w
     assert "--oomable" in w and "oom_score_adj" in w and "else sleep 300; fi" in w  # no stress-ng: the job still runs
     assert "--cpu 1 " in us.stress_wrap(60, cpus=1, cpu_workers=4)  # never more workers than the job's CPUs
     fail = us.job_wrap(400, fails=True, work="stress")
