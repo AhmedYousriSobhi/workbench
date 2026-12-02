@@ -299,6 +299,34 @@ benchctl load on --personas --day 600
 
 Add `--seed N` for repeatable arrivals.
 
+### Make jobs use real CPU and memory
+
+By default every job is a `sleep`: Slurm shows it running, but the node's CPU and memory stay flat. To make node load and memory follow the jobs, run small, bounded `stress-ng` work instead:
+
+```bash
+benchctl load on --work stress
+benchctl submit cn001 --duration 120 --work stress
+```
+
+Each stress job:
+- runs for its own length and then ends, before its Slurm time limit;
+- uses one CPU worker at 25% load by default;
+- holds up to 32 MB of memory, and less on a node that is already fuller, so jobs that share a node never fill it.
+
+The job sits inside the node's memory limit, which the profile budget already counts, so the governor's level does not rise. A node built before stress-ng was added sleeps instead; run `benchctl up` to rebuild it.
+
+To make stress the default for every job, or to change the limits, uncomment the `jobs:` block in `sim.yaml`:
+
+```yaml
+jobs:
+  work: stress      # sleep | stress; --work sleep still gives a sleep job
+  mem_mb: 32        # most memory one job holds, 0 to 1024 (never more than a quarter of the node's job_memory_mb)
+  cpu_load: 25      # percent load of each CPU worker, 1 to 100
+  cpu_workers: 1    # CPU workers per job, 1 to 8 (never more than the job's CPUs)
+```
+
+To watch a node follow its jobs, read its memory in bytes: `benchctl exec cn001 -- cat /sys/fs/cgroup/memory.current`.
+
 ### Add engineers working tickets
 
 `benchctl load on --tickets` also starts the ticket bot on the login node. It works only the alert tickets (project OPS, label `alert`, opened by `POST /sim/alerts` or a node fault) in **jira-mock**, never a real Jira. For each open alert ticket:
