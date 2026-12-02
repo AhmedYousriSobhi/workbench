@@ -96,3 +96,25 @@ farm's), a cleared XID stays until the container restarts, and `down` does not s
 `nv-hostengine` is in this container only; the nodes carry the `dcgmi` client (issue 443) and reach this engine, so `docker exec workbench-gpu001-1 dcgmi discovery -l` works too (a node with no exporter has no engine to ask). In this container: `docker exec workbench-dcgm-exporter-1 dcgmi discovery -l` lists the GPUs, because the part runs the host engine on 127.0.0.1:5555 inside it.
 
 **Addendum (issue 434): fixed cluster addresses and Prometheus.** Prometheus already scraped both exporters when their part is on (ADR 0073, `benchctl/promtargets.py`: job `dcgm-exporter` with one target per node, job `real-gpu`; nothing is generated when the part is off). What was missing was a fixed address, so a client could not name them without a published port. `benchctl/addressing.py` now plans `real-gpu` at 10.141.255.24 and the DCGM exporters at 10.141.255.50, .51, ... in node order (up to 8, named by `dcgm.service`); the exporters listen on 9400 inside the container, so the cluster address is `http://10.141.255.50:9400/metrics` and `http://10.141.255.24:9400/metrics`. The compose generator assigns them like every other service. The localhost ports (9402, 9410 upward, 9403) stay as the fallback. The Connections rows show the cluster address first and the localhost port in the text. Open (owner decision): the dashboard and rules group `DCGM_FI_DEV_*` by `node`, which the farm sets; the real exporters label by `Hostname` and the scrape's `instance`, and for a node with both a farm series and a real one, a `node` label on the real series would count that GPU twice. Not changed.
+
+## Addendum (2026-12-02, issue 1002): `nvidia-smi` on the simulated GPU nodes
+
+**Context.** A monitoring client without DCGM samples a user's job with `srun --jobid=N --overlap --whole ... nvidia-smi
+--query-gpu=index,name,utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits`. The
+simulated GPU nodes had no `nvidia-smi`, so that path always failed.
+
+**Decision.** A stdlib stand-in, `images/node-base/nvidia-smi`, like the `df`/`lfs` shims (ADR 0078). It reads the GPU
+exporter farm's `GET /sim/gpus?node=`, which uses the same ranges as the DCGM series, so both views agree: a GPU a job
+holds is busy, a pinned temperature shows. Inside a Slurm job or step it lists only that job's GPUs
+(`SLURM_STEP_GPUS`, then `SLURM_JOB_GPUS`), renumbered from 0. A CPU node or a powered-off node gets the driver error
+(exit 9). On the real-GPU node (ADR 0037) the CDI-injected `/usr/bin/nvidia-smi` runs instead.
+The real-GPU health check (NHC `real-gpu-health`) therefore looks for the real tool by its path, `/usr/bin/nvidia-smi`, never
+for any `nvidia-smi`: with the stand-in on every node it drained them all on the first integration run (2026-12-02).
+
+**What it simulates.** The CSV layout of `--query-gpu` (header units, `noheader`, `nounits`), `-L`, `-i`, a short
+default table, and a refused unknown field. Not simulated: an XID or fallen-off GPU in `nvidia-smi`'s own output (NHC
+drains such a node), MIG listings, `-q` and `dmon`, and real process lists.
+
+**Options considered.** Reading the DCGM text from `/metrics` in the shim was rejected: it pulls every node's series
+for one line per GPU. Running the real `nvidia-smi` against NVIDIA's mock NVML (as the `dcgm` part does) was rejected
+for the default: it costs about 125 MB per node.
