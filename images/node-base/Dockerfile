@@ -74,6 +74,8 @@ RUN echo /opt/slurm/lib >/etc/ld.so.conf.d/slurm.conf && ldconfig \
 COPY --from=dcgm /usr/bin/dcgmi /opt/dcgm/dcgmi
 COPY --from=dcgm /usr/lib/x86_64-linux-gnu/libdcgm.so.4.4.2 /usr/lib/x86_64-linux-gnu/libdcgm.so.4
 COPY --chmod=755 dcgmi /usr/local/bin/dcgmi
+# nvidia-smi on a simulated GPU node, fed by the GPU exporter farm; the real tool runs where a real card is passed in (issue 1002)
+COPY --chmod=755 nvidia-smi /usr/local/bin/nvidia-smi
 COPY sshd_config /etc/ssh/sshd_config
 COPY --chmod=755 nhc nhc-prolog nhc-epilog /usr/local/sbin/
 COPY --chmod=755 teleport-ssh /usr/local/sbin/teleport-ssh

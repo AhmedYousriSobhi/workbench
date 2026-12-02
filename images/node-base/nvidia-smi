@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""`nvidia-smi` on a simulated GPU node (issue 1002). Installed as /usr/local/bin/nvidia-smi in the node image.
+
+A monitoring client without DCGM samples a user's job with `srun --jobid=N --overlap --whole ... nvidia-smi --query-gpu=...
+--format=csv,noheader,nounits`. The numbers come from the GPU exporter farm (GET /sim/gpus?node=), the same ranges as its DCGM
+series: a GPU a job holds is busy, the others idle. Inside a Slurm job or step only that job's GPUs are listed, renumbered
+from 0, as a device cgroup leaves them. On the real-GPU node the CDI-injected /usr/bin/nvidia-smi is run instead.
+Covered: --query-gpu with --format=csv[,noheader][,nounits], -L/--list-gpus, -i/--id, and a short default table. It
+simulates the layout, not every flag. Standard library only.
+"""
+import json
+import os
+import socket
+import sys
+import urllib.error
+import urllib.request
+
+REAL = "/usr/bin/nvidia-smi"  # the real tool, present only where a real card is passed in (the real-gpu part)
+URL = os.environ.get("WORKBENCH_GPUS_URL", "http://gpu-exporter-farm:9400/sim/gpus")
+DRIVER, CUDA = "550.127.05", "12.4"  # what the simulated driver reports
+NO_DRIVER = ("NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver. "
+             "Make sure that the latest NVIDIA driver is installed and running.")
+# field -> (header unit, value). Values are strings; the unit is added unless `nounits`.
+FIELDS = {
+    "index": ("", lambda g, v: str(g["shown"])),
+    "count": ("", lambda g, v: str(len(v["gpus"]))),
+    "name": ("", lambda g, v: v["model"]),
+    "gpu_name": ("", lambda g, v: v["model"]),
+    "uuid": ("", lambda g, v: g["uuid"]),
+    "gpu_uuid": ("", lambda g, v: g["uuid"]),
+    "pci.bus_id": ("", lambda g, v: f"00000000:{0x18 + g['index'] * 0x10:02X}:00.0"),
+    "driver_version": ("", lambda g, v: DRIVER),
+    "utilization.gpu": ("%", lambda g, v: str(g["util"])),
+    "utilization.memory": ("%", lambda g, v: str(g["memory_util"])),
+    "memory.total": ("MiB", lambda g, v: str(v["memory_total"])),
+    "memory.used": ("MiB", lambda g, v: str(g["memory_used"])),
+    "memory.free": ("MiB", lambda g, v: str(v["memory_total"] - g["memory_used"])),
+    "temperature.gpu": ("", lambda g, v: f"{g['temp']:.0f}"),
+    "power.draw": ("W", lambda g, v: f"{g['power']:.2f}"),
+}
+
+
+def fail(message: str, code: int) -> int:
+    print(message)
+    return code
+
+
+def visible(view: dict, env: dict) -> list[dict]:
+    """The GPUs this process may see: the job's or step's GPUs inside Slurm (SLURM_STEP_GPUS, then SLURM_JOB_GPUS), else all."""
+    allowed = env.get("SLURM_STEP_GPUS") or env.get("SLURM_JOB_GPUS")
+    keep = {int(x) for x in allowed.split(",") if x.strip().isdigit()} if allowed else None
+    gpus = [g for g in view["gpus"] if keep is None or g["index"] in keep]
+    return [{**g, "shown": i} for i, g in enumerate(gpus)]
+
+
+def query(view: dict, gpus: list[dict], fields: list[str], fmt: list[str]) -> tuple[str, int]:
+    bad = next((f for f in fields if f not in FIELDS), None)
+    if bad is not None:
+        return f'Field "{bad}" is not a valid field to query.\n\nRun \'nvidia-smi --help-query-gpu\' for more information.', 2
+    nounits, out = "nounits" in fmt, []
+    if "noheader" not in fmt:
+        out.append(", ".join(f + (f" [{FIELDS[f][0]}]" if FIELDS[f][0] and not nounits else "") for f in fields))
+    view = {**view, "gpus": gpus}
+    for g in gpus:
+        out.append(", ".join(FIELDS[f][1](g, view) + ("" if nounits or not FIELDS[f][0] else f" {FIELDS[f][0]}") for f in fields))
+    return "\n".join(out), 0
+
+
+def table(view: dict, gpus: list[dict]) -> str:
+    """A short form of the default table: driver and CUDA versions, then one line per GPU."""
+    rows = [f"NVIDIA-SMI {DRIVER}    Driver Version: {DRIVER}    CUDA Version: {CUDA}",
+            "GPU  Name                        Bus-Id            Temp  Pwr:Usage  Memory-Usage           GPU-Util"]
+    for g in gpus:
+        rows.append(f"{g['shown']:<4} {view['model'][:26]:<27} {FIELDS['pci.bus_id'][1](g, view):<17} {g['temp']:>3.0f}C "
+                    f"{g['power']:>7.0f}W  {g['memory_used']:>6}MiB / {view['memory_total']:>6}MiB {g['util']:>5}%")
+    return "\n".join(rows)
+
+
+def option(args: list[str], *names: str) -> str | None:
+    """The value of `--name=VALUE` or `--name VALUE` / `-n VALUE`; None when absent."""
+    for i, a in enumerate(args):
+        for n in names:
+            if a.startswith(n + "="):
+                return a.split("=", 1)[1]
+            if a == n and i + 1 < len(args):
+                return args[i + 1]
+    return None
+
+
+def main(args: list[str], env: dict, fetch) -> int:
+    try:
+        view = fetch(socket.gethostname())
+    except (OSError, ValueError):  # a CPU node (no GPUs in the farm), a powered-off node, or no exporter: no driver
+        return fail(NO_DRIVER, 9)
+    gpus = visible(view, env)
+    if (ids := option(args, "-i", "--id")) is not None:
+        want = {x.strip() for x in ids.split(",")}
+        gpus = [g for g in gpus if str(g["shown"]) in want or g["uuid"] in want]
+    if not gpus:
+        return fail("No devices were found", 6)
+    if any(a in ("-L", "--list-gpus") for a in args):
+        print("\n".join(f"GPU {g['shown']}: {view['model']} (UUID: {g['uuid']})" for g in gpus))
+        return 0
+    fields = option(args, "--query-gpu")
+    if fields is not None:
+        fmt = option(args, "--format")
+        if fmt is None or "csv" not in fmt.split(","):
+            return fail('"--format" must be csv (with optional noheader and nounits) for --query-gpu.', 2)
+        text, code = query(view, gpus, [f.strip() for f in fields.split(",") if f.strip()], fmt.split(","))
+        print(text)
+        return code
+    print(table(view, gpus))
+    return 0
+
+
+def fetch_view(node: str) -> dict:
+    try:
+        with urllib.request.urlopen(f"{URL}?node={node}", timeout=2) as r:
+            view = json.load(r)
+    except urllib.error.HTTPError as e:
+        raise OSError(e.code) from e
+    if not view.get("gpus"):
+        raise ValueError("no GPUs")
+    return view
+
+
+if __name__ == "__main__":
+    if os.path.exists(REAL):  # a real card is passed in: the real tool answers (the real-gpu part, ADR 0037)
+        os.execv(REAL, [REAL, *sys.argv[1:]])
+    sys.exit(main(sys.argv[1:], dict(os.environ), fetch_view))

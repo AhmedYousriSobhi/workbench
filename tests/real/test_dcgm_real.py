@@ -112,8 +112,8 @@ def test_h200_shows_its_own_model_name(built):
 def test_dcgmi_works_in_the_exporter_container_and_only_there(built):
     r = subprocess.run(["docker", "exec", "workbench-dcgm-exporter-1", "dcgmi", "discovery", "-l"], capture_output=True, text=True, timeout=30, check=False)
     assert r.returncode == 0 and "2 GPUs found" in r.stdout, r.stdout + r.stderr
-    node = subprocess.run(["docker", "exec", "workbench-gpu001-1", "sh", "-c", "command -v nvidia-smi nv-hostengine"], capture_output=True, text=True, timeout=30, check=False)
-    assert node.returncode != 0  # the nodes still carry no driver tools and no host engine (issue 443)
+    node = subprocess.run(["docker", "exec", "workbench-gpu001-1", "sh", "-c", "command -v nv-hostengine || test -e /usr/bin/nvidia-smi"], capture_output=True, text=True, timeout=30, check=False)
+    assert node.returncode != 0  # no host engine and no real driver tool on the nodes (issue 443); the nvidia-smi stand-in of issue 1002 is not one
     for n, svc in (("gpu001", "dcgm-exporter"), ("gpu002", "dcgm-exporter-gpu002")):  # but dcgmi works on the node, through its exporter's engine
         r = subprocess.run(["docker", "exec", f"workbench-{n}-1", "dcgmi", "discovery", "-l"], capture_output=True, text=True, timeout=30, check=False)
         assert r.returncode == 0 and "2 GPUs found" in r.stdout, (svc, r.stdout + r.stderr)
