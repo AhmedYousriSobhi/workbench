@@ -1,0 +1,11 @@
+name: slurmctld-outage
+ref: SC-61
+description: "slurmctld is stopped for 60 s (issue 999): sinfo, squeue and scontrol on the login node fail with Unable to contact slurm controller (connect failure) and slurmrestd answers errors, while the job already running on the first compute node keeps running; then slurmctld starts again from its saved state and the step waits until scontrol ping answers. The restart without an outage is SC-19. Host CLI only: the page skips the outage steps"
+steps:
+  - {at: 0s,  target: slurm, do: {submit: {node: first cpu node, duration: 180}}}
+  - {at: 15s, target: slurm, do: {slurmctld_stop: true}}
+  - {at: 75s, target: slurm, do: {slurmctld_start: true}}
+expect:
+  - slurm.stepd: {node: first cpu node, alive: true, within: 14s}                  # before the outage: the job is up
+  - slurm.stepd: {node: first cpu node, alive: true, after: 45s, within: 20s}      # during the outage: the node keeps the job
+  - slurm.job_state: {node: first cpu node, state: RUNNING, at_end: true, within: 60s}  # slurmctld_start waited for scontrol ping; the job is still known

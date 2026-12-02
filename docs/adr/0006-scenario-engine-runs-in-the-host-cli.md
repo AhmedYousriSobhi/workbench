@@ -71,3 +71,30 @@ passed before the fault, and a Jira check passed on tickets left by an earlier r
   an empty snapshot.
 - **Survive scenarios**: SC-19, SC-21, SC-44 and SC-39 assert after the fault. SC-20 asserts what happens (`down*` after `SlurmdTimeout`, job requeued), not
   that the job survives.
+
+## Addendum: node states beyond drain and a controller outage (issue 999)
+Decided 2026-12-02, autonomously (the owner asked for defaults, recorded here and in the PR). Roadmap #69 asked for down, fail, reserved and maintenance
+node states and a slurmctld outage. `down`, `drain`, `resume` and `slurmctld_restart` were already built; this adds the rest to target `slurm`:
+- **Steps**: `fail: [nodes]` (`scontrol update state=FAIL reason=...`, cleared by the existing `resume`); `maint: [nodes]` and `reserve: [nodes]`
+  (`scontrol create reservation`, names `workbench_maint` and `workbench_resv`, `flags=maint,ignore_jobs` and `flags=ignore_jobs`, `users=root` as in
+  SchedMD's maintenance example, `starttime=now`); `unreserve: true` deletes both; `slurmctld_stop: true` / `slurmctld_start: true` stop and start the
+  controller's container (slurmctld is its main process, as for `slurmctld_restart`).
+- **Defaults**: a reservation ends by itself after `duration` (default 1 h, 1 min to 24 h, rounded up to minutes), so a run stopped half-way heals; `maint` and
+  `reserve` delete their own reservation first, so a rerun never meets a duplicate name, and one of each exists at a time; a delete that fails is fine when
+  `scontrol show reservation` no longer lists the name (the error wording for "none" is not relied on); `slurmctld_start` waits up to 90 s for `scontrol ping`
+  (as `teleport_outage: false` waits for Teleport), so later steps and expectations do not race the controller; `ignore_jobs` so a node with jobs can be
+  reserved (the jobs keep running).
+- **Host CLI only**: the keys are not added to the governor's `node-state` or `slurm-step` verbs. The page's player skips them with a reason (SPEC W-3),
+  and `validate` refuses a step that mixes them with a key the page plays, so a page run never plays half a step. `disruptive()` counts the outage (GV-9).
+  A config lab run (`lab_scenario.STEP_KEYS`) does not take them.
+- **Expectations**: `slurm.node_state` already matches `fail`, `maint` and `reserved` as substrings of `sinfo %T`, but `%T` shows only the base state of a
+  node that still runs jobs (`mixed`), so `slurm.node_state` takes `flags: true`: `state` must then be one of the flags of `sinfo -O StateComplete`
+  (`mixed+maint+reserved`). `slurm.job_state` takes an optional `reason` (substring of squeue `%R`), looking the job up by the name `submit` gives it
+  (`wb-NODE`): `squeue -w` lists only jobs allocated to the node, and a pending one has none. These are arguments of existing kinds, not new kinds: a new kind
+  needs words in the page's `expectWords()` (`tests/test_step_words.py`), and `webui/` was off limits while this was built. For the same reason the new
+  step keys have no words on the Test run tab yet: they are listed in that test's `RAW_OK` until issue 1005 adds them to `testrunmodel.js` and
+  `benchctl/testwords.py` together. The outage scenario asserts the recovery through `slurmctld_start` itself (it fails when `scontrol ping` never answers).
+- **Scenarios**: two, not one, because an outage in the middle of the node-state scenario would break its expectations: SC-60 `slurm-node-states` (maint,
+  reserved, fail, a job pending on maintenance; all undone at 120 s) and SC-61 `slurmctld-outage` (60 s, a running job survives it).
+- **Not verified** when decided: the live behaviour (flag names in `StateComplete`, the pending reason text, `squeue` on the login node during the outage) is
+  from SchedMD's man pages and common reports; `tests/real/test_slurm_node_states_real.py` checks it and has not been run yet.

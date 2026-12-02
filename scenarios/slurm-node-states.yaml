@@ -1,0 +1,15 @@
+name: slurm-node-states
+ref: SC-60
+description: "Node states beyond drain and down (issue 999): the second compute node goes into a maintenance reservation (sinfo shows maint; a job asking for it pends with ReqNodeNotAvail, Reserved for maintenance), the first into a plain reservation (reserved) and the third is marked FAIL (fail, or failing while a job ends); at 120 s the reservations are deleted and the node resumed, and the pending job then runs. Host CLI only: the page skips these steps"
+steps:
+  - {at: 0s,   target: slurm, do: {maint: [second cpu node], duration: 30m}}
+  - {at: 0s,   target: slurm, do: {reserve: [first cpu node], duration: 30m}}
+  - {at: 5s,   target: slurm, do: {submit: {node: second cpu node, duration: 60}}}
+  - {at: 5s,   target: slurm, do: {fail: [third cpu node], reason: "scenario: failing DIMM"}}
+  - {at: 120s, target: slurm, do: {unreserve: true}}
+  - {at: 120s, target: slurm, do: {resume: [third cpu node]}}
+expect:
+  - slurm.node_state: {node: second cpu node, state: maint, flags: true, within: 20s}
+  - slurm.node_state: {node: first cpu node, state: reserved, flags: true, within: 20s}
+  - slurm.job_state: {node: second cpu node, state: PENDING, reason: Reserved for maintenance, after: 5s, within: 60s}
+  - slurm.node_state: {node: third cpu node, state: fail, after: 5s, within: 20s}
