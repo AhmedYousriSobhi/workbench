@@ -49,6 +49,10 @@ TYPES = {
     "Chassis/1": "#Chassis.v1_22_0.Chassis",
     "Chassis/1/Thermal": "#Thermal.v1_7_1.Thermal",
     "Chassis/1/Power": "#Power.v1_7_1.Power",
+    "Chassis/1/ThermalSubsystem": "#ThermalSubsystem.v1_3_0.ThermalSubsystem",
+    "Chassis/1/ThermalSubsystem/Fans": "#FanCollection.FanCollection",
+    "Chassis/1/ThermalSubsystem/ThermalMetrics": "#ThermalMetrics.v1_3_0.ThermalMetrics",
+    "Chassis/1/EnvironmentMetrics": "#EnvironmentMetrics.v1_3_0.EnvironmentMetrics",
     "Managers": "#ManagerCollection.ManagerCollection",
     "Managers/1": "#Manager.v1_17_0.Manager",
     "UpdateService": "#UpdateService.v1_11_0.UpdateService",
@@ -61,7 +65,13 @@ TYPES = {
 }
 MEMBER_TYPES = {"UpdateService/FirmwareInventory/": "#SoftwareInventory.v1_9_0.SoftwareInventory",
                 "Systems/1/LogServices/Log/Entries/": "#LogEntry.v1_15_0.LogEntry",
-                "SessionService/Sessions/": "#Session.v1_6_0.Session"}
+                "SessionService/Sessions/": "#Session.v1_6_0.Session",
+                "Chassis/1/ThermalSubsystem/Fans/": "#Fan.v1_5_0.Fan"}
+# Which thermal and power resources a node's BMC serves (issue 997): its `bmc_dialect` in the inventory (benchctl/hwinventory.py).
+# legacy: Thermal and Power (deprecated by DMTF, still common); modern: ThermalSubsystem and EnvironmentMetrics; both: all four.
+LEGACY, MODERN = ("Chassis/1/Thermal", "Chassis/1/Power"), ("Chassis/1/ThermalSubsystem", "Chassis/1/EnvironmentMetrics")
+DIALECT_PATHS = {"legacy": LEGACY, "modern": MODERN, "both": LEGACY + MODERN}
+MAX_FAN_RPM = 10000  # a modern fan reports its speed as a percent of this
 ODATA_VERSION = "4.0"  # every answer carries OData-Version, as the Redfish specification asks of a service
 
 
@@ -96,7 +106,8 @@ def odata_service(root: str = "/redfish/v1") -> dict:
 
 def load_nodes(inventory: Path) -> dict[str, dict]:
     """{node: {"gpus": n, "memory_mb": m, "cpus": c, "serial": s}} from the generated inventory.json (benchctl/hwinventory.py), in its order."""
-    return {n["name"]: {"gpus": n["gpus"], "memory_mb": n["memory_mb"], "cpus": n["cpus"], "serial": n["serial"], "gpu_model": n.get("gpu_model", "")}
+    return {n["name"]: {"gpus": n["gpus"], "memory_mb": n["memory_mb"], "cpus": n["cpus"], "serial": n["serial"], "gpu_model": n.get("gpu_model", ""),
+                        "bmc_dialect": n.get("bmc_dialect", "legacy")}
             for n in json.loads(Path(inventory).read_text())["nodes"]}
 
 
@@ -151,7 +162,7 @@ class Farm:
         out = {}
         for n in self.nodes:
             on = self.power[n] == "On"
-            out[n] = {"power": self.power[n], "fans_failed": self.fans_failed.get(n, 0),
+            out[n] = {"power": self.power[n], "fans": FANS, "fans_failed": self.fans_failed.get(n, 0),
                       "temp": self.temp.get(n, round(self.rng.uniform(40, 65), 1)) if on else 18.0}
         return out
 
@@ -159,6 +170,9 @@ class Farm:
     def resource(self, node: str, path: str, root: str | None = None) -> dict | None:
         """One Redfish resource; `root` is the service root in links (legacy /<node>/redfish/v1 when None)."""
         base, info, r = root or f"/{node}/redfish/v1", self.nodes[node], self.rng
+        served = DIALECT_PATHS.get(info.get("bmc_dialect", "legacy"), LEGACY)
+        if path.strip("/").startswith(LEGACY + MODERN) and not path.strip("/").startswith(served):
+            return None  # this BMC's dialect has no such resource: a client gets the 404 a real one would send
         on = self.power[node] == "On"
         cpu_t = self.temp.get(node, round(r.uniform(40, 65), 1)) if on else 18.0
         healthy = {"State": "Enabled" if on else "Disabled",
@@ -183,8 +197,7 @@ class Farm:
                           "LogServices": {"@odata.id": f"{base}/Systems/1/LogServices"}},
             "Chassis/1": {"@odata.id": f"{base}/Chassis/1", "Id": "1", "Name": f"{node} chassis",
                           "ChassisType": "RackMount", "PowerState": self.power[node], "Status": healthy,
-                          "Thermal": {"@odata.id": f"{base}/Chassis/1/Thermal"},
-                          "Power": {"@odata.id": f"{base}/Chassis/1/Power"}},
+                          **{p.rsplit("/", 1)[1]: {"@odata.id": f"{base}/{p}"} for p in served}},
             "Chassis/1/Thermal": {
                 "@odata.id": f"{base}/Chassis/1/Thermal", "Id": "Thermal", "Name": "Thermal",
                 "Temperatures": [{"@odata.id": f"{base}/Chassis/1/Thermal#/Temperatures/0", "MemberId": "0",
@@ -232,8 +245,35 @@ class Farm:
                                               "AccountTypes": ["Redfish"]}
         table["SessionService"] = {"@odata.id": f"{base}/SessionService", "Id": "SessionService", "Name": "Session service", "ServiceEnabled": True,
                                    "Sessions": {"@odata.id": f"{base}/SessionService/Sessions"}}
+        if any(p in MODERN for p in served):
+            table.update(self.modern(node, base, on, cpu_t, healthy))
         body = table.get(path.strip("/"))
         return None if body is None else {"@odata.type": odata_type(path), **body}
+
+    def modern(self, node: str, base: str, on: bool, cpu_t: float, healthy: dict) -> dict:
+        """ThermalSubsystem (a Fans collection of Fan resources, ThermalMetrics) and EnvironmentMetrics: the same readings and
+        faults as the legacy Thermal and Power, in the shape newer BMCs send (issue 997)."""
+        r, failed, sub = self.rng, self.fans_failed.get(node, 0), f"{base}/Chassis/1/ThermalSubsystem"
+        out = {"Chassis/1/ThermalSubsystem": {
+                   "@odata.id": sub, "Id": "ThermalSubsystem", "Name": "Thermal subsystem", "Status": healthy,
+                   "Fans": {"@odata.id": f"{sub}/Fans"}, "ThermalMetrics": {"@odata.id": f"{sub}/ThermalMetrics"}},
+               "Chassis/1/ThermalSubsystem/ThermalMetrics": {
+                   "@odata.id": f"{sub}/ThermalMetrics", "Id": "ThermalMetrics", "Name": "Thermal metrics",
+                   "TemperatureReadingsCelsius": [{"DeviceName": "CPU", "Reading": cpu_t},
+                                                  {"DeviceName": "Inlet", "Reading": 24.0 if on else 22.0}]},
+               "Chassis/1/EnvironmentMetrics": {
+                   "@odata.id": f"{base}/Chassis/1/EnvironmentMetrics", "Id": "EnvironmentMetrics", "Name": "Environment metrics",
+                   "PowerWatts": {"Reading": r.randint(300, 900) if on else 0}, "TemperatureCelsius": {"Reading": cpu_t}}}
+        fans = []
+        for i in range(FANS):
+            rpm = 0 if not on or i < failed else r.randint(5000, 9000)
+            fans.append(f"Chassis/1/ThermalSubsystem/Fans/Fan{i + 1}")
+            out[fans[-1]] = {"@odata.id": f"{base}/{fans[-1]}", "Id": f"Fan{i + 1}", "Name": f"Fan{i + 1}",
+                             "SpeedPercent": {"Reading": round(rpm * 100 / MAX_FAN_RPM, 1), "SpeedRPM": rpm},
+                             "Status": {"State": "Enabled" if on else "Disabled", "Health": "Critical" if i < failed else "OK"}}
+        out["Chassis/1/ThermalSubsystem/Fans"] = {"@odata.id": f"{sub}/Fans", "Name": "Fans", "Members@odata.count": FANS,
+                                                  "Members": [{"@odata.id": f"{base}/{f}"} for f in fans]}
+        return out
 
     @staticmethod
     def entry(base: str, e: dict) -> dict:
