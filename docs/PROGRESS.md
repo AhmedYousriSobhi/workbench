@@ -3,7 +3,7 @@
 <!-- GENERATED from docs/progress.yaml by `python -m benchctl.progress`; do not edit. -->
 Last updated 2026-11-18. Legend: ✅ Done 🔍 In review 🟡 Partial ⬜ To do. Mermaid diagrams render on GitHub; for any browser open [progress.html](progress.html).
 
-**93% built** (40 done, 158 in review, 11 partial, 4 to do, 213 items).
+**93% built** (40 done, 158 in review, 12 partial, 4 to do, 214 items).
 
 Verified, built items by highest level: 0 client, 21 live, 38 unit only, 139 not stated.
 
@@ -312,7 +312,7 @@ _External Mac agent and unattended scenario runs._
 
 0/1 done
 
-### Platform and tooling (98%)
+### Platform and tooling (96%)
 
 _What keeps every change safe and debuggable._
 
@@ -397,9 +397,10 @@ _What keeps every change safe and debuggable._
 | Bulk node summaries for the page (issue 450) | 🔍 In review | not stated | GET /sim/summary on the BMC farm (power, CPU temperature, failed fans of every node) and on the GPU exporter (GPU utilisation, XID, InfiniBand ports down, NIC flap) replace two Redfish calls per node and a regex-parsed full scrape: a snapshot makes 7 HTTP calls at 6 nodes and at 32 (was 18 and 70, unit-level count). The Redfish surface is unchanged; the polls carry X-Workbench-Probe and /sim/ is never client traffic. | `components/bmc-farm/bmc.py`, `components/gpu-exporter-farm/exporter.py`, `webui/cluster.py`, `tests/test_cluster.py`, `tests/test_bmc_farm.py`, `tests/test_gpu_exporter.py`, `docs/adr/0012-bmc-farm-standard-redfish-over-tls.md` | - |
 | Static per-node BMC forwarder (issue 454) | 🔍 In review | Unit | The per-node BMC address is a static Go binary on scratch (2.3 MB image, UID 65534, no capabilities, one shared image) instead of the Python forwarder: 3.2 MB resident against 21.4 MB (host measurement, 50 connections), 1 MiB idle in a 16 MB-capped container. Cap 32 to 16 MB, expected use about 0.5 GB lower at 32 nodes; profile budgets std 0.9, full 1.2, jira-real 3.2 GB. Same arguments, addresses, TLS passthrough and per-node off switch. Unit-tested (builds the binary, skipped without Go); the live check (verify.sh --unit bmc_tls, test_cluster_real) is for the owner. | `components/bmc-forwarder`, `benchctl/compose.py`, `benchctl/memory.py`, `tests/test_bmc_forwarder.py`, `tests/test_compose.py`, `docs/adr/0018-fixed-addressing-plan.md` | - |
 | Verification helpers | ✅ Done | not stated | verify.sh runs validate.sh plus real tests (--full adds the live stack lifecycle); tests/real/helpers.py starts a live governor and talks to its socket. `--unit NAME [--clean]` verifies one component (tests/test_NAME*.py then tests/real/test_NAME*.py, optional reset hook scripts/verify.d/NAME.sh; --list-units, -n). Issue 180. Issue 237: seconds per step and a TIME line; validate.sh writes a pass stamp (scripts/lib-stamp.sh, keyed by HEAD, tracked diff, untracked files and COV_FLOOR) so verify.sh skips a second run on the same tree (`--revalidate` forces it); pytest markers `live` and `browser`, `--skip-browser`. Issue 236: WORKBENCH_TEST_TIMERS=1 (opt-in, read by the slurm.conf generator) shortens SlurmdTimeout and HealthCheckInterval for the slow live modules via the test_timers fixture; the default timings stay checked in test_stack_real. Issue 576 (ADR 0057, 0058): `--changed` picks live modules from tests/real/impact.yaml (scripts/impact.py, unmatched path = everything), validate.sh runs beside the live tests (`--serial`, `--trust-ci`), fail-fast for --changed, per-module timing (compose/generated/verify-times.json, SLOW line), real Jira only with `--with-jira`, stack keys with STACK_REUSE, image build stamps (WORKBENCH_FORCE_BUILD), `--install-nightly` user timer. | `scripts/verify.sh`, `scripts/impact.py`, `tests/real/impact.yaml`, `tests/real/stack_reuse.py`, `docs/adr/0057-two-verification-gates-and-impact-selected-live-tests.md` | #48 |
+| Time of each start step and a cold-start measurement (issue 1010) | 🟡 Partial | Unit | start prints the seconds of each of its four steps and a total line; up prints the node base image build on its own line. Getting-started has the cold-start procedure and a results table; one data point so far (a package-layer rebuild on a slow mirror, 500 s, images 487 s). The measured cold start is the owner's to run (it deletes images and the build cache); its numbers then replace a few minutes in the docs. | `scripts/benchctl-launch`, `benchctl/stack.py`, `tests/test_stack_build_stamp.py`, `docs/guides/getting-started.md`, `docs/manual/09-troubleshooting.md` | - |
 | Progress tracker | ✅ Done | not stated | This page, generated from docs/progress.yaml (issue 19). | `benchctl/progress.py` | #42 |
 
-10/80 done
+10/81 done
 
 ## Next up
 

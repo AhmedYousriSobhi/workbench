@@ -134,3 +134,6 @@ def test_up_builds_unchanged_images_once(tree, monkeypatch):
     monkeypatch.setattr(stack, "COMPOSE_FILE", path)
     stack.up(sim, "min", runner=runner, say=msgs.append, available=12 * 1024**3, wait=1)
     assert any(m.startswith("images:") for m in msgs)
+    # the node base build is timed on its own line: the largest part of a cold start (issue 1010)
+    assert any(m.startswith("building the node base image (cn001)") for m in msgs)
+    assert any(m.startswith("node base image built in ") and m.endswith(" s") for m in msgs)

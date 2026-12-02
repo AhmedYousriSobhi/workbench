@@ -67,6 +67,33 @@ new terminal (`completion remove` undoes it).
 docker compose -f compose/generated/docker-compose.yml build --build-arg BUILD_JOBS=4 cn001
 ```
 
+### How long the first start takes
+
+`start` prints the seconds of each step and a total, for example `start took 612 s (machine 2 s, tools 40 s, governor 1 s, cluster 569 s)`.
+Inside the cluster step, `up` prints the node base image build on its own line, then the other images, then `stack is up in N s` with each stage.
+
+| Run | Network | Total | Where the time went |
+|---|---|---|---|
+| Cold start: no workbench images, no build cache, no `.venv` | | not measured yet | |
+| Package layer rebuilt (one package added), 2026-12-02, profile std | slow mirror (`apt-get update` took 2 min 40 s) | 500 s | images 487 s, starting the stack 13 s |
+
+The package layer downloads the node's packages from the Ubuntu mirror, so a slow network can take longer than the Slurm compile.
+Third-party images (Prometheus, Grafana, Alertmanager, MariaDB) are pulled once, inside the first stage that needs them.
+
+To measure a cold start yourself, as a new user would see it:
+
+> [!WARNING]
+> Steps 2 to 4 delete images and Docker's build cache. `docker builder prune` clears the cache of every project on this machine, not only workbench.
+
+1. Stop everything: `./scripts/benchctl-launch stop`
+2. Remove the workbench images: `docker images --format '{{.Repository}}:{{.Tag}}' 'workbench/*' | xargs -r docker image rm`
+3. Remove the third-party images the stack uses: `docker compose -f compose/generated/docker-compose.yml config --images | grep -v '^workbench/' | xargs -r docker image rm`
+4. Clear the build cache and the tools: `docker builder prune -af && rm -rf .venv`
+5. Start and keep the output: `./scripts/benchctl-launch start --profile min 2>&1 | tee cold-start.log`
+6. Read the times: `grep -E '^   \(|start took|node base image built|^images:|stack is up' cold-start.log`
+
+Add the result to the table above with the date, the profile and a note on the network.
+
 The numbered sections below are the same steps one at a time, for when you want to see or change each.
 
 ## 0. Check the machine (before building anything)
