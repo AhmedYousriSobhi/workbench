@@ -1,0 +1,9 @@
+#!/bin/sh
+# `stat` on a node (issue 1007): only `stat -f` (file system status) can be simulated, for the declared mounts; it goes to the storage
+# shim, which runs the real stat for anything it does not simulate. Every other call is the real stat, at once, with no Python started.
+for a in "$@"; do
+  case "$a" in
+    -f|--file-system|-[!-]*f*) exec /usr/local/bin/df --workbench-stat "$@" ;;
+  esac
+done
+exec /usr/bin/stat "$@"
