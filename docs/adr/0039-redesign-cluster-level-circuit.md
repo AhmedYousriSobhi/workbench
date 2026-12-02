@@ -37,3 +37,6 @@ the keyboard route, as before. Prometheus and Grafana are drawn from the monitor
 
 ## Revisit when
 The per-path counters land (step 5), the Topology screen replaces the old diagram (step 6), or the layout needs a second, narrower variant for phones.
+
+## Addendum (2026-11-29, issue 990)
+The Circuit now moves labelled packets along its wires, shows live counters above the drawing, and during a run fades the parts a step does not touch and draws them as blocks. The dash pulse stays the rate signal. See [ADR 0091](0091-circuit-packets-counters-and-run-blocks.md).

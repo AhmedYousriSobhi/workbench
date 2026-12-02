@@ -55,7 +55,7 @@ node --test "webui/tests/js/*.test.mjs"            # the wire's decisions, the t
 
 Do not draw a pulse for a link nothing counts.
 
-**Packets** (`packets.js`, issue 990): each `/api/flow` event becomes a labelled pill on the route it used (`routeFor`: an SSH counter rides its own line, an HTTP service the bus trunk and then its drop; no route, no pill). The pills are a fixed pool of 60, reused, moved by one animation loop at one ground speed; the ring and the busy border are CSS. Add a service's protocol word to `PROTO`; an unknown one says `request`, never a guess.
+**Packets** (`packets.js`, issue 990, [ADR 0091](../adr/0091-circuit-packets-counters-and-run-blocks.md)): each `/api/flow` event becomes a labelled pill on the route it used (`routeFor`: an SSH counter rides its own line, an HTTP service the bus trunk and then its drop; no route, no pill). The pills are a fixed pool of 60, reused, moved by one animation loop at one ground speed; the ring and the busy border are CSS. Add a service's protocol word to `PROTO`; an unknown one says `request`, never a guess.
 
 **Live counters** (`cvlive.js`): `liveCounts` reads the page's own flow data (`S.recent`, the snapshot's error totals), never a new endpoint; the tiles sit in `#cvlive` and show only at the Cluster level. **Run focus**: `ringStep` in `runlayer.js` sets `data-runfocus` on `#flow` while a step plays, is replayed or is picked, and `canvas.css` fades every `[data-part]` it does not ring. In the same focus every part shows its depth faces (`depthFaces` in `circuit.js`, a top and a side polygon behind the box), accent-coloured on the step's parts; run badges anchor on the box (`boxOf` in `runlayer.js`), never on the faces.
 

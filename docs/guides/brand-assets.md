@@ -84,6 +84,7 @@ Communication); `circuit-zoom` takes five (Fleet, Cluster, layers, a pool, back 
 ```bash
 pip install -e '.[browser]' && .venv/bin/python -m playwright install chromium    # once
 .venv/bin/python scripts/doc_shots.py          # every manual screenshot and both tours, light and dark (no cluster needed)
+# sample answers for the cluster, Prometheus's targets and slurmctld's stats: the images are the same on every machine (issue 990)
 ```
 
 - The storyboard is `readme_tour` and `zoom_tour` in `scripts/demo_tour.py`; captions are `STEPS` and `ZOOM_STEPS`.
