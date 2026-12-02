@@ -6,7 +6,11 @@ partition holding 1 to 4 GPUs, run as one of the simulated users. It stops addin
 
 Optional (issue 680, both off by default, same process and the same pending cap): `--personas` gives each user the job mix of the
 persona in `sim.yaml` (`alice:ml-trainer`), with some jobs that fail or are cancelled; `--day SECONDS` runs a daily rhythm over a
-simulated day that lasts SECONDS of real time, so the arrival rate rises and falls and you can see it quickly."""
+simulated day that lasts SECONDS of real time, so the arrival rate rises and falls and you can see it quickly.
+
+Optional (issue 233, off by default): `--work stress` runs `stress-ng` in each job instead of `sleep`, bounded in time (the job's own
+length, under its --time), CPU (`--stress-workers` workers at `--stress-load` percent) and memory (`--stress-mb`, never more than a quarter
+of the node's free room at the job's start), so node load and memory follow the jobs. A node image without stress-ng sleeps instead."""
 import argparse
 import math
 import os
@@ -26,6 +30,9 @@ PERSONAS: dict[str, dict] = {
 }
 DEFAULT_PERSONA = {"gpu": 0.25, "gpus": (1, 4), "cpus": [1, 2, 4], "length": 1.0, "weight": 1.0, "peak": 14, "fail": 0.0, "cancel": 0.0, "name": ""}
 PAUSED = "/run/workbench-flags/arrivals.paused"  # the governor's L1 flag, mounted read-only (issue 476)
+STRESS = {"mem_mb": 32, "cpu_load": 25, "cpu_workers": 1}  # a stress job's bounds by default (issue 233); benchctl passes sim.yaml `jobs:`
+RESERVE_MB = 32  # node memory a stress job leaves free for slurmd, sshd and the stress-ng processes themselves
+MIN_VM_MB = 4  # below this a stress job runs its CPU worker only
 
 
 def run(*cmd: str) -> str:
@@ -48,8 +55,37 @@ def parse_users(spec: str) -> dict[str, str]:
     return {u.partition(":")[0]: u.partition(":")[2] for u in spec.split(",") if u}
 
 
+def stress_wrap(seconds: int, cpus: int = 1, mem_mb: int = STRESS["mem_mb"], cpu_load: int = STRESS["cpu_load"],
+                cpu_workers: int = STRESS["cpu_workers"], cgroup: str = "/sys/fs/cgroup") -> str:
+    """The job script (POSIX sh) of a stress job (issue 233): stress-ng for `seconds`, min(cpus, cpu_workers) CPU workers at
+    `cpu_load` percent and one memory worker holding at most `mem_mb` MB, cut at start to a quarter of what the node container
+    has free above RESERVE_MB (its cgroup's memory.max - memory.current), so jobs sharing a node never fill it; below MIN_VM_MB
+    the job holds no memory. The memory worker touches its pages once and then waits (`--vm-hang 0`): memory, not CPU. The job
+    is the first thing the kernel kills if the node does run out (oom_score_adj 1000, raised by the job itself; `--oomable`: no
+    restart). A node without stress-ng (an image built before issue 233) runs `sleep` instead, so the job still runs."""
+    workers = max(1, min(int(cpus), int(cpu_workers)))
+    return ("echo 1000 >/proc/self/oom_score_adj 2>/dev/null; "
+            "if command -v stress-ng >/dev/null 2>&1; then "
+            f"m={int(mem_mb)}; c={cgroup}; "
+            'if [ -r $c/memory.max ] && [ -r $c/memory.current ] && [ "$(cat $c/memory.max)" != max ]; then '
+            f"h=$(( ($(cat $c/memory.max) - $(cat $c/memory.current)) / 1048576 - {RESERVE_MB} )); h=$((h / 4)); "
+            "[ $h -lt $m ] && m=$h; fi; "
+            f'v=; [ $m -ge {MIN_VM_MB} ] && v="--vm 1 --vm-bytes ${{m}}M --vm-hang 0"; '
+            f"stress-ng --temp-path \"${{TMPDIR:-/tmp}}\" --cpu {workers} --cpu-load {int(cpu_load)} $v --timeout {seconds}s --oomable --quiet; "
+            f"else sleep {seconds}; fi")
+
+
+def job_wrap(seconds: int, fails: bool = False, work: str = "sleep", cpus: int = 1, stress: dict | None = None) -> str:
+    """The --wrap of one job: `sleep` (the default) or a bounded stress-ng run (`work="stress"`); a failing job dies at a quarter of
+    its length with exit code 1, a stress job that ends on its own exits 0 like a sleep."""
+    run_s = max(5, seconds // 4) if fails else seconds
+    if work != "stress":
+        return f"sleep {run_s}; exit 1" if fails else f"sleep {run_s}"
+    return f"{stress_wrap(run_s, cpus, **(stress or {}))}; exit {1 if fails else 0}"
+
+
 def plan(rng: random.Random, users: dict[str, str], gpus_per_node: int, mean_s: float, hour: float | None = None,
-         personas: bool = False) -> tuple[list[str], float | None]:
+         personas: bool = False, work: str = "sleep", stress: dict | None = None) -> tuple[list[str], float | None]:
     """One arriving job: the runuser/sbatch command and, when this job will be cancelled, after how many seconds.
     Without `personas` every user gets the default mix and no job fails (the pre-#680 behaviour). With them each user gets the
     persona's mix, a share of jobs exit 1 (failed) or are scancelled, and users are chosen by weight x rhythm at `hour`."""
@@ -63,9 +99,10 @@ def plan(rng: random.Random, users: dict[str, str], gpus_per_node: int, mean_s: 
     roll = rng.random() if personas else 1.0
     fails, cancelled = roll < p["fail"], p["fail"] <= roll < p["fail"] + p["cancel"]
     label = p["name"] or ("train" if gpu else "batch")
-    wrap = f"sleep {max(5, seconds // 4)}; exit 1" if fails else f"sleep {seconds}"  # a failing job dies early with exit code 1
+    cpus = rng.choice(p["cpus"])
+    wrap = job_wrap(seconds, fails, work, cpus, stress)  # a failing job dies early with exit code 1
     args = ["sbatch", "--parsable", f"--partition={'gpu' if gpu else 'cpu'}", f"--job-name={user}-{label}",
-            f"--time={seconds // 60 + 2}", "--output=/dev/null", "--error=/dev/null", f"--cpus-per-task={rng.choice(p['cpus'])}",
+            f"--time={seconds // 60 + 2}", "--output=/dev/null", "--error=/dev/null", f"--cpus-per-task={cpus}",
             *([f"--gres=gpu:{rng.randint(p['gpus'][0], min(p['gpus'][1], gpus_per_node))}"] if gpu else []),
             f"--wrap={wrap}"]
     return ["runuser", "-u", user, "--", *args], (rng.uniform(5, max(6, seconds / 2)) if cancelled else None)
@@ -100,8 +137,13 @@ def main() -> int:
     ap.add_argument("--gpus", type=int, default=8, help="GPUs per GPU node (0: cpu jobs only)")
     ap.add_argument("--personas", action="store_true", help="persona job mixes, failing and cancelled jobs")
     ap.add_argument("--day", type=float, default=0, help="real seconds one simulated day lasts (0: no daily rhythm)")
+    ap.add_argument("--work", choices=("sleep", "stress"), default="sleep", help="what a job runs: sleep, or bounded stress-ng")
+    ap.add_argument("--stress-mb", type=int, default=STRESS["mem_mb"], help="stress: most memory one job holds (MB)")
+    ap.add_argument("--stress-load", type=int, default=STRESS["cpu_load"], help="stress: percent load of each CPU worker")
+    ap.add_argument("--stress-workers", type=int, default=STRESS["cpu_workers"], help="stress: most CPU workers per job")
     ap.add_argument("--seed", type=int)
     a = ap.parse_args()
+    stress = {"mem_mb": a.stress_mb, "cpu_load": a.stress_load, "cpu_workers": a.stress_workers}
     rng, users = random.Random(a.seed), parse_users(a.users)
     start = time.monotonic()
     cancels: list[tuple[float, str, str]] = []  # (when, user, job id)
@@ -112,7 +154,7 @@ def main() -> int:
             continue  # L1: no new work until the governor de-escalates
         try:
             if int(run("sh", "-c", "squeue -h -t PD | wc -l") or 0) < MAX_PENDING:
-                cmd, cancel_s = plan(rng, users, a.gpus, a.duration, hour, a.personas)
+                cmd, cancel_s = plan(rng, users, a.gpus, a.duration, hour, a.personas, a.work, stress)
                 jid = run(*cmd).split(";")[0]
                 if cancel_s is not None and jid.isdigit() and len(cancels) < MAX_CANCELS:
                     cancels.append((time.monotonic() + cancel_s, cmd[2], jid))

@@ -165,3 +165,5 @@ gpu:
 ```
 
 Then `benchctl up` (or `benchctl apply`) recreates the nodes. A value outside 0 to 4096 stops the start with one message. The fake `RealMemory` Slurm advertises (`memory_mb`) is separate and does not limit anything.
+
+Stress jobs (`benchctl load on --work stress`, issue 233) use this room: each holds at most a quarter of `job_memory_mb` (32 MB by default) and at most a quarter of what the node has free when it starts, so jobs sharing a node never reach its limit. With every node busy, the nodes use up to their job room above what was measured idle.

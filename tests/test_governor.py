@@ -456,6 +456,14 @@ def test_submit_job_runs_benchctl_submit(tmp_path):
     assert calls == [["submit", "gpu001", "--gpus", "2", "--duration", "300", "--user", "bob"]]
 
 
+def test_submit_job_passes_the_work_only_when_asked(tmp_path):  # issue 233
+    import threading
+    calls, done = [], threading.Event()
+    g, _ = _calm_gov(tmp_path, effector=lambda a: calls.append(a) or (len(calls) == 1 and done.set()) or 0)
+    assert g.handle("submit-job", {"node": "cn001", "gpus": 0, "duration": 60, "work": "stress"})["started"] and done.wait(5)
+    assert calls[0] == ["submit", "cn001", "--gpus", "0", "--duration", "60", "--work", "stress"]
+
+
 def test_apply_plan_passes_the_bmc_nodes_to_benchctl(tmp_path):
     import threading
     calls, done = [], threading.Event()

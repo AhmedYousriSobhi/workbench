@@ -45,10 +45,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
 FROM ubuntu:24.04
 ARG SLURM_VERSION
 ENV DEBIAN_FRONTEND=noninteractive PATH=/opt/slurm/bin:/opt/slurm/sbin:$PATH
+# stress-ng: the opt-in bounded job work of `benchctl load on --work stress` and `submit --work stress` (issue 233); in this one layer only
 RUN apt-get update && apt-get install -y --no-install-recommends \
       munge libjson-c5 libhttp-parser2.9 libyaml-0-2 libjwt2 libmariadb3 libdbus-1-3 openssh-server openssh-sftp-server python3 bash-completion less \
       iputils-ping iputils-tracepath iproute2 dnsutils netcat-openbsd traceroute tcpdump net-tools curl wget openssh-client \
-      procps psmisc lsof strace file vim-tiny nano \
+      procps psmisc lsof strace file vim-tiny nano stress-ng \
  && rm -rf /var/lib/apt/lists/* \
  && rm -f /etc/munge/munge.key \
  && mkdir -p /run/sshd \

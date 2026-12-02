@@ -3,9 +3,9 @@
 <!-- GENERATED from docs/progress.yaml by `python -m benchctl.progress`; do not edit. -->
 Last updated 2026-11-18. Legend: ✅ Done 🔍 In review 🟡 Partial ⬜ To do. Mermaid diagrams render on GitHub; for any browser open [progress.html](progress.html).
 
-**93% built** (40 done, 161 in review, 11 partial, 4 to do, 216 items).
+**93% built** (40 done, 162 in review, 11 partial, 4 to do, 217 items).
 
-Verified, built items by highest level: 0 client, 21 live, 41 unit only, 139 not stated.
+Verified, built items by highest level: 0 client, 21 live, 42 unit only, 139 not stated.
 
 ## Roadmap
 
@@ -15,7 +15,7 @@ flowchart LR
     p1["Governor<br/>89%"]:::partial
     p2["Slurm<br/>100%"]:::review
     p3["Mocks<br/>90%"]:::partial
-    p4["People and chaos<br/>25%"]:::partial
+    p4["People and chaos<br/>40%"]:::partial
     p5["Kubernetes<br/>100%"]:::review
     p6["Fidelity VM<br/>0%"]:::todo
     p7["Web UI and profiles<br/>97%"]:::partial
@@ -189,7 +189,7 @@ _Fake BMC, BCM and Jira so the app's integrations can be exercised._
 
 5/21 done
 
-### People and chaos (25%)
+### People and chaos (40%)
 
 _Simulated users and engineers, scripted faults._
 
@@ -198,9 +198,10 @@ _Simulated users and engineers, scripted faults._
 | Scenario files | 🟡 Partial | not stated | Twelve scenarios: ib-port-down, gpu-xid-storm, node-down, fan-failure, jira-429, jira-outage, jira-flap, ticket-lifecycle, drain-ticket and ticket-wave run now; pod-crashloop and k8s-node-notready need the k8s part. | `scenarios` | #73 |
 | Slurm resilience scenarios and trace | 🔍 In review | Unit | Four scenarios start a real job (and a simulated GPU job) and restart or stop slurmd, restart slurmctld or drain under it; `scenario run NAME --trace` prints job states, slurmstepd pids and the new Slurm log lines per step. slurmd now runs under slurmd-run instead of as PID 1 so it can restart without the container. Steps: submit {node, gpus, duration}, cancel, slurmd_restart|stop|start, slurmctld_restart; expect slurm.job_state, slurm.stepd. The page plays them and shows the trace (tick Slurm trace) through new governor commands slurm-step and slurm-trace (read-only `benchctl get trace`), so W-3 holds; also `benchctl set slurmd|slurmctld`, `remove jobs`. Unit tests run; live test written, NOT yet run (observed behaviour to be recorded). Issue 220. | `scenarios/slurmd-*.yaml`, `scenarios/slurmctld-restart-mid-job.yaml`, `scenarios/drain-mid-job.yaml`, `benchctl/slurmtrace.py`, `images/node-base/slurmd-run`, `governor/core.py`, `webui/app.py`, `webui/static/index.html`, `tests/real/test_slurmresilience_real.py`, `docs/guides/slurm-resilience.md` | - |
 | user-sim and ticket-bot | 🟡 Partial | not stated | Load is the login node's user_sim.py (benchctl load on|off). The placeholder containers, parts and the ticket-bot scenario target were removed (issue 473, ADR 0006 addendum). Issue 680: opt-in `--personas` (job mix per sim.yaml persona, about 10% failing and 5-10% cancelled jobs) and `--day S` (daily arrival rhythm over a compressed day), same process, same 20-pending cap, unit-tested with a seed; live test written, not yet run. Issue 681: the ticket bot (images/login/ticket_bot.py, `benchctl load on --tickets`): fake engineers assign, start, comment on, resolve and sometimes reopen the alert tickets of jira-mock only; off by default, seeded, unit-tested (tests/test_ticket_bot.py); flows and rate unconfirmed by the owner; no live test run. Issue 728: `benchctl set ticket-bot --every|--resolve|--ignore|--reopen` and `get ticket-bot` change the running bot (it re-reads /tmp/ticketbot.json each cycle; invalid values keep the last good ones); unit-tested. The page has the same in Menu > Ticket bot (webui/static/js/ticketbot.js, GET|POST /api/ticket-bot, governor verbs ticket-bot-set|get); unit-tested, not tried in a browser. | `images/login/user_sim.py`, `images/login/ticket_bot.py`, `benchctl/workload.py`, `tests/real/test_usersim_real.py`, `tests/test_ticket_bot.py` | - |
+| Bounded stress-ng jobs (issue 233) | 🔍 In review | Unit | Opt-in, default sleep: `benchctl load on --work stress`, `benchctl submit NODE --work stress` or sim.yaml `jobs: {work: stress}` (the flag wins); the governor submit-job takes an optional work sleep|stress. Each job runs stress-ng for its own length (under its --time), one CPU worker at 25% by default (cpu_workers, cpu_load) and one memory worker of at most mem_mb (32), a quarter of the node job_memory_mb and a quarter of the node container free room at start, so jobs sharing a node never fill it; oom_score_adj 1000 and --oomable as a backstop; a node image without stress-ng sleeps. stress-ng is in node-base single apt layer. Unit-tested with a stand-in stress-ng and a fake cgroup; live test written, not run; image not built; not tried against the client. | `images/login/user_sim.py`, `benchctl/workload.py`, `benchctl/commands/load.py`, `benchctl/commands/nodeops.py`, `governor/control.py`, `governor/core.py`, `images/node-base/Dockerfile`, `tests/test_stress_jobs.py`, `tests/real/test_stress_jobs_real.py`, `docs/adr/0006-scenario-engine-runs-in-the-host-cli.md` | [#1006](https://github.com/AhmedYousriSobhi/workbench/pull/1006) |
 | scenario-engine | 🟡 Partial | not stated | `benchctl scenario list|run NAME|SC-nn [--speed N] [--dry-run]` (fixed reference numbers SC-01..., a summary line before a run, issue 303): steps drive bmc-farm, bcm-mock, gpu-exporter, jira-mock, Slurm (scontrol) and the login node's sshd (ssh target: down, hung, up, rotate_host_key, max_sessions, reject_auth, node_sshd + nodes, reset; scenarios ssh-host-key-changed, login-node-down, login-node-hung, ssh-session-limit, ssh-key-refused, ssh-node-sshd-down; tests/real/test_ssh_faults_real.py); ramps; expect (slurm.node_state, jira.issue_created) watched from the start, or from `after: T` / `at_end: true` (issue 839; `within` counts from then, `exact: true` for a whole node state, Jira expects count only tickets made since the run started, SC-19/20/21/39/44 assert after the fault, unit-tested, no live rerun yet); ticket-bot steps skipped; `k8s` steps (needs the k8s part) run kubectl from the official image. `jira-real` target (issue 303): real faults on the real Jira, outage/restore (docker pause), bad_logins (401 then 403 CAPTCHA), clear_logins, rate_limit/rate_limit_off (Jira's own limiter through its tables, real 429 with X-RateLimit headers, about 40 s reload); scenarios jira-real-outage, jira-real-captcha and jira-real-429, and client-stress-real (the whole client-stress run against the real Jira), verified live. Issues 305-307 (unit-tested; verified live against the real Jira with tests/real/test_jira_dc_real.py, not yet against the client): token_revoke/token_restore (a real 401 for a personal access token, scenario jira-real-token-revoked), proxy_slow/proxy_503/proxy_429/proxy_off through a stdlib fault proxy on 127.0.0.1:8084 (benchctl/jira_proxy.py, scenario jira-real-slow-503, the client must use :8084), and `tickets:` steps plus `target: real` expectations on the real Jira through the REST driver (client-stress-real files its 12 tickets there); ADR 0026 addendum. Runs in the host CLI, not a container (ADR 0006). Verified live. Issue 470 (unit-tested only, not yet played live): node selectors (`first gpu node`, `any 2 cpu nodes`; benchctl/selectors.py) replace hard-coded node names in every shipped scenario (a test enforces it), and a fault model (benchctl/faultmodel.py: gpu-fell-off-bus, fan-failure, ib-port-down, nic-flap; step `target: fault`) expands one cause into its physical effects, so gpu-xid-storm injects only the cause and asserts the NHC drain and the ticket; `fan-failure` got an `expect`; the scenarios still without one are listed with a reason in `tests/test_scenario.py` (`NO_EXPECT`, issue 732). | `benchctl/scenario.py` | #73 |
 
-0/4 done
+0/5 done
 
 ### Kubernetes (100%)
 
