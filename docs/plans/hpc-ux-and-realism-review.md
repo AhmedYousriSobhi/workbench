@@ -120,8 +120,89 @@ New findings, not in 861:
 
 ## 2. Realism gap against large HPC and AI sites
 
-To be written: Slurm, fabric, storage, GPU health, power and cooling, BMC and BCM, node lifecycle, identity,
-observability, Kubernetes AI stacks, security, multi-tenancy, incident and change management.
+What large AI sites report about their failures sets the priority. Meta's Llama 3 run had 466 job interruptions in a
+54-day snapshot, 419 of them unexpected, and about 78% of those were attributed to confirmed or suspected hardware;
+faulty GPUs and GPU HBM3 memory were the two largest categories ([Llama 3 paper, section 3.3.4](https://arxiv.org/html/2407.21783v3)) [verified].
+NCSA's study of Delta (11.7 million GPU hours) reports H100 uncorrectable memory errors about 3.2 times as often as A100
+per GPU, with row remapping handling most of them ([arXiv 2503.11901](https://arxiv.org/abs/2503.11901v3)) [reported].
+Microsoft's SuperBench found 10.36% of Azure AI nodes defective over two years, many as "gray failures" that degrade
+without going down ([USENIX ATC 2024](https://www.usenix.org/conference/atc24/presentation/xiong)) [reported].
+
+So for an AI cluster the realism that matters most is the **failure semantics**: which fault, which signals, which state
+change, in which order. Breadth of endpoints comes second. That is also where workbench is thinnest
+([faultmodel.py](../../benchctl/faultmodel.py) has four faults).
+
+Each table: the gap, what a real site exposes, what workbench does today, the two labels (who sees it; feasible), severity and effort.
+
+### 2.1 Slurm
+
+| # | Gap | Real site | Workbench today | Sees / feasible | Sev. | Effort |
+|---|---|---|---|---|---|---|
+| R1 | Power loss semantics | A node that stops answering goes `DOWN*` after `SlurmdTimeout` and stays down until an admin acts when `ReturnToService=0` ([slurm.conf](https://slurm.schedmd.com/slurm.conf.html)) [verified] | `node-down` drains by hand (U15); the governor's `node-state off` (freeze) already makes Slurm see the outage itself | G5 / yes | High | S |
+| R2 | Job end states | sacct shows `TIMEOUT`, `OUT_OF_MEMORY`, `NODE_FAIL`, `PREEMPTED`, `REQUEUED`, arrays and dependencies; a monitoring client's job views depend on them [judgement] | personas give `COMPLETED`, `FAILED` (exit 1) and `CANCELLED`; preemption exists through QOS; no arrays, dependencies, multi-node or time-limit jobs ([user_sim.py](../../images/login/user_sim.py)) | G5 / yes, except `OUT_OF_MEMORY` (needs cgroup enforcement: constraint) | Medium | S |
+| R3 | GPU accounting | `gres/gpu` is not in the default `AccountingStorageTRES`; sites add it to get GPU hours in sacct and sreport ([slurm.conf](https://slurm.schedmd.com/slurm.conf.html)) [verified] | added only when a QOS sets `max_gpus_per_user` ([qos.py](../../benchctl/qos.py)) | G5 and G6 / yes | Medium | S |
+| R4 | Tenancy | hundreds of accounts in a tree, fairshare (`sshare`), per-account limits [judgement] | two users, `alice` and `bob`, one admin group ([sim.yaml](../../sim.yaml)) | G5 and G6 / yes | Medium | S |
+| R5 | Queue scale | thousands of pending jobs are normal; parsers and pollers must cope [judgement] | the simulator caps pending jobs at 20 (`MAX_PENDING`) | G5 / yes, memory to measure | Medium | S |
+| R6 | Accounting history | sacct and sreport over 7 and 30 days | history starts at `up`; MariaDB is on a capped tmpfs (C-11); roadmap 69 lists "sacct history over 1/7/30 days" unticked | G5 / yes, method is an owner decision | Medium | M |
+| R7 | Maintenance and node flags | reservations with `MAINT`, `FAIL`, a controller outage ([reservations](https://slurm.schedmd.com/reservations.html)) | in flight in issue 999 | G5 / yes | (999) | (999) |
+| R8 | Site policy plugins | `job_submit/lua` rejects or rewrites jobs; `Licenses=` gives `Licenses` pending reasons; burst buffers ([burst buffer guide](https://slurm.schedmd.com/burst_buffer.html)) [verified] | none | G6 (the lab imports policy) / yes; `job_submit/lua` needs Slurm built with Lua | Low | M |
+| R9 | Heterogeneous jobs, federation | het jobs need no plugin ([heterogeneous jobs](https://slurm.schedmd.com/heterogeneous_jobs.html)); federation needs several clusters and one slurmdbd ([federation](https://slurm.schedmd.com/federation.html)) [verified] | het jobs possible but never submitted; federation waits for epic 256 (spike 241) | G5 low / yes | Low | S (het) |
+| R10 | Energy accounting | `AcctGatherEnergyType` plugins read NVML, IPMI, RAPL or the XCC ([acct_gather.conf](https://slurm.schedmd.com/acct_gather.conf.html)) [verified] | none: there is no real sensor | G5 only if the client reads `ConsumedEnergy` / constraint | Low | none |
+| R11 | Containment | `pam_slurm_adopt` refuses SSH to a node without a job and needs `PrologFlags=Contain` and the cgroup plugins ([pam_slurm_adopt](https://slurm.schedmd.com/pam_slurm_adopt.html)) [verified] | `TaskPlugin=task/none`, `proctrack/linuxproc` ([slurmconf.py](../../benchctl/slurmconf.py)) | G5 (SSH to a node) / constraint for the real module; the visible refusal could be imitated in sshd [judgement] | Low | M |
+
+### 2.2 GPU health
+
+| # | Gap | Real site | Workbench today | Sees / feasible | Sev. | Effort |
+|---|---|---|---|---|---|---|
+| R12 | XID taxonomy | NVIDIA's triage guide treats XIDs differently: 13 (often the application), 31, 43, 45, 48 (double-bit ECC), 61 to 64 (row remapping events), 74 (NVLink), 79 (off the bus: drain), 92, 94 and 95 (contained and uncontained ECC) ([GPU node triage](https://docs.nvidia.com/deploy/gpu-debug-guidelines/gpu-node-triage.html)) [verified] | one XID, 79; NHC drains on any XID | G5 (drain reason, BMC event text) / yes | High | M |
+| R13 | ECC and row remapping | row remap pending and failed, ECC counters; "reboot for row remapping to activate" (same guide) [verified] | not modelled | G5 if the client reads them; G6 for NHC policy / yes | Medium | S |
+| R14 | Exporter series | the real exporter's default set at the pinned tag (4.4.2-4.7.0) has 26 series: clocks, memory temperature, energy, PCIe replays, row remap, NVLink bandwidth, profiling ratios ([default-counters.csv at that tag](https://github.com/NVIDIA/dcgm-exporter/blob/4.4.2-4.7.0/etc/default-counters.csv)) [verified] | the default hand-written exporter serves six DCGM series with random values; the opt-in `dcgm` part (C-22) serves the genuine set for the first N GPU nodes | G5 (four series read today) / yes | Low | S to M |
+| R15 | Upstream rename | the exporter's `main` branch renames the defaults with units (`DCGM_FI_DEV_GPU_TEMP_CELSIUS`, `..._UTIL_RATIO`); the pinned tag uses the classic names [verified, both files read on 2026-12-02]. Which release ships the rename I do not know | classic names everywhere | G5 (a client that hard-codes names breaks) / yes | Medium (watch) | S |
+| R16 | Health and diagnostics | `dcgmi health` watches (PCIe, memory, InfoROM, thermal and power, NVLink, driver, ConnectX) and `dcgmi diag -r 1..3` ([DCGM feature overview](https://docs.nvidia.com/datacenter/dcgm/latest/user-guide/feature-overview.html)) [verified] | the `dcgmi` client talks to the opt-in exporter's host engine (C-22) | G6 / yes | Low | M |
+
+### 2.3 Fabric
+
+| # | Gap | Real site | Workbench today | Sees / feasible | Sev. | Effort |
+|---|---|---|---|---|---|---|
+| R17 | InfiniBand counters | node_exporter's `infiniband` collector is on by default ([node_exporter](https://github.com/prometheus/node_exporter)) [verified]; NVIDIA's operations guide watches Link Down (fail when above 1, check the peer and that it was not a reboot) and symbol BER after FEC ([IB cluster operations](https://networking-docs.nvidia.com/ibclusteropmainguide/Operations+Procedures)) [verified] | only `node_infiniband_state_id` (up or down) and Ethernet carrier changes | G5 (if the client graphs fabric) / yes | Medium | S |
+| R18 | Gray link failure | a link that stays Active while its error counters climb and jobs slow down (SuperBench's "gray failure") | a port is either up or down | G5 / yes | Medium | S |
+| R19 | Fabric managers | UFM telemetry and events ([UFM telemetry](https://docs.nvidia.com/networking/display/ufmtelemetryumv1231/prometheus+endpoint+support)) [reported]; NVSwitch SXID messages from Fabric Manager (triage guide) [verified] | none; `topology.conf` and `switch-leaf-down` exist (ADR 0053) | G5 unknown / yes as a mock | Low | M, owner decision |
+
+### 2.4 Storage
+
+| # | Gap | Real site | Workbench today | Sees / feasible | Sev. | Effort |
+|---|---|---|---|---|---|---|
+| R20 | OST imbalance | `lfs df` per OST and MDT, a full or inactive OST while the filesystem has room (Lustre manual 23.1.1) ([Lustre manual](https://doc.lustre.org/lustre_manual.xhtml)) [verified, table of contents] | every OST gets an equal share of the used space ([fakefs.py](../../images/node-base/fakefs.py)) | G5 (an `lfs df` reader) / yes | Medium | S |
+| R21 | Job I/O | Lustre jobstats per job id (manual 12.2) [verified, table of contents]; Slurm `acct_gather_filesystem/lustre` ([acct_gather.conf](https://slurm.schedmd.com/acct_gather.conf.html)) [verified] | none | G6 / partly (no real Lustre: C-11) | Low | M |
+| R22 | Quota kinds | user, group and project quotas | `lfs quota -u` only ([fakefs.py](../../images/node-base/fakefs.py)) | G5 / yes | Low | S |
+| R23 | Metadata slowness | a slow MDS makes `ls` and job starts hang without any error [judgement] | `stale-mount` fails fast; no slow path | G5 / yes | Medium | S |
+
+### 2.5 Power, cooling and the BMC
+
+| # | Gap | Real site | Workbench today | Sees / feasible | Sev. | Effort |
+|---|---|---|---|---|---|---|
+| R24 | Consistent power | node power is the sum of its parts; GPU power and BMC power agree | random and independent (U22) | G5 / yes | Medium | S |
+| R25 | Power and cooling hardware | PSU redundancy lost, power capping, liquid cooling (Redfish `CoolingUnit`, `LeakDetection` since release 2023.1, [Redfish 2023.1 overview](https://www.dmtf.org/sites/default/files/Redfish_Release_2023.1_Overview.pdf)) [reported] | fans, temperature ramp and power state only | G5 unknown (issue 467 rule) / yes | Low | M, owner decision |
+| R26 | Firmware drift | nodes on different BIOS, BMC and driver versions after a partial update [judgement] | every node has BMC 2.4.0 and BIOS 1.0.0 ([bmc.py](../../components/bmc-farm/bmc.py) `FIRMWARE`) | G5 (inventory views) / yes | Low | S |
+
+### 2.6 BCM and node lifecycle
+
+| # | Gap | Real site | Workbench today | Sees / feasible | Sev. | Effort |
+|---|---|---|---|---|---|---|
+| R27 | Provisioning | nodes pick up a software image from a provisioner; `imageupdate` pushes changes without a reboot; images can be locked ([BCM image management](https://docs.nvidia.com/base-command-manager/product-manuals/11/admin/softwareimagemanagement), [DGX BaseOS on BCM](https://docs.nvidia.com/dgx/baseos-on-bcm-install-guide/managing-images-bcm.html)) [reported] | `cmsh` lists devices, status, categories, job queue and health checks; state is UP or DOWN only (C-4) | G5 (the client reads `cmsh` status) / yes | Medium | M, owner decision (exact status names from the BCM manual first) |
+| R28 | Reprovision as a fault | a node reinstalls: BCM status changes, the BMC power-cycles, Slurm marks it down and back [judgement] | none | G5 / yes | Medium | S after R27 |
+
+### 2.7 Identity, observability, Kubernetes, security, tenancy, change
+
+| # | Gap | Real site | Workbench today | Sees / feasible | Sev. | Effort |
+|---|---|---|---|---|---|---|
+| R29 | Directory identity | LDAP or AD through SSSD; "user unknown" and slow logins when it fails [judgement] | local users from `sim.yaml`; design in epic 256, issue 246 | G5 / yes | (246) | (246) |
+| R30 | Logs | XIDs are first seen as kernel log lines (the triage flow starts from "Xid messages from system logs") [verified]; sites aggregate node logs (NERSC's OMNI ingests logs and metrics, [paper](https://datacenters.lbl.gov/sites/default/files/Collecting%2C%20Monitoring%2C%20and%20Analyzing%20Facility%20and%20Systems%20Data%20at%20the%20National%20Energy%20Research%20Scientific%20Computing%20Center.pdf)) [reported] | no node writes an `NVRM: Xid` line anywhere; no log store | G5 (a client that greps logs over SSH) / yes | Medium | S (log lines), M (a log store) |
+| R31 | Alert routing | severities, routes per team, inhibition (a down node silences its GPU alerts), silences for maintenance ([Alertmanager configuration](https://prometheus.io/docs/alerting/latest/configuration/)) [judgement on site practice] | seven rules, every alert to the Jira mock (ADR 0071, 0072) | G5 (alert and ticket noise) / yes | Medium | S |
+| R32 | GPU Operator objects | the operator's validator, device plugin, DCGM exporter and MIG manager run as pods and DaemonSets; a broken driver shows as unready operator pods ([GPU Operator](https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/24.9.1/index.html)) [reported] | GPU Feature Discovery labels, DRA slices and MIG scenarios on KWOK; no operator objects | G5 (the client lists DaemonSets) / yes | Medium | S |
+| R33 | Burn-in jobs | NCCL tests and DCGM diagnostics after maintenance ([nccl-tests](https://github.com/NVIDIA/nccl-tests)) [judgement on practice] | none; Kubeflow MPIJob waits in issue 390 | G5 low / yes as fixtures | Low | S |
+| R34 | Change management | a maintenance window is a reservation, a silence and a change ticket together; a client should show "maintenance", not "outage" [judgement] | issue 999 adds the reservation only; nothing ties it to Alertmanager or Jira | G5 / yes | Medium | M |
+| R35 | Security posture | sites audit SSH and Slurm authentication and patch levels [judgement] | expiry and auth faults exist (ADR 0052); containers stay unprivileged | G5 low / yes | Low | none now |
 
 ## 3. What workbench would be better to have and be
 
