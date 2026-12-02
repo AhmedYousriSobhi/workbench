@@ -81,6 +81,8 @@ The command exits 1 when a step errors or an `expect` line does not hold.
 | SC-21 | `slurmd-restart-mid-job` | `slurmd` restarts under a running job; does `slurmstepd` survive ([guide](../guides/slurm-resilience.md); use `--trace`) |
 | SC-20 | `slurmd-disabled-mid-job` | `slurmd` stays down 45 s under a running job, then returns |
 | SC-19 | `slurmctld-restart-mid-job` | `slurmctld` restarts with a real and a simulated GPU job running |
+| SC-61 | `slurmctld-outage` | `slurmctld` is stopped for 60 s: `sinfo` and `squeue` on the login node fail with `Unable to contact slurm controller`, the running job keeps running; then it starts again and the step waits for `scontrol ping` (CLI only, the page skips the outage) |
+| SC-60 | `slurm-node-states` | node states beyond drain and down: the second compute node in a maintenance reservation (`maint`; a job asking for it pends with `ReqNodeNotAvail, May be reserved for other job`), the first in a plain reservation (`reserved`), the third marked `FAIL`; all back at 120 s (CLI only, the page skips these steps) |
 | SC-03 | `drain-mid-job` | a node is drained under a running job; the job finishes, the node ends drained |
 | SC-14 | `k8s-node-notready` | a Kubernetes GPU node reports NotReady, then recovers (needs the `k8s` part) |
 | SC-41 | `disk-full` | `/scratch` fills to 99 % of bytes and 90 % of inodes; `df`, `lfs df` and the `node_filesystem` series show it ([guide](../guides/storage.md)) |
@@ -180,6 +182,7 @@ An `expect` is one assertion with arguments. Each is polled until it holds (it p
 | `after: 30s` | not looked at before then; `within` counts from then. `after: 30s` alone is one look at 30 s |
 | `at_end: true` | not looked at until every step has been applied; `within` counts from then. Not with `after` |
 | `exact: true` | `slurm.node_state` only: the state must equal the one given (`draining`, `drained`, `down*`). Without it the state is a substring, so `drain` also matches `draining` and `drained` |
+| `flags: true` | `slurm.node_state` only, not with `exact`: `state` must be one of the node's flags in `sinfo -O StateComplete` (`maint`, `reserved`, `fail`, `drain`), whatever the base state. A node in a maintenance reservation that still runs jobs shows `mixed` in `sinfo`, and still has the `maint` flag |
 
 ```yaml
 steps:
@@ -192,7 +195,7 @@ expect:
 ```
 
 - Put `after` after the fault has settled and before a later step undoes the state (here the cancel at 60 s). `after` and `within` are scaled by `--speed` like step times.
-- `benchctl scenario run NAME` (also with `--dry-run`) and the page reject a bad duration, `at_end` or `exact` that is not true or false, `after` with `at_end`, and `exact` on another assertion.
+- `benchctl scenario run NAME` (also with `--dry-run`) and the page reject a bad duration, `at_end`, `exact` or `flags` that is not true or false, `after` with `at_end`, `exact` with `flags`, and either on another assertion.
 - A look at one moment cannot tell a job that kept running from one that was requeued and started again.
 
 **Jira expectations count only this run's tickets.** Nothing to write in the scenario.
@@ -207,12 +210,21 @@ Every scenario carries an `expect`, or is listed with its reason in `NO_EXPECT` 
 
 | Target | Keys |
 |---|---|
-| `slurm` | `drain` and `resume` (node lists); the job and daemon steps of the [resilience guide](../guides/slurm-resilience.md): `submit: {node, gpus, duration}`, `cancel: true` (cancels the jobs of every simulated user in `sim.yaml`, not only alice's), `slurmd_restart`, `slurmd_stop`, `slurmd_start`, `slurmctld_restart` |
+| `slurm` | `drain`, `down` and `resume` (node lists, with an optional `reason`); CLI only (the page skips them, below): `fail` (node list: `FAIL`, cleared by `resume`), `maint` and `reserve` (node lists: a maintenance or a plain reservation, optional `duration` 1m to 24h, default 1h), `unreserve: true`, `slurmctld_stop: true` and `slurmctld_start: true`; the job and daemon steps of the [resilience guide](../guides/slurm-resilience.md): `submit: {node, gpus, duration}`, `cancel: true` (cancels the jobs of every simulated user in `sim.yaml`, not only alice's), `slurmd_restart`, `slurmd_stop`, `slurmd_start`, `slurmctld_restart` |
 | `jira` | `failure: {mode: "429"\|"503"\|null, count: N}` |
 | `bmc-farm` | `power`, `temp`, `fan_fail`, `ramp: {to, over}`, `clear` |
 | `ssh` (the login node) | `state: down\|hung\|up` (stop, freeze, restore), `rotate_host_key: true`, `max_sessions: N` (OpenSSH MaxSessions), `reset: true` (original key, default limit, node up) |
 | `gpu-exporter` | `storage: {mount, used_pct, inodes_used_pct, stale, user, used_gb, reset}` |
 | `k8s` | see below |
+
+**Node states and the controller outage** (`slurm`, issue 999):
+- `fail: [node]` sets `scontrol update state=FAIL reason=...`: `sinfo` shows `fail` (`failing` while a job still runs). `resume` clears it.
+- `maint: [node]` creates the reservation `workbench_maint` (`flags=maint,ignore_jobs`, `users=root`, starts now). `sinfo` shows `maint` on an idle node, and a job asking for the node pends with `ReqNodeNotAvail, May be reserved for other job`.
+- `reserve: [node]` creates `workbench_resv` (`flags=ignore_jobs`, `users=root`): `sinfo` shows `reserved` on an idle node.
+- A reservation ends by itself after `duration` (default `1h`), so a run stopped half-way heals. A second `maint` replaces the first. `unreserve: true` deletes both, and is fine when there is none.
+- `slurmctld_stop: true` stops the controller's container; `slurmctld_start: true` starts it and waits up to 90 s for `scontrol ping`. Every client command fails in between. `slurmctld_restart` is the short version.
+- These keys run only from the CLI. The page skips them with a reason, and `--dry-run` refuses a step that mixes them with `drain`, `resume`, `submit` or another key the page plays.
+- The Test run tab shows these steps as their raw `do` for now (issue 1005).
 
 `k8s` needs the part and Docker, so the page skips it. It takes:
 - `down: [node]` (the node reports NotReady, `KubeletNotReady`) and `up: [node]` (Ready again)
@@ -228,7 +240,8 @@ Every scenario carries an `expect`, or is listed with its reason in `NO_EXPECT` 
 
 | Expectation | Holds when |
 |---|---|
-| `slurm.node_state: {node, state, within}` | the node reaches that Slurm state in time |
+| `slurm.node_state: {node, state, within}` | the node reaches that Slurm state in time; with `flags: true`, `state` is one of the node's state flags (below) |
+| `slurm.job_state: {node, state, reason, within}` | a job on the node is in `state`; with `reason`, a job the scenario's `submit` made for the node (name `wb-NODE`, pending ones too) is in `state` and its squeue reason contains `reason` |
 | `k8s.node_ready: {node, ready, within}` | the node's Ready condition matches |
 | `k8s.pod_status: {namespace, name, reason, within}` | the pod's phase, or a container's waiting or terminated reason, matches |
 | `k8s.pods_on_node: {node, namespace, selector, min, within}` | enough matching pods run on the node |

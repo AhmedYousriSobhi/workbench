@@ -112,7 +112,7 @@
   tests: [test_webui_real]
 - name: scenarios and faults
   paths: ["benchctl/scenario.py", "benchctl/authfaults.py", "scenarios/**"]
-  tests: [test_scenario_real, test_authfaults_real, test_slurmresilience_real, test_ssh_faults_real]
+  tests: [test_scenario_real, test_authfaults_real, test_slurmresilience_real, test_ssh_faults_real, test_slurm_node_states_real]
 - name: describe, export, diagnostics
   paths: ["benchctl/describe.py", "benchctl/export.py", "benchctl/hwinventory.py", "benchctl/diag.py", "benchctl/measure.py"]
   tests: [test_describe_real, test_export_real, test_inventory_real, test_benchctl_real, test_workbench_real]
