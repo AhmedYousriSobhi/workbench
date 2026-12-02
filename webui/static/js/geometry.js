@@ -106,7 +106,7 @@ export function flowGeom(nodes, acc, svcs, a, col, u) {
     return P;
   }
   const BH = 68, PIT = 92, chipsH = 316, AW = 336;  // narrow screens: Clients and Faults | Access over Services | Cluster nodes
-  const natural = 1180, cwide = 504, cols = Math.max(3, Math.floor((cwide - 48 + GAP) / (tw0 + GAP))), tg = tileGrid(nodes, cols, tw0, th0, 52, grp && { ...grp, rows: detailRows(nodeGroups(nodes), cols, th0, GAP, 4 * (th0 + GAP)) });
+  const natural = 1180, cwide = 504, cols = Math.max(3, Math.floor((cwide - 48 + GAP) / (tw0 + GAP))), tg = tileGrid(nodes, cols, tw0, th0, 52, grp && { ...grp, lane: false, rows: detailRows(nodeGroups(nodes), cols, th0, GAP, 4 * (th0 + GAP)) });
   const accH = 56 + acc.length * PIT, topH = Math.max(accH, tg.h), AX = 252, cx = 668;
   const svTop = 8 + topH + 84, svH = 46 + BH + 40, rightEdge = cx + cwide, H = Math.max(8 + chipsH + 20 + 124 + 20, svTop + svH + 20);
   const SPITCH = Math.min(222, Math.floor((rightEdge - AX - 36) / Math.max(nS, 1)));

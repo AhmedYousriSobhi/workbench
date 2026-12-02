@@ -83,6 +83,7 @@ test('a group tile leaves a clear channel for the kubectl lines to the Kubernete
   assert.deepEqual(tiles.map(i => [i[1], i[4]]), [['compute', full - tw - 14], ['gpu', full - tw - 14], ['k8s', full]]);
   const chs = clearOf(channelXs(100, cols, tw, 14), r.items, 100);
   assert.ok(chs.length >= 2 && chs.every(x => x > 100 + 24 + full - tw - 14), `clear channels: ${chs}`);
+  assert.ok(groupGrid(nodes, cols, tw, th, { lane: false }).items.filter(i => i[0] === 'group').every(i => i[4] === full), 'the narrow drawing keeps no lane');
   assert.deepEqual(clearOf([1, 2, 3], [['label', 'compute', 50], ['node', {}, 0, 0]], 0), [1, 2, 3]);  // without group tiles nothing changes
   assert.deepEqual(clearOf([1, 2], [['label', 'compute', 50], ['group', 'compute', 24, 80, 900, 100]], 0), [1, 2]);  // no Kubernetes group: nothing to clear
   const rows = groupRows(r.items, 0), rows2 = groupRows(groupGrid(nodes, cols, tw, th, { gh: 100, hdr: 44, rows: 3, open: 'k8s' }).items, 0);

@@ -200,7 +200,7 @@ const groupRect = {};  // kind -> where its tile was drawn, so a state change re
 const phone = () => matchMedia('(max-width:640px)').matches;
 function groupEl(k, arr, rc) {  // the tile is one button (Enter, Space, double-click); the marks of its failing nodes are buttons of their own beside it
   const { x, y, w, h, m, u } = rc, s = groupSummary(arr, k), open = S.groupOpen === k, sub = UF.sub * u;
-  const box = sv('g', { id: 'gp-' + k, class: 'grp', 'data-ent': groupEnt(k), 'data-group': k, 'data-sig': s.sig });
+  const box = sv('g', { id: 'gp-' + k, class: 'grp', 'data-ent': groupEnt(k), 'data-group': k, 'data-sig': s.sig, 'data-names': arr.map(n => n.name).join(' ') });
   const tile = sv('g', { class: 'hit', role: 'button', tabindex: 0, 'aria-expanded': open, 'data-gtile': k,
     'aria-label': `${GROUP_TITLE[k]}: ${s.text}. ${open ? 'Its nodes are shown under the group tiles; press Enter to hide them' : 'Press Enter or double-click to show its nodes'}` });
   const act = open ? 'Hide nodes ▴' : 'Show nodes ▾', pw = textW(act, 'sub', u, 600) + 20 * u, ph = sub * 2, px = x + w - 10 - pw, py = y + m.y1 - sub * 1.35, pill = sv('g', { class: 'gopen' });
@@ -209,13 +209,17 @@ function groupEl(k, arr, rc) {  // the tile is one button (Enter, Space, double-
     sv('text', { class: 'sn', x: x + 12, y: y + m.y1 }, fitText(`${open ? '▾' : '▸'} ${s.head}`, 'sn', u, Math.max(40, px - x - 24), 600)), pill);
   const bw = w - 24, sw = bw / Math.max(1, arr.length), gp = sw > 5 ? 1.5 : 0;  // the health bar: one segment per node in the group's order; not healthy is taller and outlined
   arr.forEach((n, j) => tile.append(sv('rect', { class: 'ovseg ' + (n.state === 'ok' ? 'ok' : 'bad'), x: x + 12 + j * sw, y: y + m.bar, width: Math.max(1.5, sw - gp), height: n.state === 'ok' ? m.okH : m.barH, rx: 1.5 })));
-  const ty = y + m.mk + m.mh / 2 + sub * 0.36, attn = s.bad.length ? s.attn : '✓ ' + s.attn, aw = textW(attn, 'sub', u) + 12;
-  tile.append(sv('text', { class: 'sub', x: x + 12, y: ty }, fitText(attn, 'sub', u, bw)));
-  const label = n => `${STATE_ICON[n.state] || '?'} ${n.name}`, widths = s.bad.map(n => textW(label(n), 'tile', u, 600) + 16 * u);
-  const more = c => `+${s.bad.length - c} more`, moreW = textW(more(0), 'sub', u) + 16, shown = aw < bw ? fitMarks(widths, bw - aw, moreW) : 0;
-  if (shown < s.bad.length) tile.append(sv('text', { class: 'sub gmore', x: x + 12 + aw + widths.slice(0, shown).reduce((a, b) => a + b + 6, 0), y: ty }, more(shown)));
+  const ty = y + m.mk + m.mh / 2 + sub * 0.36, label = n => `${STATE_ICON[n.state] || '?'} ${n.name}`, widths = s.bad.map(n => textW(label(n), 'tile', u, 600) + 16 * u);
+  const more = c => `+${s.bad.length - c} more`, moreW = textW(more(0), 'sub', u) + 16;
+  const lay = t => { const shownT = fitText(t, 'sub', u, bw), tw = textW(shownT, 'sub', u) + 12; return { t: shownT, aw: tw, shown: tw < bw ? fitMarks(widths, bw - tw, moreW) : 0 }; };
+  let L = lay(s.bad.length ? s.attn : '✓ ' + s.attn);  // the counts by state in words; when that leaves no room for the marks, the short count (the tip and the label keep the words)
+  if (L.shown < s.bad.length) { const alt = lay(`${s.bad.length} ${s.bad.length === 1 ? 'needs' : 'need'} attention`); if (alt.shown > L.shown) L = alt; }
+  if (!L.shown && s.bad.length) { const none = { t: '', aw: 0, shown: fitMarks(widths, bw, moreW) }; if (none.shown) L = none; }  // a narrow tile: the marks alone (the head line still says how many are healthy)
+  const { aw, shown } = L;
+  if (L.t) tile.append(sv('text', { class: 'sub', x: x + 12, y: ty }, L.t));
+  if (shown < s.bad.length) tile.append(sv('text', { class: 'sub gmore', x: Math.min(x + 12 + aw + widths.slice(0, shown).reduce((a, b) => a + b + 6, 0), x + w - moreW), y: ty }, more(shown)));
   tile.addEventListener('click', e => { e.stopPropagation(); if (e.target.closest('.gopen, .gmore') || phone()) toggleGroup(k); });  // a phone has no double tap: one tap opens
-  tile.addEventListener('dblclick', e => { e.stopPropagation(); if (!e.target.closest('.gopen, .gmore')) toggleGroup(k); });  // the group opens; the focus view is F or a double-click on a node
+  tile.addEventListener('dblclick', e => { e.stopPropagation(); if (!e.target.closest('.gopen, .gmore') && !phone()) toggleGroup(k); });  // the group opens; the focus view is F or a double-click on a node
   tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleGroup(k); } });
   for (const ev of ['pointerenter', 'focus']) tile.addEventListener(ev, () => showTip(tile, [`${GROUP_TITLE[k]} · ${s.head}`, `${s.attn} · double-click or Enter to ${open ? 'hide' : 'show'} the nodes`]));
   for (const ev of ['pointerleave', 'blur']) tile.addEventListener(ev, hideTip);

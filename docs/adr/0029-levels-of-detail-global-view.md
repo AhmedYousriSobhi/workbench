@@ -48,16 +48,21 @@ the breadcrumb (*All clusters › workbench › Slurm compute nodes*) closes it.
   least two; a group with more nodes than fit is shown a page at a time (**◂ Previous**, **Next ▸**, *nodes 31–60 of 150*).
 - **One group open at a time.** Opening another closes the first; a level change or entering another cluster closes it.
 - **Failing nodes are never hidden.** Every one is a taller outlined segment of the bar and is counted in words; the marks show up
-  to 12 of them, worst first (fault, down, warning, no data), then `+N more`. A mark is a button that opens the node like a node
+  to 12 of them, worst first (fault, down, warning, no data), then `+N more`; a narrow tile (the phone drawing) says the short
+  count, or only the marks, to make room. A mark is a button that opens the node like a node
   tile, and a double-click focuses it. A group tile with a failing node keeps its colour under the focus view and the lenses.
 - **Keyboard.** Tab order: a group tile, the marks of its failing nodes, the next group, then the node area's page buttons and
   its nodes (`groupTabStops`, tested). Every node is reachable: through its group's pages, its mark, or the node list beside the
   diagram. After Enter or Esc the keyboard stays on the group tile; a page button keeps it after a page turn.
 - **Entities.** A group tile carries the graph's group id (`nodes` for the Slurm groups, `k8s-nodes`), so F, the focus view, the
-  lenses and the blast radius treat it as the group. Its double-click opens the group instead of focusing it. Fault dots for a
-  node without a tile of its own end on its group tile.
+  lenses and the blast radius treat it as the group. Its double-click opens the group instead of focusing it. A blast on a node
+  without a tile of its own marks its group tile (`data-names`), and the fault dots for it end there.
 - **Lines.** Lines still end on the rule over their group. A Slurm group tile above the Kubernetes group leaves the last tile
-  column free, so the kubectl lines come down a clear channel instead of through it (`clearOf` in `diagramroute.js`).
+  column free, so the kubectl lines come down a clear channel instead of through it (`clearOf` in `diagramroute.js`); the narrow
+  drawing, whose lines enter from the left, keeps no such column.
+- **Tap targets.** A mark's target is 40 px of the drawing's layout scale. Where the classic diagram is drawn smaller than that
+  scale (its scale cap in a narrow panel at 1280x900, the phone drawing that scrolls sideways) every part is smaller, node tiles
+  too; `ui_shots.py` checks 40 px where the scale holds (1920x1080).
 - **The Circuit view is unchanged.** It already condenses a large pool (one square per eight nodes above 64) and opens a pool at
   the Pool level, so the group level is for the classic diagram only.
 

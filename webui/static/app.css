@@ -429,7 +429,7 @@
   #flow .gopen rect { fill:none; stroke:var(--accent); stroke-width:1.5; } #flow text.gmore { fill:var(--accent-text); text-decoration:underline; }
   #flow .gmark { fill:var(--panel); stroke:var(--line); stroke-width:2; } #flow .gmark.warn { stroke:var(--warn); } #flow .gmark.fault { stroke:var(--bad); stroke-width:3; } #flow .gmark.down { stroke:var(--pending); stroke-dasharray:3 3; } #flow .gmark.unknown { stroke:var(--line); stroke-dasharray:1 3; }
   #flow .gpg { fill:var(--panel); stroke:var(--accent); stroke-width:1.5; } #flow .gpg.off { stroke:var(--line); stroke-dasharray:3 3; } #flow [aria-disabled=true] { cursor:default; } #flow [aria-disabled=true] text { fill:var(--dim); }
-  #flow [data-focus] .gtile { stroke:var(--accent); stroke-width:3.5; } #flow [data-blast] .gtile { stroke:var(--bad); stroke-dasharray:7 4; stroke-width:3.5; }
+  #flow [data-focus] .gtile { stroke:var(--accent); stroke-width:3.5; } #flow [data-blast] .gtile, #flow [data-blast] .gmark { stroke:var(--bad); stroke-dasharray:7 4; stroke-width:3.5; }
   #flow .ovpill { fill:var(--panel); stroke:var(--line); stroke-width:1.5; } #flow .ovpill.up { stroke:var(--ok); } #flow .ovpill.down { stroke:var(--bad); stroke-dasharray:4 3; }
   #flow .ovopen { cursor:pointer; } #flow .ovopen rect { fill:var(--accent); } #flow text.ovot { fill:var(--on-accent); font-weight:700; } #flow .ovopen:focus-visible rect { stroke:var(--fg); stroke-width:3; }
   #flow[data-ov] { min-width:0 !important; } @media (max-width:1099px) { #flow[data-ov] { height:auto !important; max-height:none !important; } } #trafficpanel > .row .btn { padding-inline:10px; }

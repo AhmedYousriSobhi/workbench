@@ -708,18 +708,18 @@ def check_node_groups(page, size: tuple[int, int], shot: str) -> list[str]:
     page.evaluate(BIG_CLUSTER, [150, 40, 12])
     page.wait_for_timeout(400)
     m = page.evaluate("() => ({scroll: document.documentElement.scrollHeight - innerHeight, tiles: [...document.querySelectorAll('#flow [data-gtile]')].map(e => e.dataset.gtile), nd: document.querySelectorAll('#flow .nd').length, marks: [...document.querySelectorAll('#flow [data-mark]')].map(e => e.id), bad: document.querySelectorAll('#flow [data-gtile=compute] .ovseg.bad').length})")
-    if m["scroll"] > 2:
+    if m["scroll"] > 2 and size[0] >= 640:  # a phone scrolls by design
         out.append(f"node groups: the page scrolls at {w}")
-    if m["tiles"] != ["compute", "gpu", "k8s"] or m["nd"] or m["marks"] != ["gm-cn007", "gm-cn019", "gm-cn040"] or m["bad"] != 3:
+    if m["tiles"] != ["compute", "gpu", "k8s"] or m["nd"] or m["bad"] != 3 or not m["marks"] or ["gm-cn007", "gm-cn019", "gm-cn040"][: len(m["marks"])] != m["marks"] or (len(m["marks"]) < 3 and not page.locator("#gp-compute .gmore").count()):  # worst first; a narrow tile counts the rest (+N more)
         out.append(f"node groups at {w} did not open collapsed with the failing nodes as marks: {m}")
     small = page.evaluate("() => [...document.querySelectorAll('#flow [data-gtile], #flow [data-mark]')].map(e => { const r = e.getBoundingClientRect(); return [e.id || e.dataset.gtile, Math.round(r.height)]; }).filter(x => x[1] < 40)")
-    if small and float(page.evaluate("getComputedStyle(document.querySelector('#flow')).getPropertyValue('--u')")) < 2.55:  # at the scale cap (a narrow panel) every part of the classic diagram is drawn smaller, node tiles too
+    if small and size[0] >= 640 and float(page.evaluate("getComputedStyle(document.querySelector('#flow')).getPropertyValue('--u')")) < 2.55:  # at the scale cap (a narrow panel) and in the phone drawing every part of the classic diagram is drawn smaller, node tiles too
         out.append(f"node groups: tap targets under 40 px at {w}: {small}")
     page.screenshot(path=shot.replace(".png", "-collapsed.png"))
     before = page.evaluate(GROUP_POS)
     page.focus("#flow [data-gtile=compute]"); page.keyboard.press("Enter"); page.wait_for_timeout(300)
     o = page.evaluate("() => ({nd: document.querySelectorAll('#flow .nd').length, exp: document.querySelector('#flow [data-gtile=compute]').getAttribute('aria-expanded'), act: document.activeElement.dataset.gtile, crumb: $('crumb-group').hidden ? '' : $('crumb-group').textContent, scroll: document.documentElement.scrollHeight - innerHeight})")
-    if not 0 < o["nd"] <= 150 or o["exp"] != "true" or o["act"] != "compute" or o["crumb"] != "Slurm compute nodes" or o["scroll"] > 2:
+    if not 0 < o["nd"] <= 150 or o["exp"] != "true" or o["act"] != "compute" or o["crumb"] != "Slurm compute nodes" or (o["scroll"] > 2 and size[0] >= 640):
         out.append(f"Enter on a group tile did not open it at {w}: {o}")
     if page.evaluate(GROUP_POS) != before:
         out.append(f"opening a node group moved a part of the diagram at {w}")
@@ -731,16 +731,24 @@ def check_node_groups(page, size: tuple[int, int], shot: str) -> list[str]:
     page.keyboard.press("Escape"); page.wait_for_timeout(300)
     if page.locator("#flow .nd").count() or page.evaluate("curLevel()") != "full" or page.evaluate("document.activeElement.dataset.gtile") != "compute":
         out.append(f"Esc did not close the node group (and only it) at {w}")
-    page.locator("#flow [data-gtile=gpu] text.sn").dblclick(); page.wait_for_timeout(300)
+    if size[0] < 640:
+        page.locator("#flow [data-gtile=gpu] text.sn").click()  # a phone has no double tap: one tap opens a group
+    else:
+        page.locator("#flow [data-gtile=gpu] text.sn").dblclick()
+    page.wait_for_timeout(300)
     if not page.locator("#flow .nd").count() or page.evaluate("focusId") or page.text_content("#crumb-group") != "Slurm GPU nodes":
-        out.append(f"a double-click did not open the GPU group (or it focused instead) at {w}")
+        out.append(f"a double-click (a tap on a phone) did not open the GPU group, or it focused instead, at {w}")
     page.click("#crumb-name"); page.wait_for_timeout(300)
     if page.locator("#flow .nd").count() or not page.locator("#crumb-group").is_hidden():
         out.append(f"the breadcrumb did not close the node group at {w}")
     page.evaluate("() => { const c = JSON.parse(lastCluster); c.nodes[1].state = 'fault'; c.nodes[1].label = 'fault'; lastCluster = JSON.stringify(c); renderCluster(c); paintTiles(); }")
-    if page.evaluate("[...document.querySelectorAll('#flow [data-mark]')].map(e => e.id)")[:2] != ["gm-cn002", "gm-cn007"]:
+    if page.evaluate("[...document.querySelectorAll('#flow [data-mark]')].map(e => e.id)")[:1] != ["gm-cn002"]:
         out.append(f"a node turning faulty did not show as a mark on its group tile at {w}")
-    page.focus("#gm-cn007"); page.keyboard.press("Enter"); page.wait_for_timeout(500)
+    page.evaluate("setBlast({services: ['bmc-farm'], nodes: ['cn050', 'cn002'], caption: 'test', basis: 'test', title: 'test'})")
+    if page.evaluate("[document.querySelector('#gp-compute').hasAttribute('data-blast'), document.querySelector('#gm-cn002').hasAttribute('data-blast')]") != [True, True]:
+        out.append(f"a blast on a node inside a collapsed group did not mark its group tile and its mark at {w}")
+    page.evaluate("setBlast(null)")
+    page.focus("#gm-cn002"); page.keyboard.press("Enter"); page.wait_for_timeout(500)
     if page.locator("#pop").is_hidden():
         out.append(f"a failing-node mark did not open the node at {w}")
     page.keyboard.press("Escape")
@@ -1110,7 +1118,7 @@ def capture(out: Path) -> dict:
                     if not page.locator("#flow .ovcard").count() or not page.locator("#ovtable table").count():
                         result["a11y"].append("the breadcrumb did not return to the overview, or the cluster table is missing")
                 page.close()
-            for w, h in ((1280, 900), (1920, 1080)):  # one very large cluster (issue 335): node groups collapse to group tiles
+            for w, h in ((1280, 900), (1920, 1080), (375, 812)):  # one very large cluster (issue 335): node groups collapse to group tiles
                 page = browser.new_page(viewport={"width": w, "height": h}, bypass_csp=True)
                 page.add_init_script(TEST_HOOK)
                 page.goto(login_url(base_url, ui_token))

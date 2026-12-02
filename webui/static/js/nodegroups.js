@@ -56,12 +56,13 @@ export function detailRows(groups, cols, th, gap, free) {
 // ['node', n, x, y] as before. With groups: per group ['label', kind, y] and ['group', kind, x, y, w, h, nodes]; then
 // ['detail', kind|null, y, page] (the header of the node area) and the opened group's ['node', n, x, y] of that page.
 // `gh` is a group tile's height, `hdr` the node area's header, `rows` its tile rows. A group tile leaves the last tile column free
-// when a Kubernetes group follows, so the kubectl lines come down a clear channel instead of through it (issue 388).
-export function groupGrid(nodes, cols, tw, th, { top = 52, gap = 14, open = null, page = 0, gh = 100, hdr = 44, rows = DETAIL_ROWS_MIN } = {}) {
+// when a Kubernetes group follows, so the kubectl lines come down a clear channel instead of through it (issue 388); `lane: false`
+// for the narrow drawing, whose lines enter the frame from the left.
+export function groupGrid(nodes, cols, tw, th, { top = 52, gap = 14, open = null, page = 0, gh = 100, hdr = 44, rows = DETAIL_ROWS_MIN, lane: lanes = true } = {}) {
   const items = [], groups = nodeGroups(nodes), full = cols * (tw + gap) - gap;
   let ry = top;
   groups.forEach(([k, arr], i) => {
-    const lane = cols >= 3 && groups.slice(i + 1).some(([kk]) => kk === 'k8s');
+    const lane = lanes && cols >= 3 && groups.slice(i + 1).some(([kk]) => kk === 'k8s');
     items.push(['label', k, ry]); ry += 26;
     items.push(['group', k, 24, ry, lane ? full - tw - gap : full, gh, arr]); ry += gh + 22;
   });
