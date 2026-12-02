@@ -63,6 +63,22 @@ def test_unreserve_deletes_both_and_a_missing_one_is_fine():
     assert [c[-1] for c in calls if "delete" in c] == ["reservationname=workbench_maint", "reservationname=workbench_resv"]
 
 
+def test_a_first_maint_on_a_cluster_with_no_reservation_works():
+    def answer(cmd):  # the delete fails and the listing may exit 1 with "No reservations in the system"
+        if "delete" in cmd:
+            return CP(code=1, err="Error deleting the reservation: Invalid reservation name")
+        if "show" in cmd:
+            return CP("No reservations in the system\n", 1)
+        return CP()
+    o, calls = apply({"maint": ["cn001"]}, answer)
+    assert o.status == "ok" and "create" in calls[-1]
+
+
+def test_an_unreachable_controller_is_not_taken_for_no_reservation():
+    o, _ = apply({"unreserve": True}, lambda cmd: CP(code=1, err="Unable to contact slurm controller (connect failure)"))
+    assert o.status == "failed" and "Unable to contact" in o.detail
+
+
 def test_unreserve_fails_when_the_reservation_is_still_there():
     def answer(cmd):
         if "delete" in cmd:

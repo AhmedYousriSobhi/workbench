@@ -468,8 +468,11 @@ def delete_reservation(name: str, runner) -> str:
     r = runner(["docker", "exec", SLURMCTLD, "scontrol", "delete", f"reservationname={name}"])
     if r.returncode == 0:
         return ""
-    left = runner(["docker", "exec", SLURMCTLD, "scontrol", "-o", "show", "reservation"])  # the error text for "none" is not relied on
-    if left.returncode == 0 and f"ReservationName={name} " not in left.stdout + " ":
+    left = runner(["docker", "exec", SLURMCTLD, "scontrol", "-o", "show", "reservation"])  # the delete's error text for "none" is not relied on
+    # gone when not listed, and the listing was read: exit 0, or scontrol's "No reservations in the system" (it may exit 1 then); an
+    # unreachable controller (empty stdout, error on stderr) is not "gone"
+    read = left.returncode == 0 or "No reservations" in left.stdout
+    if read and f"ReservationName={name} " not in left.stdout + " ":
         return ""
     return (r.stderr or r.stdout).strip() or f"could not delete reservation {name}"
 

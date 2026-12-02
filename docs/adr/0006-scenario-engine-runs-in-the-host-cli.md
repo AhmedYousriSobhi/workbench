@@ -81,7 +81,8 @@ node states and a slurmctld outage. `down`, `drain`, `resume` and `slurmctld_res
   controller's container (slurmctld is its main process, as for `slurmctld_restart`).
 - **Defaults**: a reservation ends by itself after `duration` (default 1 h, 1 min to 24 h, rounded up to minutes), so a run stopped half-way heals; `maint` and
   `reserve` delete their own reservation first, so a rerun never meets a duplicate name, and one of each exists at a time; a delete that fails is fine when
-  `scontrol show reservation` no longer lists the name (the error wording for "none" is not relied on); `slurmctld_start` waits up to 90 s for `scontrol ping`
+  `scontrol show reservation` was read (exit 0, or `No reservations in the system`, which may exit 1) and no longer lists the name (the delete's
+  error wording is not relied on; an unreachable controller is not "gone"); `slurmctld_start` waits up to 90 s for `scontrol ping`
   (as `teleport_outage: false` waits for Teleport), so later steps and expectations do not race the controller; `ignore_jobs` so a node with jobs can be
   reserved (the jobs keep running).
 - **Host CLI only**: the keys are not added to the governor's `node-state` or `slurm-step` verbs. The page's player skips them with a reason (SPEC W-3),
