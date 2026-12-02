@@ -44,10 +44,13 @@ The summary table at the end gives PASS, WARN, FAIL and NOT TESTED. The HTML rep
 `tests/real/test_bmc_tls_real.py` runs the same two commands and fails on any FAIL. It skips when the validator or the schema cache is missing:
 
 ```bash
-PATH=~/.venvs/rfv/bin:$PATH ./scripts/verify.sh --unit bmc
+WORKBENCH_RF_VALIDATOR=~/.venvs/rfv/bin/rf_service_validator ./scripts/verify.sh --unit bmc
 ```
 
-`WORKBENCH_RF_VALIDATOR` (the validator's path) and `WORKBENCH_RF_SCHEMAS` (the cache folder) override the defaults. CI does not run it: the bundle needs the network.
+> [!WARNING]
+> Name the validator with `WORKBENCH_RF_VALIDATOR`, not by putting `~/.venvs/rfv/bin` first on `PATH`: that also makes the venv's `python3` the default, which has no `yaml` or `pytest`, so `validate.sh` fails before any test runs.
+
+`WORKBENCH_RF_SCHEMAS` (the cache folder) overrides the schema default. CI does not run it: the bundle needs the network.
 
 ## What the results mean
 
