@@ -427,7 +427,7 @@ Read from the client's code on 2026-11-20 (issue 952). **Seen in the client's co
 - GPU: four series only (utilization, framebuffer used and free, temperature), and only for nodes of the user's own running jobs.
 - It has no XID or InfiniBand handling and no temperature alert. An XID or IB fault reaches the user only as a Slurm drain reason or as BMC event text, so `gpu-xid-storm` and `ib-port-down` show up there, not as GPU metrics.
 - BCM: `cmsh` over SSH on the head node, never the JSON endpoint.
-- Quota: read only on `lustre` or `gpfs` paths (`lfs quota`, `mmlsquota`). The `quota-exceeded` scenario must keep the type `lustre` visible to `stat -f`.
+- Quota: read only on `lustre` or `gpfs` paths (`lfs quota`, `mmlsquota`). The `quota-exceeded` scenario must keep the type `lustre` visible to `stat -f`: the nodes' `stat -f` names the declared type, and `lfs quota -q` prints the data line the client parses (issue 1007; before, `stat -f` named the container's file system, so the quota step never ran). Declare a `kind: gpfs` mount to exercise the `mmlsquota` path.
 
 **What it may show wrongly**
 - An expired API server certificate shows the generic cannot-reach text, not an x509 message (possible wording gap).
