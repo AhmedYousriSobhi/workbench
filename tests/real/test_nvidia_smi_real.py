@@ -34,10 +34,14 @@ def test_the_clients_job_sample_lists_the_jobs_gpus(job):
     """What the client runs when a site has no DCGM: one nvidia-smi per node of the job, as an overlapping step."""
     cmd = (f"srun --jobid={job} --overlap --whole --nodes=1 --ntasks-per-node=1 sh -c 'h=$(hostname -s); "
            f"nvidia-smi --query-gpu={QUERY} --format=csv,noheader,nounits | sed \"s/^/$h, /\"'")
-    r = login("bash", "-lc", cmd)
-    lines = [ln.split(", ") for ln in r.stdout.strip().splitlines()]
+    def sample():
+        r = login("bash", "-lc", cmd)
+        return r, [ln.split(", ") for ln in r.stdout.strip().splitlines()]
+    r, lines = sample()
     assert r.returncode == 0 and len(lines) == 2, (r.stdout, r.stderr)  # the job's two GPUs, not the node's eight
-    assert all(ln[0] == "gpu001" and len(ln) == 7 and int(ln[3]) >= 70 for ln in lines), lines
+    assert all(ln[0] == "gpu001" and len(ln) == 7 and ln[2] == "NVIDIA H200" for ln in lines), lines
+    # the exporter learns which GPUs a job holds from the allocation feed every few seconds: busy follows shortly after RUNNING
+    assert wait_for(lambda: all(int(ln[3]) >= 70 for ln in sample()[1]), timeout=30), sample()[1]
 
 
 def test_a_cpu_node_has_no_driver(job):
