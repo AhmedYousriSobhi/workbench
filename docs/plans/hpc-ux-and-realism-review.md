@@ -8,8 +8,9 @@ Status: proposal for the owner, written 2026-12-02. Nothing here is built or dec
 Prometheus, fixed addresses, a governor that keeps a 16 GB laptop alive, and an agent interface that is better than most
 real tools. Its weak spots are not missing endpoints. They are (1) **failure semantics**: four root-cause faults, one XID,
 and scenarios that script the reaction instead of letting Slurm and NHC react; (2) **no oracle**: half the scenarios assert
-nothing, and what the client should show lives in a hand-filled worksheet; (3) **verification**: no item is verified
-against the monitoring client yet (issue 859 already orders that pass second).
+nothing, and what the client should show lives in a hand-filled worksheet; (3) **verification**: client runs are recorded in issues and
+guides, but the progress tracker shows no item at `client`, so G5 coverage cannot be read from it (issue 859 orders the
+next client pass second).
 
 **Top ten recommendations** (details and acceptance criteria in section 4):
 
@@ -123,7 +124,7 @@ New findings, not in 861:
 |---|---|---|---|---|
 | U13 | Only 30 of the 59 scenarios have an `expect` block, so half of them cannot pass or fail on their own; a tester has to read the timeline to know if the fault landed. | [repo] `grep -c '^expect' scenarios/*.yaml` | High | M |
 | U14 | The manual's rule is "inject the cause, assert the reaction" ([manual 6](../manual/06-scenarios.md)), but the fault model has four faults (`gpu-fell-off-bus`, `fan-failure`, `ib-port-down`, `nic-flap`). Most scenarios still script the reaction themselves, for example `drain` in `node-down` and `client-stress`. | [repo] `benchctl/faultmodel.py`, [node-down.yaml](../../scenarios/node-down.yaml), `scenarios/client-stress.yaml` | High | M |
-| U15 | `node-down` powers the BMC off, then drains the node in Slurm with reason "node down" after 5 s and expects `drain`. A real node that loses power stops answering, and Slurm marks it `DOWN*` (not responding) after `SlurmdTimeout`; nobody drains it. The worksheet row for the same scenario expects the node "down" and notes that the client's parser drops the `*` of `down*`. The scenario and the worksheet disagree, and the scenario teaches the wrong state. | [repo] [node-down.yaml](../../scenarios/node-down.yaml); `benchctl/slurmconf.py` (`SlurmdTimeout` 15, "a frozen node is down* in about 30 s"); [worksheet](../guides/client-test-worksheet.md); [verified] [slurm.conf](https://slurm.schedmd.com/slurm.conf.html) (`ReturnToService` default 0: a DOWN node stays down until an admin acts) | High | S, owner decision |
+| U15 | `node-down` powers the BMC off, then drains the node in Slurm with reason "node down" after 5 s and expects `drain`. A real node that loses power stops answering, and Slurm marks it `DOWN*` (not responding) after `SlurmdTimeout`; nobody drains it. The worksheet row for the same scenario expects the node "down" and notes that the client's parser drops the `*` of `down*`. The scenario and the worksheet disagree, and the scenario teaches the wrong state. | [repo] [node-down.yaml](../../scenarios/node-down.yaml); `benchctl/slurmconf.py` (`SlurmdTimeout` 15, "a frozen node is down* in about 30 s"); [worksheet](../guides/client-test-worksheet.md); [verified] [slurm.conf](https://slurm.schedmd.com/slurm.conf.html) (`ReturnToService`: with 0, the default, a DOWN node stays down until an admin acts; workbench sets 1, so a node that was DOWN for not responding returns when `slurmd` registers again, which matches the scenario's recovery) | High | S, owner decision |
 | U16 | Selectors (`second cpu node`) and `--dry-run` are good: scenarios survive a change of node counts. Issue 79 (a visual builder) is open; with `validate scenario` (U8) and a template, YAML is enough for this audience [judgement]. | [repo] [manual 6](../manual/06-scenarios.md) | Low | none |
 
 ### 1.5 Docs navigation
@@ -138,7 +139,7 @@ New findings, not in 861:
 
 | # | Finding | Evidence | Severity | Effort |
 |---|---|---|---|---|
-| U20 | The progress tracker's legend says `review` means "in an open PR", yet 158 of its 213 items are `review` and one PR is open. No item is verified at the `client` level; 21 are `live`. G5 is the main purpose and the tracker cannot show it is met. Issue 859 already orders the client pass second; this finding is the evidence for doing it before new realism work. | [repo] [progress.yaml](../progress.yaml) header and items; `gh pr list` | High | S (legend), M (client pass, issue 859) |
+| U20 | The progress tracker's legend says `review` means "in an open PR", yet 158 of its 213 items are `review` while three PRs are open (996, 1000, 1001). No item is recorded at the `client` level and 21 are `live`, although client runs are recorded elsewhere (the issue 467 closing note, the "Exercised" rows of [client-testing](../guides/client-testing.md), the [real Jira report](../guides/client-test-report-real-jira.md)); ADR 0090 (858) sets `client` only when a PR states a run. G5 is the main purpose and its coverage cannot be read from the tracker. Issue 859 already orders the client pass second; this finding is the evidence for doing it before new realism work. | [repo] [progress.yaml](../progress.yaml) header and items; `gh pr list` | High | S (legend), M (client pass, issue 859) |
 | U21 | Synthetic noise sits beside real data: the exporter publishes `hpc_jobs_running` and `hpc_jobs_pending` as random numbers per node, and the provisioned `hpc-overview` dashboard sums them, while Slurm's own metrics (ADR 0074) give the real counts. A tester comparing Grafana with `squeue` sees two different truths. | [repo] `components/gpu-exporter-farm/exporter.py` (`hpc_jobs_*`), `observability/dashboards/hpc-overview.json` | Medium | S |
 | U22 | The BMC's power reading is random (300 to 900 W) and independent of the GPU exporter, which reports 400 to 650 W per busy GPU, so a busy 8-GPU node reports more power on its GPUs alone than its BMC reports for the whole node. | [repo] `components/bmc-farm/bmc.py` (`PowerConsumedWatts`), `components/gpu-exporter-farm/exporter.py` (`DCGM_FI_DEV_POWER_USAGE`) | Medium | S |
 
@@ -149,8 +150,8 @@ What large AI sites report about their failures sets the priority. Meta's Llama 
 faulty GPUs and GPU HBM3 memory were the two largest categories ([Llama 3 paper, section 3.3.4](https://arxiv.org/html/2407.21783v3)) [verified].
 NCSA's study of Delta (11.7 million GPU hours) reports H100 uncorrectable memory errors about 3.2 times as often as A100
 per GPU, with row remapping handling most of them ([arXiv 2503.11901](https://arxiv.org/abs/2503.11901v3)) [reported].
-Microsoft's SuperBench found 10.36% of Azure AI nodes defective over two years, many as "gray failures" that degrade
-without going down ([USENIX ATC 2024](https://www.usenix.org/conference/atc24/presentation/xiong)) [reported].
+Microsoft's SuperBench found 10.36% of Azure AI nodes defective over two years; the paper targets "gray failures"
+that degrade a node without taking it down ([USENIX ATC 2024](https://www.usenix.org/conference/atc24/presentation/xiong)) [reported].
 
 So for an AI cluster the realism that matters most is the **failure semantics**: which fault, which signals, which state
 change, in which order. Breadth of endpoints comes second. That is also where workbench is thinnest
@@ -162,7 +163,7 @@ Each table: the gap, what a real site exposes, what workbench does today, the tw
 
 | # | Gap | Real site | Workbench today | Sees / feasible | Sev. | Effort |
 |---|---|---|---|---|---|---|
-| R1 | Power loss semantics | A node that stops answering goes `DOWN*` after `SlurmdTimeout` and stays down until an admin acts when `ReturnToService=0` ([slurm.conf](https://slurm.schedmd.com/slurm.conf.html)) [verified] | `node-down` drains by hand (U15); the governor's `node-state off` (freeze) already makes Slurm see the outage itself | G5 / yes | High | S |
+| R1 | Power loss semantics | A node that stops answering goes `DOWN*` after `SlurmdTimeout` ; with `ReturnToService=0` (the default) it stays down until an admin acts, with 1 (what workbench sets, and many sites) it returns when `slurmd` registers again ([slurm.conf](https://slurm.schedmd.com/slurm.conf.html)) [verified] | `node-down` drains by hand (U15); the governor's `node-state off` (freeze) already makes Slurm see the outage itself | G5 / yes | High | S |
 | R2 | Job end states | sacct shows `TIMEOUT`, `OUT_OF_MEMORY`, `NODE_FAIL`, `PREEMPTED`, `REQUEUED`, arrays and dependencies; a monitoring client's job views depend on them [judgement] | personas give `COMPLETED`, `FAILED` (exit 1) and `CANCELLED`; preemption exists through QOS; no arrays, dependencies, multi-node or time-limit jobs ([user_sim.py](../../images/login/user_sim.py)) | G5 / yes, except `OUT_OF_MEMORY` (needs cgroup enforcement: constraint) | Medium | S |
 | R3 | GPU accounting | `gres/gpu` is not in the default `AccountingStorageTRES`; sites add it to get GPU hours in sacct and sreport ([slurm.conf](https://slurm.schedmd.com/slurm.conf.html)) [verified] | added only when a QOS sets `max_gpus_per_user` ([qos.py](../../benchctl/qos.py)) | G5 and G6 / yes | Medium | S |
 | R4 | Tenancy | hundreds of accounts in a tree, fairshare (`sshare`), per-account limits [judgement] | two users, `alice` and `bob`, one admin group ([sim.yaml](../../sim.yaml)) | G5 and G6 / yes | Medium | S |
@@ -180,7 +181,7 @@ Each table: the gap, what a real site exposes, what workbench does today, the tw
 |---|---|---|---|---|---|---|
 | R12 | XID taxonomy | NVIDIA's triage guide treats XIDs differently: 13 (often the application), 31, 43, 45, 48 (double-bit ECC), 61 to 64 (row remapping events), 74 (NVLink), 79 (off the bus: drain), 92, 94 and 95 (contained and uncontained ECC) ([GPU node triage](https://docs.nvidia.com/deploy/gpu-debug-guidelines/gpu-node-triage.html)) [verified] | one XID, 79; NHC drains on any XID | G5 (drain reason, BMC event text) / yes | High | M |
 | R13 | ECC and row remapping | row remap pending and failed, ECC counters; "reboot for row remapping to activate" (same guide) [verified] | not modelled | G5 if the client reads them; G6 for NHC policy / yes | Medium | S |
-| R14 | Exporter series | the real exporter's default set at the pinned tag (4.4.2-4.7.0) has 26 series: clocks, memory temperature, energy, PCIe replays, row remap, NVLink bandwidth, profiling ratios ([default-counters.csv at that tag](https://github.com/NVIDIA/dcgm-exporter/blob/4.4.2-4.7.0/etc/default-counters.csv)) [verified] | the default hand-written exporter serves six DCGM series with random values; the opt-in `dcgm` part (C-22) serves the genuine set for the first N GPU nodes | G5 (four series read today) / yes | Low | S to M |
+| R14 | Exporter series | the real exporter's default set at the pinned tag (4.4.2-4.7.0) has 26 series: clocks, memory temperature, energy, PCIe replays, row remap, NVLink bandwidth, profiling ratios ([default-counters.csv at that tag](https://github.com/NVIDIA/dcgm-exporter/blob/4.4.2-4.7.0/etc/default-counters.csv)) [verified] | the default hand-written exporter serves six DCGM series, random within ranges that follow Slurm's allocations (busy or idle); the opt-in `dcgm` part (C-22) serves the genuine set for the first N GPU nodes | G5 (four series read today) / yes | Low | S to M |
 | R15 | Upstream rename | the exporter's `main` branch renames the defaults with units (`DCGM_FI_DEV_GPU_TEMP_CELSIUS`, `..._UTIL_RATIO`); the pinned tag uses the classic names [verified, both files read on 2026-12-02]. Which release ships the rename I do not know | classic names everywhere | G5 (a client that hard-codes names breaks) / yes | Medium (watch) | S |
 | R16 | Health and diagnostics | `dcgmi health` watches (PCIe, memory, InfoROM, thermal and power, NVLink, driver, ConnectX) and `dcgmi diag -r 1..3` ([DCGM feature overview](https://docs.nvidia.com/datacenter/dcgm/latest/user-guide/feature-overview.html)) [verified] | the `dcgmi` client talks to the opt-in exporter's host engine (C-22) | G6 / yes | Low | M |
 
@@ -290,8 +291,8 @@ Each item names the findings it closes, its acceptance criteria, its memory cost
 touches and whether the owner must decide first. Memory figures come from `benchctl/memory.py` (`MEASURED_MB`, measured
 2026-11-05); anything new is marked as an estimate with the `benchctl measure` step that would confirm it.
 
-Before any of it: the client pass that issue 859 already orders second (U20). New realism is worth less while no item is
-verified against the monitoring client.
+Before any of it: the client pass that issue 859 already orders second (U20). New realism is worth less while the tracker cannot
+show which items were exercised against the monitoring client.
 
 ### 4.1 Quick wins (one PR each, no memory)
 
