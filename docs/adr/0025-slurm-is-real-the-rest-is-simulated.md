@@ -108,6 +108,8 @@ exporter farm's `GET /sim/gpus?node=`, which uses the same ranges as the DCGM se
 holds is busy, a pinned temperature shows. Inside a Slurm job or step it lists only that job's GPUs
 (`SLURM_STEP_GPUS`, then `SLURM_JOB_GPUS`), renumbered from 0. A CPU node or a powered-off node gets the driver error
 (exit 9). On the real-GPU node (ADR 0037) the CDI-injected `/usr/bin/nvidia-smi` runs instead.
+The real-GPU health check (NHC `real-gpu-health`) therefore looks for the real tool by its path, `/usr/bin/nvidia-smi`, never
+for any `nvidia-smi`: with the stand-in on every node it drained them all on the first integration run (2026-12-02).
 
 **What it simulates.** The CSV layout of `--query-gpu` (header units, `noheader`, `nounits`), `-L`, `-i`, a short
 default table, and a refused unknown field. Not simulated: an XID or fallen-off GPU in `nvidia-smi`'s own output (NHC
