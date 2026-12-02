@@ -15,7 +15,7 @@ Profile `min` or `std`. The governor protects the machine: a `REFUSED` start is 
 ./scripts/benchctl status --json
 ./scripts/benchctl load off
 ```
-`plan --json` says whether it fits before anything starts. `load on` starts the user simulator (alice and bob submit jobs); `load off` stops it.
+`plan --json` says whether it fits before anything starts. `load on` starts the user simulator (alice and bob submit jobs); `load off` stops it. Jobs are `sleep` by default; add `--work stress` for bounded `stress-ng` jobs, so node CPU and memory change with the queue.
 
 ## What your app should show
 A live queue and changing node states.

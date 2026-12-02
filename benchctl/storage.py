@@ -10,7 +10,7 @@ is the host's free space. With no `storage:` section the two built-in mounts bel
 import posixpath
 import subprocess
 
-KINDS = {"nfs": "nfs4", "lustre": "lustre", "ddn": "lustre", "local": "ext4"}  # kind -> the file system type `df -T` shows
+KINDS = {"nfs": "nfs4", "lustre": "lustre", "ddn": "lustre", "gpfs": "gpfs", "local": "ext4"}  # kind -> the file system type `df -T` shows (gpfs: IBM Storage Scale, issue 1007)
 RESERVED = ("/", "/etc", "/usr", "/bin", "/sbin", "/lib", "/proc", "/sys", "/dev", "/run", "/var", "/boot", "/opt", "/root", "/tmp", "/mnt")
 DEFAULTS = [
     {"path": "/home", "kind": "nfs", "source": "nas01:/export/home", "size_tb": 20, "used_pct": 35, "inodes": 2_000_000_000,
@@ -43,7 +43,8 @@ def _mount(raw: dict, i: int) -> dict:
     kind = raw.get("kind", "nfs")
     if kind not in KINDS:
         raise StorageError(f"storage mount {path}: kind must be one of {', '.join(KINDS)}, not {kind!r}")
-    m = {"path": path, "kind": kind, "fstype": KINDS[kind], "source": str(raw.get("source") or f"{kind}01:{path}"),
+    default_source = posixpath.basename(path) if kind == "gpfs" else f"{kind}01:{path}"  # df shows a GPFS file system by its device name
+    m = {"path": path, "kind": kind, "fstype": KINDS[kind], "source": str(raw.get("source") or default_source),
          "size_tb": _num({**raw, "path": path, "size_tb": raw.get("size_tb", 10)}, "size_tb", 0.001),
          "used_pct": _num({**raw, "path": path, "used_pct": raw.get("used_pct", 40)}, "used_pct", 0, 100),
          "inodes": int(_num({**raw, "path": path, "inodes": raw.get("inodes", 1_000_000_000)}, "inodes", 1000)),

@@ -122,6 +122,8 @@ def summary(sc: dict) -> str:
 
 def page_support(step: Step) -> str:
     """"" when the Web UI can run the step (it has no Docker: only the governor's Slurm steps), else why not. The same rules as `_apply` with host=False."""
+    if step.target == "slurm" and (cli := sorted(set(step.do) & set(SLURM_CLI_KEYS))):
+        return f"slurm {', '.join(cli)} steps need the host CLI (benchctl scenario run; the page has no Docker access)"
     if step.target == "switch" or step.target == "slurm" and (set(step.do) & set(DAEMON_KEYS) or set(step.do) & set(SLURM_STATES)):
         return ""
     if step.target == "k8s" and set(step.do) <= set(K8S_PAGE_KEYS):  # the governor's `k8s-step` (issue 386)
@@ -189,7 +191,7 @@ def plan_key(steps: list[Step]) -> str:
 TARGET_PART = {"bmc-farm": "bmc-farm", "bcm-mock": "bcm-mock", "gpu-exporter": "gpu-exporter", "jira": "jira-mock", "jira-real": "jira-real",
                "dcgm": "dcgm-exporter", "k8s": "k8s-api", "slurm": "slurmctld", "switch": "slurmctld"}
 NODE_KEYS = ("nodes", "drain", "down", "resume", "power_off", "power_on", "slurmd_stop", "slurmd_start", "slurmd_restart", "power_down",
-             "power_up", "reboot", "up", "cordon", "uncordon", "munge_wrong_key", "munge_restore")
+             "power_up", "reboot", "up", "cordon", "uncordon", "munge_wrong_key", "munge_restore", "fail", "maint", "reserve")
 AUTH_PART = {"slurm_token_ttl": "slurmrestd", "teleport_cert_ttl": "teleport", "teleport_cert_restore": "teleport", "munge_wrong_key": "slurmctld",
              "munge_restore": "slurmctld", "bmc_tls_expired": "bmc-farm", "k8s_cert_expired": "k8s-api",
              "kube_binding_missing": "k8s-api", "kube_impersonation_revoked": "k8s-api", "kube_binding_restore": "k8s-api",
@@ -297,7 +299,7 @@ def validate(sc: dict, sim: dict) -> list[str]:
         if t == "jira" and "tickets" in do:
             problems += [f"step {i}: {m}" for m in jira_ticket_problems(do["tickets"])]
         if t == "slurm":
-            problems += [f"step {i}: {m}" for m in daemon_problems(do)]
+            problems += [f"step {i}: {m}" for m in daemon_problems(do) + cli_problems(do)]
         if t == "slurm-upgrade":
             problems += [f"step {i}: {m}" for m in slurmupgrade.problems(do, nodes)]
             continue
@@ -319,6 +321,7 @@ def validate(sc: dict, sim: dict) -> list[str]:
             continue
         names = [n for key in ("nodes", "drain", "down", "resume", "power_off", "power_on", "slurmd_stop", "slurmd_start",
                                "slurmd_restart", "power_down", "power_up", "reboot") for n in do.get(key) or []]
+        names += [n for key in ("fail", "maint", "reserve") if isinstance(do.get(key), list) for n in do[key]]
         if isinstance(do.get("submit"), dict) and do["submit"].get("node"):
             names.append(do["submit"]["node"])
         problems += [f"step {i}: unknown node {n!r}" for n in names if n not in nodes]
@@ -407,11 +410,113 @@ HOLD = "/run/workbench/slurmd.hold"  # images/node-base/slurmd-run waits while t
 DAEMON_KEYS = ("slurmd_stop", "slurmd_start", "slurmd_restart", "slurmctld_restart", "submit", "cancel")
 SUBMIT_KEYS = {"node", "user", "gpus", "duration", "qos"}
 SLURM_STATES = {"drain": "drain", "down": "down", "resume": "resume", "power_off": "off", "power_on": "on"}
+# Node states beyond drain/down and a controller outage (issue 999, ADR 0006 addendum). Host CLI only: the page's player skips them with a
+# reason (the governor's node-state verb is not widened), so a step that holds one must not also hold a key the page plays.
+SLURM_CLI_KEYS = ("fail", "maint", "reserve", "unreserve", "slurmctld_stop", "slurmctld_start")
+RESERVATIONS = {"maint": ("workbench_maint", "maint,ignore_jobs"), "reserve": ("workbench_resv", "ignore_jobs")}  # key: (name, flags)
+RESV_DEFAULT_S, RESV_MAX_S = 3600.0, 86400.0  # a reservation ends by itself after `duration` (default 1 h), so a stopped run heals
+CTLD_READY_S = 90.0  # slurmctld_start waits this long for `scontrol ping` to say UP
 
 
 def disruptive(sc: dict) -> bool:
     """True when a step restarts or stops a Slurm daemon or starts a job: the governor must admit that first (GV-9)."""
-    return any(set(s.get("do") or {}) & set(DAEMON_KEYS) or s.get("target") == "slurm-upgrade" for s in sc.get("steps", []))
+    return any(set(s.get("do") or {}) & {*DAEMON_KEYS, "slurmctld_stop", "slurmctld_start"} or s.get("target") == "slurm-upgrade"
+               for s in sc.get("steps", []))
+
+
+def cli_problems(do: dict) -> list[str]:
+    """What is wrong with the CLI-only keys of one `slurm` step (issue 999), or []."""
+    cli = sorted(set(do) & set(SLURM_CLI_KEYS))
+    if not cli:
+        return ["slurm duration only goes with maint or reserve"] if "duration" in do else []
+    out = []
+    if paged := sorted(set(do) & ({*DAEMON_KEYS} | set(SLURM_STATES))):
+        out.append(f"slurm {', '.join(cli)} play only from the CLI: put them in a step of their own, not with {', '.join(paged)}")
+    for key in ("fail", "maint", "reserve"):
+        if key in do and not (isinstance(do[key], list) and do[key]):
+            out.append(f"slurm {key} needs a list of nodes")
+    for key in ("unreserve", "slurmctld_stop", "slurmctld_start"):
+        if key in do and do[key] is not True:
+            out.append(f"slurm {key} takes true")
+    if do.get("slurmctld_stop") and do.get("slurmctld_start"):
+        out.append("slurm slurmctld_stop and slurmctld_start go in different steps")
+    if "duration" in do:
+        if not ({"maint", "reserve"} & set(do)):
+            out.append("slurm duration only goes with maint or reserve")
+        else:
+            try:
+                ok = 60 <= parse_duration(do["duration"]) <= RESV_MAX_S
+            except ScenarioError:
+                ok = False
+            if not ok:
+                out.append("slurm duration must be 1m to 24h")
+    return out
+
+
+def reservation_commands(do: dict) -> list[list[str]]:
+    """`scontrol create reservation` for `maint` (flags maint,ignore_jobs: sinfo shows `maint`, a job asking for the node pends with
+    `ReqNodeNotAvail, May be reserved for other job`) and `reserve` (ignore_jobs: `reserved`). users=root, as SchedMD's maintenance example, so
+    no simulated user may use the nodes; it starts now and ends by itself after `duration`. Run after `delete_reservation` of the same name."""
+    minutes = -(-int(parse_duration(do.get("duration", RESV_DEFAULT_S))) // 60)
+    return [["docker", "exec", SLURMCTLD, "scontrol", "create", "reservation", f"reservationname={name}", "starttime=now",
+             f"duration={minutes}", "users=root", f"flags={flags}", f"nodes={','.join(do[key])}"]
+            for key, (name, flags) in RESERVATIONS.items() if do.get(key)]
+
+
+def delete_reservation(name: str, runner) -> str:
+    """Delete one reservation; "" when it is gone afterwards (also when there was none), else why not."""
+    r = runner(["docker", "exec", SLURMCTLD, "scontrol", "delete", f"reservationname={name}"])
+    if r.returncode == 0:
+        return ""
+    left = runner(["docker", "exec", SLURMCTLD, "scontrol", "-o", "show", "reservation"])  # the delete's error text for "none" is not relied on
+    # gone when not listed, and the listing was read: exit 0, or scontrol's "No reservations in the system" (it may exit 1 then); an
+    # unreachable controller (empty stdout, error on stderr) is not "gone"
+    read = left.returncode == 0 or "No reservations" in left.stdout
+    if read and f"ReservationName={name} " not in left.stdout + " ":
+        return ""
+    return (r.stderr or r.stdout).strip() or f"could not delete reservation {name}"
+
+
+def controller_up(runner=checks.run) -> bool:
+    """slurmctld answers `scontrol ping` (as benchctl/ready.py asks it); a stopped container cannot be asked, so it is not up."""
+    r = runner(["docker", "exec", SLURMCTLD, "scontrol", "ping"])
+    return r.returncode == 0 and " is UP" in r.stdout
+
+
+def controller_wait(runner, timeout: float | None = None, sleep=time.sleep, clock=time.monotonic) -> bool:
+    end = clock() + (CTLD_READY_S if timeout is None else timeout)
+    while not controller_up(runner):
+        if clock() >= end:
+            return False
+        sleep(2)
+    return True
+
+
+def _slurm_cli(do: dict, runner) -> str:
+    """The CLI-only Slurm steps, in a safe order: the controller back first, the outage last; "" when all worked."""
+    fail = lambda r: (r.stderr or r.stdout).strip() or "failed"
+    if do.get("slurmctld_start"):
+        r = runner(["docker", "start", SLURMCTLD])
+        if r.returncode:
+            return f"start slurmctld: {fail(r)}"
+        if not controller_wait(runner):
+            return f"slurmctld did not answer scontrol ping within {CTLD_READY_S:.0f} s after it was started"
+    for n in do.get("fail", []):
+        r = runner(["docker", "exec", SLURMCTLD, "scontrol", "update", f"nodename={n}", "state=fail", f"reason={do.get('reason', 'scenario')}"])
+        if r.returncode:
+            return fail(r)
+    for key, (name, _) in RESERVATIONS.items():  # unreserve deletes both; maint/reserve replace their own (a rerun never meets a duplicate)
+        if (do.get("unreserve") or do.get(key)) and (bad := delete_reservation(name, runner)):
+            return bad
+    for cmd in reservation_commands(do):
+        r = runner(cmd)
+        if r.returncode:
+            return fail(r)
+    if do.get("slurmctld_stop"):  # slurmctld is the container's main process: the controller is gone until slurmctld_start
+        r = runner(["docker", "stop", "-t", "10", SLURMCTLD])
+        if r.returncode:
+            return f"stop slurmctld: {fail(r)}"
+    return ""
 
 
 def submit_command(sub: dict, sim: dict | None = None) -> list[str]:
@@ -574,6 +679,8 @@ def _apply(step: Step, poster, runner, host: bool, slurm, daemon=None, kube=None
             return Outcome(label, "failed", "; ".join(topology.switch_problems(step.do, sim)))
         inner = _apply(Step(step.at, "slurm", topology.switch_step(step.do, sim)), poster, runner, host, slurm, daemon, kube)
         return Outcome(label, inner.status, inner.detail)
+    if step.target == "slurm" and not host and set(step.do) & set(SLURM_CLI_KEYS):  # never half-played through the governor (issue 999)
+        return Outcome(label, "skipped", page_support(step))
     if step.target == "slurm" and not host and daemon and set(step.do) & set(DAEMON_KEYS):  # no Docker: the governor does it
         ok, detail = daemon(step.do)
         return Outcome(label, "ok" if ok else "skipped", detail)  # a refusal (calm levels only) is not a failure of the scenario
@@ -625,6 +732,8 @@ def _apply(step: Step, poster, runner, host: bool, slurm, daemon=None, kube=None
                 r = runner(cmd)
                 if r.returncode:
                     return Outcome(label, "failed", (r.stderr or r.stdout).strip())
+            if bad := _slurm_cli(step.do, runner):
+                return Outcome(label, "failed", bad)
         elif step.target == "slurm-upgrade":
             bad = slurmupgrade.apply(step.do, runner)
             return Outcome(label, "failed", bad) if bad else Outcome(label, "ok")
@@ -871,6 +980,27 @@ def job_states(node: str, runner=checks.run) -> list[str]:
     return r.stdout.split() if r.returncode == 0 else []
 
 
+FLAG_NAMES = {"maintenance": "maint"}  # StateComplete word -> the short form `sinfo %T` prints (seen live 2026-12-02)
+
+
+def node_flags(node: str, runner=checks.run) -> set[str]:
+    """The node's base state and every state flag, from `sinfo -O StateComplete` (`idle+maint+reserved`), lower case, without the
+    `*`/`~`/`#` markers: `%T` shows `mixed` for a node in a maintenance reservation that still runs jobs, this still shows `maint`."""
+    r = runner(["docker", "exec", SLURMCTLD, "sinfo", "-h", "-N", "-n", node, "-O", "StateComplete:200"])
+    first = r.stdout.strip().split("\n")[0].strip().lower() if r.returncode == 0 else ""
+    flags = {f.strip("*~#!%$@^-") for f in first.split("+") if f.strip("*~#!%$@^-")}
+    # StateComplete spells some flags out where `%T` abbreviates them (live run 2026-12-02: `idle+maintenance+reserved`): a scenario
+    # names either form.
+    return flags | {short for long_, short in FLAG_NAMES.items() if long_ in flags}
+
+
+def job_reasons(node: str, runner=checks.run) -> list[tuple[str, str]]:
+    """(state, reason) of the jobs a scenario's `submit` started for `node` (job name wb-NODE, benchctl/workload.py), pending ones too:
+    `squeue -w` lists only jobs allocated to the node, and a pending job has no allocation."""
+    r = runner(["docker", "exec", SLURMCTLD, "squeue", "-h", "-n", f"wb-{node}", "-o", "%T|%R"])
+    return [tuple(line.split("|", 1)) for line in r.stdout.splitlines() if "|" in line] if r.returncode == 0 else []
+
+
 def stepd_alive(node: str, runner=checks.run) -> bool:
     return runner(["docker", "exec", f"workbench-{node}-1", "pgrep", "-x", "slurmstepd"]).returncode == 0
 
@@ -881,8 +1011,12 @@ def expectation(exp: dict, runner=checks.run, host: bool = True, seen: dict | No
     (kind, args), = exp.items()
     label = f"{kind} {json.dumps({k: v for k, v in args.items() if k != 'within'}, sort_keys=True)}"
     within = parse_duration(args.get("within", "0s"))
+    if kind == "slurm.node_state" and host and args.get("flags"):  # `state` is one of the node's state flags (maint, reserved, fail), whatever its base state
+        return label, lambda: str(args["state"]).lower() in node_flags(args["node"], runner), within
     if kind == "slurm.node_state" and host:  # a substring of the state (`drain` also matches draining, drained), or the whole of it with `exact: true`
         return label, lambda: (args["state"] == node_state(args["node"], runner) if args.get("exact") else args["state"] in node_state(args["node"], runner)), within
+    if kind == "slurm.job_state" and host and "reason" in args:  # a scenario's job for `node` is in `state` with `reason` in its squeue reason
+        return label, lambda: any(args["state"] in st and str(args["reason"]).lower() in why.lower() for st, why in job_reasons(args["node"], runner)), within
     if kind == "slurm.job_state" and host:  # a job on `node` is in `state` (RUNNING, PENDING, ...)
         return label, lambda: args["state"] in job_states(args["node"], runner), within
     if kind == "slurm.stepd" and host:  # a slurmstepd runs on `node` (alive: true) or none does (alive: false)
@@ -923,7 +1057,7 @@ def expect_window(exp: dict) -> tuple[float, bool]:
 
 def expect_problems(exp) -> list[str]:
     """What is wrong with one `expect` entry, or []: a mapping of one assertion to its arguments, `after`, `within` read as durations,
-    `at_end` and `exact` as booleans, `after` and `at_end` not together, `exact` only on `slurm.node_state`."""
+    `at_end`, `exact` and `flags` as booleans, `after` and `at_end` not together, `exact` and `flags` only on `slurm.node_state`, not together."""
     if not isinstance(exp, dict) or len(exp) != 1 or not isinstance(next(iter(exp.values())), dict):
         return ["each expect is one assertion with its arguments, such as `slurm.node_state: {node: ..., state: ...}`"]
     (kind, args), = exp.items()
@@ -934,11 +1068,15 @@ def expect_problems(exp) -> list[str]:
                 parse_duration(args[key])
             except (ScenarioError, ValueError, TypeError):
                 out.append(f"{kind}: {key} {args[key]!r} is not a duration such as 20s or 2m")
-    out += [f"{kind}: {key} is true or false" for key in ("at_end", "exact") if key in args and not isinstance(args[key], bool)]
+    out += [f"{kind}: {key} is true or false" for key in ("at_end", "exact", "flags") if key in args and not isinstance(args[key], bool)]
     if "after" in args and args.get("at_end"):
         out.append(f"{kind}: use after or at_end, not both")
     if "exact" in args and kind != "slurm.node_state":
         out.append(f"{kind}: exact only applies to slurm.node_state")
+    if "flags" in args and kind != "slurm.node_state":
+        out.append(f"{kind}: flags only applies to slurm.node_state")
+    if args.get("flags") and args.get("exact"):
+        out.append(f"{kind}: use flags or exact, not both")
     return out
 
 

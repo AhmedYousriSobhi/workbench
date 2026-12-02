@@ -339,6 +339,18 @@ def keyed(d, n: str, t=None) -> list[str]:
     for k, verb in DAEMON.items():
         if has(d.get(k)):
             return [f"{verb} slurmd on {join(d[k])}"]
+    if has(d.get("fail")):
+        return [f"Mark {lst(d['fail'])} FAIL in Slurm ({reason})"]
+    if has(d.get("maint")):
+        return [f"Put {lst(d['maint'])} in a Slurm maintenance reservation for {js(orv(d.get('duration'), '1h'))}"]
+    if has(d.get("reserve")):
+        return [f"Reserve {lst(d['reserve'])} in Slurm for {js(orv(d.get('duration'), '1h'))}"]
+    if has(d.get("unreserve")):
+        return ["Delete the scenario's Slurm reservations"]
+    if has(d.get("slurmctld_stop")):
+        return ["Stop slurmctld (the controller stops answering)"]
+    if has(d.get("slurmctld_start")):
+        return ["Start slurmctld again and wait until it answers"]
     if has(d.get("slurmctld_restart")):
         return ["Restart slurmctld"]
     if has(d.get("tickets")):
@@ -436,9 +448,14 @@ def _issue_count(a) -> str:
     return f"{count(a.get('count'), f'{_jira(a)} ticket')} {'matches' if num(a.get('count')) == 1 else 'match'} “{js(a.get('jql'))}”"
 
 
+def _why(a: dict) -> str:
+    """ (reason) after a job state when the expectation names one (issue 1005)."""
+    return f" ({js(a['reason'])})" if has(a.get("reason")) else ""
+
+
 EXPECT = {
     "slurm.node_state": lambda a: f"Slurm shows {js(a.get('node'))} as {SLURM_STATE.get(js(a.get('state')).lower()) or js(a.get('state'))}",
-    "slurm.job_state": lambda a: f"A job on {js(a.get('node'))} is {js(a.get('state')).lower()} in Slurm",
+    "slurm.job_state": lambda a: f"A job on {js(a.get('node'))} is {js(a.get('state')).lower()}{_why(a)} in Slurm",
     "slurm.stepd": lambda a: f"No slurmstepd runs on {js(a.get('node'))}" if a.get("alive") is False else f"A slurmstepd runs on {js(a.get('node'))}",
     "k8s.node_ready": lambda a: f"Kubernetes node {js(a.get('node'))} is {'NotReady' if a.get('ready') is False else 'Ready'}",
     "k8s.pod_status": lambda a: f"Pod {js(a.get('namespace'))}/{js(a.get('name'))} shows {js(a.get('reason'))}",

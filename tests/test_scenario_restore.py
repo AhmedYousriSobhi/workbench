@@ -14,10 +14,12 @@ def _tags(target: str, do: dict) -> tuple[set[str], set[str]]:
     if target in ("slurm", "switch"):
         if target == "switch":
             (f if do.get("state") == "down" else r).add("drain")
-        for key, tag in (("power_off", "power"), ("slurmd_stop", "slurmd"), ("drain", "drain"), ("down", "drain"), ("power_down", "powerdown")):
+        for key, tag in (("power_off", "power"), ("slurmd_stop", "slurmd"), ("drain", "drain"), ("down", "drain"), ("power_down", "powerdown"),
+                         ("fail", "drain"), ("maint", "resv"), ("reserve", "resv"), ("slurmctld_stop", "ctld")):
             if do.get(key):
                 f.add(tag)
-        for key, tag in (("power_on", "power"), ("slurmd_start", "slurmd"), ("resume", "drain"), ("power_up", "powerdown")):
+        for key, tag in (("power_on", "power"), ("slurmd_start", "slurmd"), ("resume", "drain"), ("power_up", "powerdown"),
+                         ("unreserve", "resv"), ("slurmctld_start", "ctld")):
             if do.get(key):
                 r.add(tag)
     elif target == "bmc-farm":
@@ -114,3 +116,6 @@ def test_the_restore_check_sees_a_missing_restore():
     assert f == {"munge"} and not r
     f, r = _tags("slurm", {"slurmd_start": ["cn001"]})
     assert r == {"slurmd"} and not f
+    assert _tags("slurm", {"fail": ["cn001"]}) == ({"drain"}, set())  # issue 999: resume clears FAIL
+    assert _tags("slurm", {"maint": ["cn001"]})[0] == _tags("slurm", {"unreserve": True})[1] == {"resv"}
+    assert _tags("slurm", {"slurmctld_stop": True})[0] == _tags("slurm", {"slurmctld_start": True})[1] == {"ctld"}
