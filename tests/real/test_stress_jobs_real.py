@@ -100,8 +100,8 @@ def test_a_stress_job_raises_its_nodes_cpu_and_memory_and_ends_on_time(sim):
     assert cpu1 - cpu0 >= 0.1, (cpu0, cpu1)  # one worker at 25 percent by default
     assert cpu1 <= workload.JOBS_DEFAULTS["cpu_workers"] * 1.0 + 0.3, cpu1  # never a busy core per allocated CPU
     assert wait_for(lambda: not node_exec(NODE, "pgrep", "-x", "stress-ng"), timeout=90)  # stress-ng ends with the job's length
-    state = login("sacct", "-n", "-X", "-j", job, "-o", "State").split()
-    assert state and state[0] == "COMPLETED", state
+    # squeue keeps a finished job for MinJobAge; sacct would need the accounting part, which the min stack has not
+    assert wait_for(lambda: login("squeue", "-h", "-t", "all", "-j", job, "-o", "%T") == "COMPLETED", timeout=30), login("squeue", "-h", "-t", "all", "-j", job)
 
 
 def test_a_stress_load_keeps_every_node_inside_its_limit(sim):

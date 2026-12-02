@@ -96,7 +96,7 @@ so a node's CPU and memory follow its jobs, not only its Slurm state. **Opt-in; 
   its own `oom_score_adj` to 1000 and runs `--oomable`, so the kernel kills the stress worker, not slurmd, and it does not restart. At L1 the
   simulator still stops new arrivals (the flag, issue 476); at L2+ the governor freezes containers, stress jobs with them.
 - **Old images**: `stress-ng` is in `images/node-base`'s single apt layer (ADR 0014 addendum). A node built before it has no `stress-ng`; the job
-  then sleeps for its length, so `--work stress` never breaks the queue. It pulls a few Mesa libraries into the image (disk, not memory).
+  then sleeps for its length, so `--work stress` never breaks the queue. The image size it adds (its Ubuntu package depends on a few graphics libraries) is not measured yet; it costs disk, not memory.
 - **Not done**: `time_dilation` (C-13) is not applied to the simulator's job lengths, as before; scenario `submit:` steps and the page's Workload
-  card have no `work` choice of their own yet (they follow `sim.yaml` `jobs.work`). Unit-tested with a stand-in `stress-ng` and a fake cgroup; `tests/real/test_stress_jobs_real.py` is written and
-  not run; the image with stress-ng is not built in this change.
+  card have no `work` choice of their own yet (they follow `sim.yaml` `jobs.work`). Unit-tested with a stand-in `stress-ng` and a fake cgroup (it charges only `--vm-bytes`: that stress-ng's own processes fit in the 32 MB
+  reserve is checked only by the live test); `tests/real/test_stress_jobs_real.py` is written and not run; the image with stress-ng is not built in this change.
