@@ -80,6 +80,9 @@ COPY --chmod=755 slurmd-run /usr/local/sbin/slurmd-run
 COPY --chmod=755 reboot.sh /usr/local/sbin/reboot.sh
 COPY --chmod=755 fakefs.py /usr/local/bin/df
 COPY --chmod=755 fakefs.py /usr/local/bin/lfs
+COPY --chmod=755 fakefs.py /usr/local/bin/mmlsquota
+# stat -f on a declared mount names its type (lustre, nfs, gpfs); every other stat call is the real one (issue 1007)
+COPY --chmod=755 stat /usr/local/bin/stat
 # The checks the runner uses when the host mounts none (/etc/workbench/nhc, from compose/generated/nhc, wins).
 COPY nhc.d/checks.conf nhc.d/*.sh /usr/local/lib/nhc.d/
 COPY entrypoint.sh /entrypoint.sh

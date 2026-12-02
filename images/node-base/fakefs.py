@@ -18,7 +18,10 @@ import urllib.request
 
 URL = os.environ.get("WORKBENCH_STORAGE_URL", "http://gpu-exporter-farm:9400/sim/storage")
 REAL_DF = "/usr/bin/df"
-STALE = {"nfs4": "Stale file handle", "lustre": "Cannot send after transport endpoint shutdown", "ext4": "Input/output error"}
+STALE = {"nfs4": "Stale file handle", "lustre": "Cannot send after transport endpoint shutdown", "gpfs": "Stale file handle",
+         "ext4": "Input/output error"}
+REAL_STAT = "/usr/bin/stat"
+STAT_TYPE = {"nfs4": "nfs", "lustre": "lustre", "gpfs": "gpfs", "ext4": "ext2/ext3"}  # what GNU `stat -f -c %T` names each type
 
 
 def view() -> list[dict] | None:
@@ -154,8 +157,8 @@ def lfs_df(argv: list[str], mounts: list[dict]) -> int:
 
 
 def lfs_quota(argv: list[str], mounts: list[dict]) -> int:
-    human_ = "-h" in argv
-    args = [a for a in argv if a != "-h"]
+    human_, quiet = "-h" in argv, "-q" in argv  # -q: the data line only, no "Disk quotas for" line and no column header (issue 1007)
+    args = [a for a in argv if a not in ("-h", "-q")]
     user = getpass.getuser()
     if "-u" in args:
         i = args.index("-u")
@@ -183,9 +186,12 @@ def lfs_quota(argv: list[str], mounts: list[dict]) -> int:
         f = (lambda kb: human(kb * 1024)) if human_ else (lambda kb: str(int(kb)))
         over = q["exceeded"]
         grace = "6d23h59m59s" if over else "-"  # the Lustre manual's form: days, hours, minutes, seconds
+        row = [m["path"], f(used_kb) + ("*" if over else ""), f(lim_kb), f(lim_kb), grace, str(q["files_used"]), str(q["quota_files"]), str(q["quota_files"]), "-"]
+        if quiet:
+            print(" ".join(row))
+            continue
         print(f"Disk quotas for user {user} (uid {uid}):")  # "user" and the kbytes column are the Lustre manual's; newer releases print usr and used
-        print(table([["Filesystem", "bytes" if human_ else "kbytes", "quota", "limit", "grace", "files", "quota", "limit", "grace"],
-                     [m["path"], f(used_kb) + ("*" if over else ""), f(lim_kb), f(lim_kb), grace, str(q["files_used"]), str(q["quota_files"]), str(q["quota_files"]), "-"]]), end="")
+        print(table([["Filesystem", "bytes" if human_ else "kbytes", "quota", "limit", "grace", "files", "quota", "limit", "grace"], row]), end="")
         if over:
             sys.stderr.write(f"lfs quota: user {user} is over the quota on {m['path']}\n")
     return 0
@@ -205,5 +211,95 @@ def lfs(argv: list[str]) -> int:
     return 1
 
 
+def stat_fs(argv: list[str]) -> int:
+    """`stat -f -c FORMAT PATH` on a declared mount (issue 1007): %T is the type the real system names, %n the path. Anything else
+    (another format token, several paths, a path off the declared mounts, no storage view) is the real stat."""
+    mounts, fmt, paths, i = view(), None, [], 0
+    while i < len(argv):
+        a = argv[i]
+        if a in ("-c", "--format") and i + 1 < len(argv):
+            fmt, i = argv[i + 1], i + 2
+            continue
+        if a.startswith(("--format=", "--printf=")):
+            fmt = a.split("=", 1)[1] + ("" if a.startswith("--printf") else "\n")
+        elif a in ("-f", "--file-system", "-L", "--dereference") or (a.startswith("-") and not a.startswith("--") and set(a[1:]) <= set("fL")):
+            pass
+        elif a.startswith("-"):
+            fmt = None
+            paths = []
+            break
+        else:
+            paths.append(a)
+        i += 1
+    m = cover(mounts, paths[0]) if mounts is not None and len(paths) == 1 and fmt is not None else None
+    other = m is not None and any(tok[:1] not in ("T", "n") for tok in fmt.replace("%%", "").split("%")[1:])  # %a, %b ...: the real stat
+    if m is None or other:
+        os.execv(REAL_STAT, [REAL_STAT, *argv])
+        return 0  # not reached
+    if m["stale"]:
+        sys.stderr.write(f"stat: cannot read file system information for '{paths[0]}': {STALE.get(m['fstype'], 'Input/output error')}\n")
+        return 1
+    out = fmt.replace("%%", "\0").replace("%T", STAT_TYPE.get(m["fstype"], m["fstype"])).replace("%n", paths[0]).replace("\0", "%")
+    sys.stdout.write(out if fmt.endswith("\n") or "--printf" in " ".join(argv) else out + "\n")
+    return 0
+
+
+def mmlsquota(argv: list[str]) -> int:
+    """`mmlsquota -u USER [-Y] [--block-size 1K] [Device ...]` for the declared GPFS mounts (issue 1007). -Y is the colon-separated
+    form with a HEADER row (KB, whatever --block-size says); without it a short table. Only user quotas (-u) are simulated."""
+    mounts = view()
+    if mounts is None:
+        sys.stderr.write("mmlsquota: the storage simulation does not answer (is the GPU exporter running?)\n")
+        return 1
+    user, devices, parse, i = getpass.getuser(), [], "-Y" in argv, 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "-u" and i + 1 < len(argv):
+            user, i = argv[i + 1], i + 2
+            continue
+        if a == "--block-size" and i + 1 < len(argv):
+            i += 2
+            continue
+        if a in ("-g", "-j"):
+            sys.stderr.write("mmlsquota: this simulation answers -u only\n")
+            return 1
+        if not a.startswith("-"):
+            devices.append(a)
+        i += 1
+    gpfs = [m for m in mounts if m["fstype"] == "gpfs" and (not devices or m["source"] in devices)]
+    if not gpfs:
+        sys.stderr.write("mmlsquota: no GPFS file system is mounted\n" if not devices else f"mmlsquota: File system {devices[0]} is not known to the GPFS cluster.\n")
+        return 1
+    try:
+        uid = pwd.getpwnam(user).pw_uid
+    except KeyError:
+        sys.stderr.write(f"mmlsquota: Incorrect user name or user ID {user}\n")
+        return 1
+    rows = []
+    for m in gpfs:
+        q = m["quotas"].get(user)
+        if q is None:
+            continue
+        used, lim = int(q["used_gb"] * 1024 * 1024), int(q["quota_gb"] * 1024 * 1024)
+        rows.append((m, used, lim, q["files_used"], q["quota_files"], "7 days" if q["exceeded"] else "none"))
+    if parse:  # the field list of `mmlsquota -Y`; a client reads it by name (the HEADER row), as the field list changes between releases
+        print("mmlsquota::HEADER:version:reserved:reserved:filesystemName:quotaType:id:name:blockUsage:blockQuota:blockLimit:blockInDoubt:"
+              "blockGrace:filesUsage:filesQuota:filesLimit:filesInDoubt:filesGrace:remarks:quota:defQuota:fid:filesetname:")
+        for m, used, lim, files, flim, grace in rows:
+            print(f"mmlsquota::0:1:::{m['source']}:USR:{uid}:{user}:{used}:{lim}:{lim}:0:{grace}:{files}:{flim}:{flim}:0:none:e:on:off:::")
+        return 0
+    print(f"{'':25}Block Limits{'':37}|     File Limits")
+    print(f"{'Filesystem':<12}{'type':<6}{'KB':>12}{'quota':>12}{'limit':>12}{'in_doubt':>10}{'grace':>9} |{'files':>10}{'quota':>10}{'limit':>10}{'in_doubt':>10}{'grace':>8}  Remarks")
+    for m, used, lim, files, flim, grace in rows:
+        print(f"{m['source']:<12}{'USR':<6}{used:>12}{lim:>12}{lim:>12}{0:>10}{grace:>9} |{files:>10}{flim:>10}{flim:>10}{0:>10}{'none':>8}")
+    return 0
+
+
 if __name__ == "__main__":
-    sys.exit((lfs if os.path.basename(sys.argv[0]) == "lfs" else df)(sys.argv[1:]))
+    # installed as df, lfs and mmlsquota; `stat` is a sh wrapper that passes --workbench-stat first, only for `stat -f` (issue 1007)
+    name, args = os.path.basename(sys.argv[0]), sys.argv[1:]
+    if args[:1] == ["--workbench-stat"]:
+        sys.exit(stat_fs(args[1:]))
+    if name == "mmlsquota":
+        sys.exit(mmlsquota(args))
+    sys.exit((lfs if name == "lfs" else df)(args))
