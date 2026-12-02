@@ -75,6 +75,7 @@ bcm:
 
 bmc:
   per_node: true   # one BMC address per node (ADR 0018); a workbench selection can limit which nodes (--bmc-nodes)
+  # dialect: legacy   # Thermal/Power (default) | modern (ThermalSubsystem/EnvironmentMetrics) | both; or by kind: {compute: legacy, gpu: modern} (issue 997)
 
 # storage:               # declared mounts and a shared scratch (issue 461, ADR 0078, docs/guides/storage.md); without it /home (NFS) and /scratch (Lustre, shared) apply
 #   mounts:
