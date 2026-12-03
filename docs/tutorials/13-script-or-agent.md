@@ -8,6 +8,8 @@
 
 ## Steps
 
+Terminal only: this whole tutorial. Scripts and agents read `benchctl`'s JSON and exit codes; the web page is for a person at a browser.
+
 1. Ask for JSON from a read.
 
    ```bash

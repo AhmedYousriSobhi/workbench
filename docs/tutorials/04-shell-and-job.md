@@ -8,6 +8,8 @@
 
 ## Steps
 
+Terminal only: steps 1 to 3 and 6. Shells, commands on a node and the job load need Docker, and the web page has no Docker access. **Connections** on the page has the commands to copy (**Copy benchctl ssh**).
+
 1. Open a shell on a compute node as root (inside the container, not on your host). Type `exit` to leave.
 
    ```bash
@@ -40,11 +42,15 @@
    squeue -u alice
    ```
 
+   **On the web page:** `gpu001`'s node panel (**Topology** → click `gpu001` → **Actions and details**) has a *Workload* card with fixed sizes only: **Run 1 GPU, 5 min**, **Run All 8 GPUs, 5 min** and **Run All GPUs, 30 min**. None holds 4 GPUs for 10 minutes.
+
 5. See the job and the node. Run it again after about 20 seconds: `GPUs:` changes from `busy none` to `busy [0, 1, 2, 3]`.
 
    ```bash
    ./scripts/benchctl describe node gpu001
    ```
+
+   **On the web page:** the node panel's *Jobs* row lists the running job ids and their users, from `squeue`, and the GPU node's card shows its busy GPUs.
 
 6. Get a steady background of jobs (`load on` prints `load: on, about 6 job(s) a minute`; the first CPU job shows in `squeue` within seconds). Cancel your job when done: `benchctl exec login -u alice -- scancel 1`.
 

@@ -12,11 +12,15 @@ Notifications for Slurm, Kubernetes, storage and BCM are off by default per clus
 
 Each `scenario run` waits until the scenario ends and prints `scenario passed`: 30 s for steps 2 and 3, 60 s for steps 4 to 7. Run one at a time.
 
+Terminal only: steps 2 to 7. SSH faults change the login and node containers, which needs Docker, and the web page has no Docker access. **Test run** lists these scenarios but marks every step **↷ CLI only**.
+
 1. Read what a scenario does before you run it.
 
    ```bash
    ./scripts/benchctl scenario run login-node-down --dry-run
    ```
+
+   **On the web page:** in **Test run**, click `login-node-down` to read its steps before anything starts.
 
 2. The login node refuses connections for 30 seconds.
 
