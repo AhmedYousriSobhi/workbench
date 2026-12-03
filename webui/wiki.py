@@ -15,7 +15,7 @@ from pathlib import Path
 GROUPS = [("manual", "Manual"), ("tutorials", "Tutorials"), ("guides", "Guides"), ("architecture", "Architecture"), ("adr", "Decisions (ADR)"), ("agents", "For AI agents")]
 IMAGES = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"}
 SKIP = {"measurements", "assets", "legacy-lab-reuse.md"}
-OPEN = {"Manual", "Tutorials"}  # sidebar groups shown open; the rest fold until opened or holding the current page (#1037)
+OPEN = {"Manual"}  # the group shown open on a page outside every group (search); otherwise only the current page's group (#1037)
 READ_IN_ORDER = {"Manual", "Tutorials"}  # groups whose pages end with Previous / Next links
 # group -> (icon, what kind of page it holds): the sidebar tells a tutorial (one task, step by step, timed) from a guide
 # (one topic, read as needed) in words, not by colour alone (#1037)
@@ -51,7 +51,7 @@ class Wiki:
         if not path.is_relative_to(self.docs) or path.suffix != suffix or not path.is_file():
             raise WikiError(rel)
         parts = path.relative_to(self.docs).parts
-        if parts[0] in SKIP and not (parts[0] == "assets" and len(parts) > 2 and parts[1] in ("art", "snapshots")):  # generated images only
+        if parts[0] in SKIP and not (parts[0] == "assets" and len(parts) > 2 and parts[1] in ("art", "snapshots", "palette")):  # generated images only
             raise WikiError(rel)
         return path
 
@@ -134,10 +134,14 @@ class Wiki:
         codes: list[str] = []
 
         def stash(m: re.Match) -> str:
-            codes.append(f"<code>{esc(m.group(1))}</code>")
+            body = m.group(2)
+            if len(body) > 2 and body[0] == " " and body[-1] == " ":  # ``` `` `x` `` ```: one space each side is padding
+                body = body[1:-1]
+            codes.append(f"<code>{esc(body)}</code>")
             return f"\x00{len(codes) - 1}\x00"
 
-        text = re.sub(r"`([^`]+)`", stash, text)
+        # a code span opens with N backticks and closes with exactly N (CommonMark), so ```` ```mermaid ```` shows ```mermaid
+        text = re.sub(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", stash, text)
         text = esc(text)
 
         def image(m: re.Match) -> str:
@@ -240,6 +244,8 @@ class Wiki:
                 flush()
                 out.append("</div>")
                 centered.pop()
+            elif re.fullmatch(r"\s*<!--.*-->\s*", line):  # an HTML comment line: hidden, as on GitHub
+                flush()
             elif m := re.fullmatch(r"\s*<details>\s*(?:<summary>(.*)</summary>)?\s*", line):
                 flush()
                 details += 1
@@ -272,16 +278,49 @@ class Wiki:
             elif re.match(r"^\s*([-*]|\d+\.)\s+", line):
                 flush()
                 ordered = bool(re.match(r"^\s*\d+\.", line))
-                items: list[str] = []
-                while i < len(lines) and (m := re.match(r"^\s*(?:[-*]|\d+\.)\s+(.*)$", lines[i]) or re.match(r"^\s{2,}(\S.*)$", lines[i])):
-                    if re.match(r"^\s*(?:[-*]|\d+\.)\s+", lines[i]):
-                        items.append(m.group(1))
-                    else:  # a wrapped continuation line
-                        items[-1] += " " + m.group(1)
+                marker = re.compile(r"^\s*\d+\.\s+(.*)$" if ordered else r"^\s*[-*]\s+(.*)$")
+                # an item is a list of parts: ["text", str] or ["html", str]; a fenced block indented under an item and
+                # blank lines between items stay in the list, so numbered steps with their commands are one list (#1037)
+                items: list[list[list[str]]] = []
+                while i < len(lines):
+                    cur = lines[i]
+                    if m := marker.match(cur):
+                        items.append([["text", m.group(1)]])
+                    elif (fence := re.match(r"^(\s{2,})```(\S*)\s*$", cur)) and items:
+                        pad, lang, code = len(fence.group(1)), fence.group(2), []
+                        i += 1
+                        while i < len(lines) and not lines[i].strip().startswith("```"):
+                            code.append(lines[i][pad:] if lines[i][:pad].strip() == "" else lines[i].lstrip())
+                            i += 1
+                        items[-1].append(["html", f'<pre class="code"><code data-lang="{esc(lang)}">{esc(chr(10).join(code))}</code></pre>'])
+                    elif (m := re.match(r"^\s{2,}(\S.*)$", cur)) and items:  # a wrapped continuation line
+                        if items[-1][-1][0] == "text":
+                            items[-1][-1][1] += " " + m.group(1)
+                        else:
+                            items[-1].append(["text", m.group(1)])
+                    elif not cur.strip():  # a blank line: the list goes on only if the next line is its item or indented
+                        j = i + 1
+                        while j < len(lines) and not lines[j].strip():
+                            j += 1
+                        if j < len(lines) and (marker.match(lines[j]) or re.match(r"^\s{2,}\S", lines[j])):
+                            i = j
+                            continue
+                        break
+                    else:
+                        break
                     i += 1
                 i -= 1
+
+                def li(parts: list[list[str]]) -> str:
+                    html, first = [], True
+                    for kind, val in parts:
+                        html.append(val if kind == "html" else (self.inline(val, page) if first else f"<p>{self.inline(val, page)}</p>"))
+                        first = False
+                    return "<li>" + "".join(html) + "</li>"
+
                 tag = "ol" if ordered else "ul"
-                out.append(f"<{tag}>" + "".join(f"<li>{self.inline(t, page)}</li>" for t in items) + f"</{tag}>")
+                n = int(re.match(r"^\s*(\d+)", line).group(1)) if ordered else 1
+                out.append(f"<{tag}{f' start={n}' if n != 1 else ''}>" + "".join(li(t) for t in items) + f"</{tag}>")
             elif line.startswith(">"):
                 flush()
                 alert = ALERT_RE.match(line)
@@ -337,6 +376,7 @@ def neighbours(groups: list[tuple[str, list[tuple[str, str]]]], current: str) ->
 
 def page(wiki: Wiki, title: str, body: str, current: str = "", query: str = "") -> str:
     groups = wiki.nav()
+    here_group = any(s == current for _, items in groups for s, _ in items)  # only the current page's group opens; none: Manual (#1037)
 
     def entry(label: str, slug: str, t: str) -> str:
         here = " aria-current=page" if slug == current else ""
@@ -354,7 +394,7 @@ def page(wiki: Wiki, title: str, body: str, current: str = "", query: str = "") 
                 f'{f"<small>{esc(hint)}</small>" if hint else ""}</span> <span class="count">{n}</span></summary>')
 
     nav = "".join(
-        f"<details{' open' if label in OPEN or any(s == current for s, _ in items) else ''}"
+        f"<details{' open' if any(s == current for s, _ in items) or (label in OPEN and not here_group) else ''}"
         f' data-group="{esc(label.split()[0].lower())}">' + head(label, len(items))
         + "".join(entry(label, slug, t) for slug, t in items) + "</details>"
         for label, items in groups)
