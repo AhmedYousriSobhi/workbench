@@ -234,7 +234,7 @@ def test_sidebar_groups_fold_without_script_and_the_current_group_is_open(wiki, 
     (tmp_path / "docs" / "adr" / "0001-x.md").write_text("# 0001 X\n")
     out = page(wiki, "T", "<p>x</p>", current="manual/01-a")
     assert '<details open data-group="manual"><summary>' in out and '<details data-group="decisions"><summary>' in out
-    assert "<script" not in out and "style=" not in out  # CSP: no inline script or style (ADR 0047)
+    assert not re.search(r"<script\b(?![^>]*\bsrc=\"/static/js/)", out) and "style=" not in out  # CSP: no inline script or style (ADR 0047)
     assert '<details open data-group="decisions">' in page(wiki, "T", "", current="adr/0001-x")
 
 
@@ -315,3 +315,34 @@ def test_a_code_span_with_more_backticks_can_hold_backticks(wiki, tmp_path):
     (tmp_path / "docs" / "guides" / "b.md").write_text("# B\n\nInside a ```` ```mermaid ```` fence, and `plain` code.\n")
     _, body = wiki.render("guides/b")
     assert "<code>```mermaid</code>" in body and "<code>plain</code>" in body and "````" not in body
+
+
+def test_a_table_of_long_prose_or_long_signatures_becomes_cards_and_a_short_one_stays(wiki, tmp_path):
+    long = "word " * 25
+    (tmp_path / "docs" / "guides" / "t.md").write_text(
+        "# T\n\n| Port | Service |\n|---|---|\n| 8080 | Jira |\n\n"
+        f"| Verb | Does |\n|---|---|\n| `submit NODE [--gpus N] [--cpus N]` | short |\n\n"
+        f"| Ref | Name | What happens | Note |\n|---|---|---|---|\n| SC-1 | `node-down` | {long} | |\n")
+    _, body = wiki.render("guides/t")
+    assert body.count('<div class="tablewrap"><table>') == 1 and "<td>8080</td>" in body  # ports stay a table
+    assert '<dt><code>submit NODE [--gpus N] [--cpus N]</code></dt><dd>short</dd>' in body  # two columns: no label
+    assert '<dt>SC-1 <code>node-down</code></dt><dd><span class="ck">What happens</span> word' in body  # Ref joins the title
+    assert '<span class="ck">Note</span>' not in body  # an empty cell is left out
+
+
+def test_scenario_cards_show_the_timeline_the_steps_and_how_to_run_it():
+    w = Wiki(ROOT / "docs")
+    _, body = w.render("manual/06-scenarios")
+    card = body.split("<code>node-down</code></dt>", 1)[1].split('<div class="card">', 1)[0]
+    assert '<svg class="scn-tl"' in card and 'aria-hidden="true"' in card and "style=" not in card
+    assert "Power Off cn002" in card and "Drain cn002 in Slurm (node down)" in card  # the page's own words (testwords.py)
+    assert "Slurm shows cn002 as drained" in card  # what it checks
+    assert "<code>./scripts/benchctl scenario run node-down</code>" in card and 'href="/#run=node-down"' in card
+    assert "(its checks run only from the terminal)" in card  # as the page says: it skips the Slurm check
+    cli = body.split("<code>auth-munge-wrong-key</code></dt>", 1)[1].split('<div class="card">', 1)[0]
+    assert "terminal only" in cli and "#run=" not in cli  # never promise a web run the page cannot do
+
+
+def test_a_scenario_name_outside_the_pattern_is_never_read():
+    w = Wiki(ROOT / "docs")
+    assert w.scenario_card("../sim") == "" and w.scenario_in(["`../sim`", "x"]) == "" and w.scenario_in(["`no-such-one`"]) == ""
