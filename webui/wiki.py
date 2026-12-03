@@ -457,6 +457,9 @@ def cards(head: list[str], rows: list[list[str]], cell, extras: list[str] | None
     return f'<dl class="cards" aria-label="{esc(re.sub(r"<[^>]+>", "", caption))}">{"".join(items)}</dl>'
 
 
+HELP_SCRIPTS = ("/static/js/helpcopy.js",)  # the only scripts help pages load: same-origin modules, no inline script (CSP, #1047)
+SCRIPTS = "".join(f'<script type="module" src="{src}"></script>' for src in HELP_SCRIPTS)
+
 STYLE = (Path(__file__).parent / "static" / "help.css").read_text()  # served at /static/help.css; no inline style (#525, ADR 0047)
 
 
@@ -498,7 +501,7 @@ def page(wiki: Wiki, title: str, body: str, current: str = "", query: str = "") 
         + "".join(entry(label, slug, t) for slug, t in items) + "</details>"
         for label, items in groups)
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{esc(title)} · workbench help</title><link rel="stylesheet" href="/static/tokens.css"><link rel="stylesheet" href="/static/help.css"></head><body>
+<title>{esc(title)} · workbench help</title><link rel="stylesheet" href="/static/tokens.css"><link rel="stylesheet" href="/static/help.css">{SCRIPTS}</head><body>
 <a class="skip" href="#content">Skip to content</a>
 <header class="top"><a class="back" href="/">← Dashboard</a><strong><a class="home" href="/help/">workbench help</a></strong>
 <form class="search" action="/help/search" method="get" role="search"><input type="search" name="q" value="{esc(query)}" aria-label="Search the help" placeholder="Search the help"><button type="submit">Search</button></form></header>

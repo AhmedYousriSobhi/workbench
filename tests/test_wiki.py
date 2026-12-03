@@ -234,7 +234,7 @@ def test_sidebar_groups_fold_without_script_and_the_current_group_is_open(wiki, 
     (tmp_path / "docs" / "adr" / "0001-x.md").write_text("# 0001 X\n")
     out = page(wiki, "T", "<p>x</p>", current="manual/01-a")
     assert '<details open data-group="manual"><summary>' in out and '<details data-group="decisions"><summary>' in out
-    assert "<script" not in out and "style=" not in out  # CSP: no inline script or style (ADR 0047)
+    assert not re.search(r"<script\b(?![^>]*\bsrc=\"/static/js/)", out) and "style=" not in out  # CSP: no inline script or style (ADR 0047)
     assert '<details open data-group="decisions">' in page(wiki, "T", "", current="adr/0001-x")
 
 

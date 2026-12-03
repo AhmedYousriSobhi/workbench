@@ -50,3 +50,6 @@ svg.scn-tl{width:100%;max-width:640px;height:auto;display:block;border:0;margin:
 .scn-rail{stroke:var(--line-strong);stroke-width:1}.scn-dot{stroke:var(--panel);stroke-width:2}.scn-dot.cli{stroke:var(--fg);stroke-dasharray:2 2}
 .scn-steps{margin:6px 0;padding:2px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}.scn-steps ol,.scn-steps ul{margin:4px 0 8px;padding-left:22px}
 .scn-steps .at{display:inline-block;min-width:3.5em;color:var(--dim);font-variant-numeric:tabular-nums}.scn-run{margin:6px 0 0}
+.codebox{position:relative}.codebox pre.code{padding-right:84px}
+.copybtn{position:absolute;top:6px;right:6px;font:inherit;font-size:0.75rem;font-weight:600;min-height:40px;min-width:64px;padding:0 10px;border:1px solid var(--line-strong);border-radius:6px;background:var(--panel);color:var(--fg);cursor:pointer}
+.copybtn:hover{border-color:var(--accent)}.copy-status,.copy-scratch{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}

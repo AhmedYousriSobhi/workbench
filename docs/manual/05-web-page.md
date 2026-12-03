@@ -716,6 +716,8 @@ Each sidebar group says what it holds. A tutorial is one task, step by step, sho
 
 Long tables read as cards in the help: the command or name on its own line, the description under it. A card for a scenario also shows its timeline, its steps in words, and how to run it. **open it in Test run** opens this page's Test run with the scenario picked; press **Play** yourself. A scenario that needs the terminal says so.
 
+Every code block in the help has a **Copy** button in its corner.
+
 Start with [Which command do I use?](11-which-command.md) when the commands are new.
 
 ![The help pages: the manual's sidebar on the left and the "Which command do I use?" table on the right](img/web-help-light.png)
