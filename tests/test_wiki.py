@@ -346,3 +346,17 @@ def test_scenario_cards_show_the_timeline_the_steps_and_how_to_run_it():
 def test_a_scenario_name_outside_the_pattern_is_never_read():
     w = Wiki(ROOT / "docs")
     assert w.scenario_card("../sim") == "" and w.scenario_in(["`../sim`", "x"]) == "" and w.scenario_in(["`no-such-one`"]) == ""
+
+def test_a_comment_line_is_hidden_and_marks_the_next_table_as_a_widget(wiki, tmp_path):
+    (tmp_path / "docs" / "guides" / "m.md").write_text(
+        "# M\n\n<!-- map -->\n| Part | Layer |\n|---|---|\n| a | Access |\n\n| X |\n|---|\n| y |\n\n"
+        "<!-- map -->\nprose in between\n\n| Z |\n|---|\n| z |\n\n<!-- <script>x</script> -->\n")
+    _, body = wiki.render("guides/m")
+    assert "&lt;!--" not in body and "<!--" not in body and "<script" not in body  # comments vanish, as on GitHub
+    assert body.count('data-widget="map"') == 1  # only the table right after the marker; prose clears it
+
+
+def test_help_pages_load_only_the_map_module(wiki):
+    out = page(wiki, "T", "")
+    from webui.wiki import HELP_SCRIPTS
+    assert re.findall(r"<script\b[^>]*>", out) == [f'<script type="module" src="{src}">' for src in HELP_SCRIPTS] and "/static/js/helpmap.js" in HELP_SCRIPTS

@@ -245,6 +245,7 @@ class Wiki:
 
         centered: list[bool] = []  # open <p align="center"> blocks written over several lines
         details = 0
+        mark = ""  # an HTML comment line just before a table names a widget for it, e.g. <!-- map --> (#1043)
 
         def flush() -> None:
             if not para:
@@ -295,8 +296,9 @@ class Wiki:
                 flush()
                 out.append("</div>")
                 centered.pop()
-            elif re.fullmatch(r"\s*<!--.*-->\s*", line):  # an HTML comment line: hidden, as on GitHub
+            elif m := re.fullmatch(r"\s*<!--\s*(.*?)\s*-->\s*", line):  # a comment: hidden, as on GitHub
                 flush()
+                mark = m.group(1) if re.fullmatch(r"[a-z][a-z-]*", m.group(1)) else ""
             elif m := re.fullmatch(r"\s*<details>\s*(?:<summary>(.*)</summary>)?\s*", line):
                 flush()
                 details += 1
@@ -324,13 +326,15 @@ class Wiki:
                     i += 1
                 i -= 1
                 cell = lambda c: self.inline(c.replace(chr(1), "|"), page)
-                scn = [self.scenario_in(r) for r in rows]
-                if heavy(head, rows) or any(scn):  # a list of scenarios always gets cards, with each one's timeline (#1045)
+                scn = [] if mark else [self.scenario_in(r) for r in rows]
+                if not mark and (heavy(head, rows) or any(scn)):  # a list of scenarios always gets cards, with each one's timeline (#1045)
                     out.append(cards(head, rows, cell, [self.scenario_card(n) if n else "" for n in scn]))
-                else:
+                else:  # a table marked for a widget (<!-- map -->) is never turned into cards: the widget reads the table (#1043)
                     th = "".join(f"<th>{cell(c)}</th>" for c in head)
                     body = "".join("<tr>" + "".join(f"<td>{cell(c)}</td>" for c in r) + "</tr>" for r in rows)
-                    out.append(f'<div class="tablewrap"><table><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div>')
+                    wrap = f' data-widget="{esc(mark)}"' if mark else ""
+                    out.append(f'<div class="tablewrap"{wrap}><table><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div>')
+                mark = ""
             elif re.match(r"^\s*([-*]|\d+\.)\s+", line):
                 flush()
                 ordered = bool(re.match(r"^\s*\d+\.", line))
@@ -408,6 +412,7 @@ class Wiki:
                 flush()
             else:
                 para.append(line.strip())
+                mark = ""  # the marker belongs to the table right after it, not to a later one
             i += 1
         flush()
         out += ["</div>"] * len(centered) + ["</details>"] * details
@@ -457,7 +462,7 @@ def cards(head: list[str], rows: list[list[str]], cell, extras: list[str] | None
     return f'<dl class="cards" aria-label="{esc(re.sub(r"<[^>]+>", "", caption))}">{"".join(items)}</dl>'
 
 
-HELP_SCRIPTS = ("/static/js/helpcopy.js",)  # the only scripts help pages load: same-origin modules, no inline script (CSP, #1047)
+HELP_SCRIPTS = ("/static/js/helpcopy.js", "/static/js/helpmap.js")  # the only scripts help pages load: same-origin modules, no inline script (CSP, #1047)
 SCRIPTS = "".join(f'<script type="module" src="{src}"></script>' for src in HELP_SCRIPTS)
 
 STYLE = (Path(__file__).parent / "static" / "help.css").read_text()  # served at /static/help.css; no inline style (#525, ADR 0047)

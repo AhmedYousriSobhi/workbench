@@ -53,3 +53,16 @@ svg.scn-tl{width:100%;max-width:640px;height:auto;display:block;border:0;margin:
 .codebox{position:relative}.codebox pre.code{padding-right:84px}
 .copybtn{position:absolute;top:6px;right:6px;font:inherit;font-size:0.75rem;font-weight:600;min-height:40px;min-width:64px;padding:0 10px;border:1px solid var(--line-strong);border-radius:6px;background:var(--panel);color:var(--fg);cursor:pointer}
 .copybtn:hover{border-color:var(--accent)}.copy-status,.copy-scratch{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+
+.cmap{margin:16px 0 8px}.cmap-legend{color:var(--dim);font-size:0.875rem;margin:0 0 10px}
+.cmap-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.cmap-layer{border:1px solid var(--line);border-top:4px solid var(--plane-c,var(--line-strong));border-radius:10px;padding:8px 10px 10px;background:var(--bg)}
+.cmap-layer h3{margin:2px 0 8px;font-size:0.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
+.cmap-tiles{display:flex;flex-direction:column;gap:6px}
+.cmap-tile{font:inherit;font-size:0.875rem;text-align:left;min-height:40px;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;border:2px solid var(--real-outline);border-radius:8px;background:var(--panel);color:var(--fg);cursor:pointer}
+.cmap-tile[data-kind=sim]{border-style:dashed;border-color:var(--sim-outline)}.cmap-tile[data-kind=mixed]{border-style:double;border-width:4px}.cmap-tile[data-kind=own]{border-color:var(--line-strong)}
+.cmap-tile:hover{background:var(--row-hover)}.cmap-tile[aria-pressed=true]{background:var(--row-selected);box-shadow:0 0 0 2px var(--focus)}
+.cmap-name{font-weight:600;overflow-wrap:anywhere}.cmap-kind{font-size:0.75rem;color:var(--dim);white-space:nowrap}
+.cmap-detail{margin-top:12px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}.cmap-detail p{margin:6px 0}
+.cmap-hint{color:var(--dim)}.cmap-label{font-weight:600}.cmap-badge{font-size:0.75rem;font-weight:600;border:1px solid var(--line-strong);border-radius:999px;padding:1px 8px;margin-left:4px}
+details.cmap-table{border:0;background:none;padding:0}
