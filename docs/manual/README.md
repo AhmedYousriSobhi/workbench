@@ -2,7 +2,7 @@
 
 workbench is a simulated HPC and AI cluster that runs on one 16 GB Ubuntu workstation. Point your monitoring client at it, break nodes, drain them, expire certificates and rate-limit Jira on command, and watch whether the client notices. Slurm is real; the BMCs, BCM, Jira and GPU metrics are faithful stand-ins; a memory governor outside the cluster keeps your machine usable.
 
-New here? Follow the three steps below, or read [The Tour](00-tour.md) (five minutes, one picture per step). Want to do one thing, such as break a node or test tickets? Pick a [tutorial](../tutorials/README.md). Short on time, or want the commands only? [Getting started](../guides/getting-started.md) is the 10-minute version.
+New here? Pick your role on [Start here](../guides/start-here.md). Or follow the three steps below, or read [The Tour](00-tour.md) (five minutes, one picture per step). Want to do one thing, such as break a node or test tickets? Pick a [tutorial](../tutorials/README.md). Short on time, or want the commands only? [Tutorial 1](../tutorials/01-first-cluster.md) is the 10-minute version, and [Getting started](../guides/getting-started.md) has the commands only.
 
 Where the documents disagree, [SPEC.md](../../SPEC.md) wins. [The architecture](../architecture/README.md) explains why it is built this way, and [what works today](../PROGRESS.md) lists what is built.
 

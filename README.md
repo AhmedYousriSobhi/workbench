@@ -18,6 +18,8 @@
 
 **A simulated HPC and AI cluster on one 16 GB laptop, built for testing monitoring software.**
 
+New here? [Start here, by role](docs/guides/start-here.md): client tester, config lab user or AI agent.
+
 Point your monitoring client at it, then power off a node, drain it, expire a certificate or make Jira refuse, and check
 that the client notices. Slurm is real; the BMCs, BCM, Jira and GPU metrics are faithful stand-ins; a memory governor
 outside the cluster keeps your laptop usable. No sudo and no data centre: about 0.5 to 1.5 GB of RAM ([what it uses](docs/guides/memory.md)).
@@ -137,7 +139,9 @@ Read [AGENTS.md](AGENTS.md) first (under 2,000 tokens); recipes are in [docs/age
 
 | I want | Go to |
 |---|---|
-| A 10 minute walk-through | [Getting started](docs/guides/getting-started.md) |
+| To know where to start (client tester, lab user, agent) | [Start here, by role](docs/guides/start-here.md) |
+| A 10 minute walk-through | [1. Your first cluster](docs/tutorials/01-first-cluster.md) |
+| Only the commands, no explanations | [Getting started](docs/guides/getting-started.md) |
 | Everything, in order | [User manual](docs/manual/README.md), also on the [wiki](https://github.com/AhmedYousriSobhi/workbench/wiki) and in the web page's **? Help** |
 | Every command and its limits | [The verbs guide](docs/guides/benchctl-verbs.md) |
 | What works today | [Progress](docs/PROGRESS.md) |
