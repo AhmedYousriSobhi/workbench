@@ -60,7 +60,7 @@ The web page shows the same text in the **Info** card of a node's panel, without
 ./scripts/benchctl exec cn001 -- hostname      # one command, no shell
 ./scripts/benchctl ssh cn001                   # a root shell (same as exec, shorter)
 ./scripts/benchctl ssh alice@cn001             # a real SSH login as alice, through the login node
-./scripts/benchctl ssh alice@gpu001 -- ls /dev/workbench-gpu0   # one command over SSH (the GPUs are simulated: no nvidia-smi)
+./scripts/benchctl ssh alice@gpu001 -- ls /dev/workbench-gpu0   # one command over SSH (simulated GPUs; nvidia-smi is a stand-in)
 # the long form, same result: docker exec -it workbench-cn001-1 bash
 ```
 

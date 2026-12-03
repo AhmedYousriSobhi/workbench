@@ -20,7 +20,7 @@
    ./scripts/benchctl ssh alice@cn001
    ```
 
-3. Run one command instead of a shell. The GPUs are simulated: there is no `nvidia-smi` on the nodes, only 8 fake device files.
+3. Run one command instead of a shell. The GPUs are simulated: 8 stand-in device files, and a stand-in `nvidia-smi` whose numbers come from the GPU metrics (on a CPU node it prints the usual no-driver error).
 
    ```bash
    ./scripts/benchctl exec gpu001 -- ls /dev/workbench-gpu0 /dev/workbench-gpu7

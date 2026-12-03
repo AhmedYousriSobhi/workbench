@@ -7,19 +7,14 @@
 ## Do it
 
 ```bash
-./scripts/benchctl up --profile min
-./scripts/benchctl scenario run slurmd-restart-mid-job --trace
-```
-
-Real Slurm is worth its cost for cases a mock cannot reproduce (ADR 0025). These four scenarios start a real job on a
-node and then break something under it, and `--trace` prints what Slurm logged and what the job did at every step.
-
-## Run one
-
-```bash
 ./scripts/benchctl up --profile min                          # first run after an update rebuilds the node image (slurmd-run)
 ./scripts/benchctl scenario run slurmd-restart-mid-job --trace
 ```
+
+Real Slurm is worth its cost for cases a mock cannot reproduce (ADR 0025). The scenarios below start a real job on a
+node and then break something under it, or change a node's state around it, and `--trace` prints what Slurm logged and what the job did at every step.
+
+## The scenarios
 
 | Scenario | What it does | What to learn |
 |---|---|---|
