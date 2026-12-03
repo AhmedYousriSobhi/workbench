@@ -93,7 +93,7 @@ You can skip it. See [the governor](07-governor.md) for what it adds.
 1. **Check the machine** with `scripts/check-machine.sh` (stops with the FAIL lines).
 2. **Tools:** creates `.venv` once and installs the project into it.
 3. **Governor:** uses the system service if it runs, otherwise starts one as you (`BENCHCTL_GOVERNOR`).
-4. **Cluster:** `benchctl up`, which asks the governor to admit the memory first (GV-9), builds only the images whose inputs changed, then starts the services in stages (observability, Slurm core, Slurm services, mocks, optional parts, BMC addresses, nodes, login node) and waits until each answers.
+4. **Cluster:** `benchctl up`, which asks the governor to admit the memory first, builds only the images whose inputs changed, then starts the services in stages (observability, Slurm core, Slurm services, mocks, optional parts, BMC addresses, nodes, login node) and waits until each answers.
 
 Then it starts the web page in the background and prints a one-time login link.
 
