@@ -127,7 +127,7 @@
   <section class="inspector" id="inspector" aria-label="Connections and details">
     <div class="itabs" role="group" aria-label="Show"><button class="btn small" id="it-conn" aria-pressed="true">Connections</button><button class="btn small" id="it-time" aria-pressed="false">Timeline</button><button class="btn small" id="it-run" aria-pressed="false">Run</button></div>
     <div id="ipane-conn" class="ipane">
-    <div class="inspect-empty" id="inspect-empty"><b>How to reach each part</b><p class="small dim">Click a part of the diagram or a node for its details and actions. Credentials are never shown, only the file that holds them.</p><ul class="reach" id="reach"></ul></div>
+    <div class="inspect-empty" id="inspect-empty"><b>How to reach each part</b><p class="small dim">Click a part of the diagram or a node for its details and actions. Credentials are never shown, only the file that holds them.</p><details class="reachfold"><summary id="reach-sum">Addresses and commands</summary><ul class="reach" id="reach"></ul></details></div>
     <div class="focuspane" id="focuspane" hidden></div>
     <div class="blastpane" id="blastpane" role="status" hidden></div>
     <div class="eyepane" id="eyepane" hidden></div>

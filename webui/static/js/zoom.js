@@ -61,8 +61,13 @@ const origin = (el, into) => {
   const a = el.getBoundingClientRect(), b = into.getBoundingClientRect(); return `${Math.round(a.left + a.width / 2 - b.left)}px ${Math.round(a.top + a.height / 2 - b.top)}px`;
 };
 const ALL = () => [...['fleet', 'cluster', 'pool', 'traffic'].map(layerEl), $('tab-nodes')];
-function settle() { for (const el of ALL()) { if (!el) continue; el.getAnimations?.().forEach(a => a.cancel()); el.classList.remove('zout'); for (const p of ['position', 'left', 'top', 'width', 'transform-origin']) el.style.removeProperty(p); } }
+// While a move runs, its panel clips what scales and keeps its height, so nothing paints outside it and the page does not jump.
+function hold(host) { if (!host) return; host.classList.add('zclip'); host.style.minHeight = `${host.offsetHeight}px`; }
+function release() { document.querySelectorAll('.zclip').forEach(h => { h.classList.remove('zclip'); h.style.removeProperty('min-height'); }); }
+function settle() { release(); for (const el of ALL()) { if (!el) continue; el.getAnimations?.().forEach(a => a.cancel()); el.classList.remove('zout'); for (const p of ['position', 'left', 'top', 'width', 'transform-origin']) el.style.removeProperty(p); } }
 const moves = () => !reduced.matches && !!document.body.animate;
+// Issue 1049: a near-1 scale and a fade read as depth without the outgoing layer flying over the sidebar (it was 2.6x).
+export const ZOOM_SCALE = { outIn: 1.08, outOut: 0.94, inIn: 0.94, inOut: 1.06 };
 
 // Inside the infrastructure: Fleet, Cluster and Pool are three layers of one panel; the outgoing one lies over the incoming one while it leaves.
 function transition(from, to, from_el) {
@@ -72,11 +77,12 @@ function transition(from, to, from_el) {
   const o = origin(from_el, inEl);
   const x = outEl.offsetLeft, y = outEl.offsetTop, w = outEl.offsetWidth;
   inEl.hidden = false; inEl.inert = false; outEl.inert = true;
-  outEl.classList.add('zout'); Object.assign(outEl.style, { left: x + 'px', top: y + 'px', width: w + 'px' });
+  hold(outEl.parentElement);
+  outEl.classList.add('zout'); Object.assign(outEl.style, { position: 'absolute', left: x + 'px', top: y + 'px', width: w + 'px' });  // over the incoming layer, out of the flow (it never was: issue 1049)
   inEl.style.transformOrigin = o; outEl.style.transformOrigin = o;
   const opt = { duration: MS, easing: EASE, fill: 'both' };
-  const a = outEl.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: `scale(${dirIn ? 2.6 : 0.35})`, opacity: 0 }], opt);
-  inEl.animate([{ transform: `scale(${dirIn ? 0.4 : 1.8})`, opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], opt);
+  const a = outEl.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: `scale(${dirIn ? ZOOM_SCALE.outIn : ZOOM_SCALE.outOut})`, opacity: 0 }], opt);
+  inEl.animate([{ transform: `scale(${dirIn ? ZOOM_SCALE.inIn : ZOOM_SCALE.inOut})`, opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], opt);
   const done = () => { if (S.zoomTok !== tok) return; settle(); S.zoomHold = false; syncZoom(); };
   a.finished.then(done, () => {}); setTimeout(done, MS + 250);  // a hidden tab may not run the animation: the end state still arrives
 }
@@ -96,13 +102,14 @@ function viaTab(level, o) {
   const swap = () => { if (toTraffic) selectTab('traffic', false); else { setInfra(level, o); selectTab('nodes', false); } syncZoom(); };
   if (!moves()) { swap(); return; }
   const half = MS / 2, opt = { duration: half, easing: EASE, fill: 'forwards' };
+  hold(outEl.parentElement);
   outEl.style.transformOrigin = origin(o.origin, outEl);
-  const out = outEl.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: `scale(${toTraffic ? 2.6 : 0.35})`, opacity: 0 }], opt);
+  const out = outEl.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: `scale(${toTraffic ? ZOOM_SCALE.outIn : ZOOM_SCALE.outOut})`, opacity: 0 }], opt);
   let did = false;
   const arrive = () => {
     if (did || S.zoomTok !== tok) return; did = true; swap(); out.cancel(); outEl.style.removeProperty('transform-origin');
     const inEl = toTraffic ? $('tab-traffic') : $('tab-nodes'); inEl.style.transformOrigin = '50% 30%';
-    inEl.animate([{ transform: `scale(${toTraffic ? 0.4 : 1.8})`, opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: half, easing: EASE }).finished.then(() => inEl.style.removeProperty('transform-origin'), () => {});
+    inEl.animate([{ transform: `scale(${toTraffic ? ZOOM_SCALE.inIn : ZOOM_SCALE.inOut})`, opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: half, easing: EASE }).finished.then(() => { release(); inEl.style.removeProperty('transform-origin'); }, release);
   };
   out.finished.then(arrive, () => {}); setTimeout(arrive, half + 200);
 }
@@ -165,6 +172,9 @@ function onWheel(e) {
 
 export function init() {
   const rail = $('zoomrail'); if (!rail) return;
+  const hdr = document.querySelector('header.top');  // the sticky rail sits just under the sticky header, whatever its height
+  const setHdr = () => { if (hdr) document.documentElement.style.setProperty('--hdr-h', `${hdr.offsetHeight}px`); };
+  setHdr(); window.addEventListener('resize', setHdr);
   rail.querySelectorAll('[data-level]').forEach(b => { b.onclick = () => zoomTo(b.dataset.level, { origin: b }); });
   $('zr-out').onclick = () => zoomStep(-1); $('zr-in').onclick = () => zoomStep(1);
   $('tr-back').onclick = () => zoomTo(S.trReq ? 'traffic' : infraLevel());
