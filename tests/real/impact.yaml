@@ -43,7 +43,7 @@
   tests: [test_lab_real]
 - name: Slurm configuration
   paths: ["benchctl/slurmconf.py", "benchctl/topology.py", "benchctl/qos.py", "scripts/verify.d/**"]
-  tests: [test_topology_real, test_qos_real, test_power_real, test_slurmresilience_real, test_cluster_real, test_stack_real, test_slurmkeys_real, test_compose_real]
+  tests: [test_topology_real, test_qos_real, test_power_real, test_slurmresilience_real, test_cluster_real, test_stack_real, test_slurmkeys_real, test_compose_real, test_native_slurm_real]
 - name: Slurm statistics and workload
   paths: ["benchctl/slurmstats.py", "benchctl/slurmtrace.py", "benchctl/workload.py"]
   tests: [test_gpu_follows_slurm_real, test_scenario_real, test_cluster_real, test_traffic_record_real, test_usersim_real, test_stress_jobs_real]

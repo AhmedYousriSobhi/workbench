@@ -14,6 +14,8 @@
    ./scripts/benchctl preflight --profile std
    ```
 
+   Terminal only for steps 1 and 2: the page has no profile choice, and `start` is what starts the page.
+
 2. Start with the launcher, so the governor runs.
 
    ```bash
@@ -26,6 +28,8 @@
    ./scripts/benchctl status
    ```
 
+   **On the web page:** the top strip shows the level and free memory. Press either chip to open the **Governor** panel: the level and what it means, memory and pressure over two minutes, and *Governor activity*.
+
 4. Ask for a size and read the verdict (the last line starts `fits:` and subtracts what your running cluster already uses). The plan reserves 800 MB for the app under test.
 
    ```bash
@@ -37,6 +41,8 @@
    ```bash
    ./scripts/benchctl plan --cpu-nodes 8 --app-mb 0
    ```
+
+   **On the web page:** **Cluster architecture** → set **CPU nodes** to 8 → read the summary and *Projected memory*. The sheet always counts like `--app-mb 0`, because the page runs next to the app already. It shows **▲ Over budget** when the size does not fit.
 
 ## What the levels mean
 

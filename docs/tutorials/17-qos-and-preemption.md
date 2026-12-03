@@ -20,6 +20,10 @@
 
 ## Steps
 
+`docker exec workbench-slurmctld-1 CMD` runs CMD as root on the head node (the controller). Read-only commands such as `squeue`, `sinfo` and `sacct` also work as `alice` on the login node ([For HPC engineers](../guides/hpc-engineers.md)).
+
+Terminal only: steps 1, 2, 4 and 5. Editing `sim.yaml`, a profile, and Slurm's commands in the controller's container need your shell and Docker; the web page has no Docker access.
+
 1. Start it. Run it again after every change to `sim.yaml` (it takes a few seconds on a running cluster).
 
    ```bash
@@ -36,6 +40,8 @@
    ```bash
    ./scripts/benchctl scenario run preempt-burst
    ```
+
+   **On the web page:** **Test run** → **▶ Play** on the `preempt-burst` card. `gpu001`'s node panel lists the running job ids and users in its *Jobs* row.
 
 4. Read the pending reasons while it runs.
 

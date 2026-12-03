@@ -22,6 +22,8 @@ It holds nothing (OK), `SUSPECT <time>` (seen, waiting) or `FAULT <time>` (drain
 
 ## Steps
 
+Terminal only: steps 1 to 6. The page adds checks from templates only, never a script, and it cannot set a GPU's temperature (its **Overheat (92 °C)** button sets the BMC's). Steps 7 and 8 have web parts.
+
 1. Save the check. A real run uses `confirm_s=600`. The script falls back to that if the parameter is missing.
 
    ```bash
@@ -100,12 +102,16 @@ It holds nothing (OK), `SUSPECT <time>` (seen, waiting) or `FAULT <time>` (drain
    curl -s -X POST 127.0.0.1:9400/sim/inject -d '{"node":"gpu001","temp":92}'
    ```
 
+   **On the web page:** the job only: `gpu001`'s node panel → *Workload* → **Run 1 GPU, 5 min**.
+
 8. Cool it again and remove the check.
 
    ```bash
    curl -s -X POST 127.0.0.1:9400/sim/inject -d '{"node":"gpu001","clear":true}'
    ./scripts/benchctl remove check idle-hot
    ```
+
+   **On the web page:** the removal only: **☰ Menu** → **Health checks** → **✕** on the `idle-hot` row, then confirm.
 
 ## You should see
 

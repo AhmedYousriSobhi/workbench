@@ -14,11 +14,15 @@
    ./scripts/benchctl scenario run slurmd-restart-mid-job --trace
    ```
 
+   **On the web page:** **Test run** → tick **Slurm trace** → **▶ Play** on the `slurmd-restart-mid-job` card. The page shows what the jobs and Slurm's logs did around each step. Its expectations are checked only by the CLI, so it ends with **Passed, with skipped steps**.
+
 2. Restart `slurmctld` under a job (75 s; a CPU job on `cn001` and a GPU job on `gpu001` both stay `RUNNING`).
 
    ```bash
    ./scripts/benchctl scenario run slurmctld-restart-mid-job --trace
    ```
+
+   **On the web page:** the same, with the `slurmctld-restart-mid-job` card.
 
 3. Break one step by hand. The first line prints `cn001: job N submitted for 300 s`; the trace is one JSON document with the job states, the `slurmd` and `slurmstepd` ids and the new log lines. Run it right away: the job may still be `PENDING` for a second or two, so `slurmstepd` can be `none` in the first answer.
 
@@ -28,12 +32,16 @@
    ./scripts/benchctl get trace --node cn001 --since 60
    ```
 
+   **On the web page:** only the first line: `cn001`'s node panel → *Workload* → **Run 1 CPU, 5 min**. The restart and the trace are terminal only.
+
 4. Choose a Slurm release for a new cluster. The first time a release is used it is compiled (minutes); later runs reuse the image (here about 11 s). `slurmctld -V` prints `slurm 25.11.9`.
 
    ```bash
    ./scripts/benchctl up --cpu-nodes 2 --slurm-version 25.11.9
    ./scripts/benchctl exec slurmctld -- slurmctld -V
    ```
+
+   Terminal only for steps 4 to 6: the page has no Slurm version choice, `slurm-upgrade-mid-job` runs only 2 of its 6 steps from the page, and it cannot cancel jobs.
 
 5. Upgrade in place under a job. The scenario needs the accounting part, four CPU nodes, two GPU nodes and the older release, or it stops with `invalid: ... sim.yaml has 2 cpu node(s)`. Start that first. The run takes 120 s and ends with `scenario passed`. Afterwards the cluster runs 26.05.5 (`slurmctld -V`); to repeat, run the `up` line again.
 
