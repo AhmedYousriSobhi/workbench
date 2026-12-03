@@ -8,6 +8,7 @@ import uuid
 from pathlib import Path
 
 import pytest
+from helpers import governor_log, signals
 
 from governor.executors import CGROUP_ROOT, Executor, discover_docker
 from governor.memlock import MitigationPath
@@ -109,10 +110,11 @@ def test_real_governor_process_end_to_end(container, tmp_path):
     """Real governor process: driven L0 -> L4 via a signals file, stops the real container."""
     sig = tmp_path / "sig.json"
     sock = tmp_path / "gov.sock"
-    sig.write_text(json.dumps({"mem_available": 4 * 1024**3, "psi_some": 0, "psi_full": 0}))
-    gov = subprocess.Popen(
-        [sys.executable, "-m", "governor", "--signals-file", str(sig), "--socket", str(sock),
-         "--interval", "0.2"], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    signals(sig, 4)
+    with governor_log(tmp_path) as log:
+        gov = subprocess.Popen(
+            [sys.executable, "-m", "governor", "--signals-file", str(sig), "--socket", str(sock),
+             "--interval", "0.2"], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=log)
     try:
         assert wait_for(sock.exists)
 
@@ -125,7 +127,7 @@ def test_real_governor_process_end_to_end(container, tmp_path):
         st = ask({"cmd": "status"})
         assert st["level"] == 0 and container in st["groups"] and not st["dry_run"]
         assert running(container)
-        sig.write_text(json.dumps({"mem_available": 4 * 1024**3, "psi_some": 40, "psi_full": 9}))
+        signals(sig, 4, some=40, full=9)
         assert wait_for(lambda: ask({"cmd": "status"})["level"] == 4)
         assert wait_for(lambda: not running(container))
         audit = ask({"cmd": "status"})["audit"]
@@ -141,7 +143,7 @@ def test_real_governor_flags_privileged_container_then_resolves(tmp_path):
     """The live watchdog reports an over-privileged sim container and clears it once removed."""
     sig = tmp_path / "sig.json"
     sock = tmp_path / "gov.sock"
-    sig.write_text(json.dumps({"mem_available": 8 * 1024**3, "psi_some": 0, "psi_full": 0}))
+    signals(sig, 8)
     clean, bad = (f"workbench-test-{uuid.uuid4().hex[:6]}" for _ in range(2))
 
     def start(name, *extra):
@@ -150,10 +152,10 @@ def test_real_governor_flags_privileged_container_then_resolves(tmp_path):
                        check=True, capture_output=True)
 
     start(clean)
-    gov = subprocess.Popen(
-        [sys.executable, "-m", "governor", "--dry-run", "--signals-file", str(sig), "--socket", str(sock),
-         "--interval", "0.2", "--watch-interval", "0.5"], cwd=ROOT, stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE)
+    with governor_log(tmp_path) as log:
+        gov = subprocess.Popen(
+            [sys.executable, "-m", "governor", "--dry-run", "--signals-file", str(sig), "--socket", str(sock),
+             "--interval", "0.2", "--watch-interval", "0.5"], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=log)
     try:
         assert wait_for(sock.exists)
 
@@ -178,12 +180,13 @@ def test_real_governor_flags_privileged_container_then_resolves(tmp_path):
 
 def _gov(tmp_path, *extra, env=None):
     sig, sock = tmp_path / "sig.json", tmp_path / "gov.sock"
-    sig.write_text(json.dumps({"mem_available": 8 * 1024**3, "psi_some": 0, "psi_full": 0}))
+    signals(sig, 8)
     import os
-    proc = subprocess.Popen(
-        [sys.executable, "-m", "governor", "--signals-file", str(sig), "--socket", str(sock),
-         "--interval", "0.2", *extra], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-        env={**os.environ, **(env or {})})
+    with governor_log(tmp_path) as log:
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "governor", "--signals-file", str(sig), "--socket", str(sock),
+             "--interval", "0.2", *extra], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=log,
+            env={**os.environ, **(env or {})})
     assert wait_for(sock.exists)
     return proc, sig, sock
 
@@ -204,10 +207,11 @@ def test_real_container_started_after_governor_is_governed(tmp_path):
         subprocess.run(["docker", "run", "-d", "--rm", "--name", late, "--label", "workbench.class=P4",
                         "--memory", "30m", "busybox", "sleep", "300"], check=True, capture_output=True)
         assert wait_for(lambda: late in _ask(sock, {"cmd": "status"})["groups"])
-        sig.write_text(json.dumps({"mem_available": 4 * 1024**3, "psi_some": 40, "psi_full": 9}))
-        assert wait_for(lambda: not running(late), timeout=30)
+        signals(sig, 4, some=40, full=9)
+        assert wait_for(lambda: not running(late), timeout=30), \
+            f"not stopped; governor exit code {gov.poll()}; its log ends: {(tmp_path / 'governor.log').read_text()[-1500:]}"
         subprocess.run(["docker", "rm", "-f", late], capture_output=True, check=False)
-        sig.write_text(json.dumps({"mem_available": 8 * 1024**3, "psi_some": 0, "psi_full": 0}))
+        signals(sig, 8)
     finally:
         gov.terminate()
         gov.wait(timeout=10)
@@ -238,13 +242,14 @@ def test_real_governor_posts_annotations_with_token(tmp_path):
                           "--grafana-url", f"http://127.0.0.1:{srv.server_port}",
                           env={"WORKBENCH_GRAFANA_TOKEN": "sekret-test-token"})
     try:
-        sig.write_text(json.dumps({"mem_available": int(1.5 * 1024**3), "psi_some": 0, "psi_full": 0}))
+        signals(sig, 1.5)
         assert wait_for(lambda: any("L0 -> L1" in g["text"] for g in got))
         first = got[0]
         assert first["path"] == "/api/annotations" and first["auth"] == "Bearer sekret-test-token"
         assert "governor" in first["tags"]
     finally:
         gov.terminate()
-        _, err = gov.communicate(timeout=10)
+        gov.wait(timeout=10)
+        err = (tmp_path / "governor.log").read_bytes()
         srv.shutdown()
     assert b"sekret-test-token" not in err  # the token never reaches the log
