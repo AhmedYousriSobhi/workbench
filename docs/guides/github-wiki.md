@@ -35,6 +35,15 @@ To look at the result without publishing:
 python scripts/sync_wiki.py --out /tmp/wiki-preview
 ```
 
+## When the web page changes
+
+The manual, the tutorials and the guides describe the web page in words and in screenshots, and the wiki copies both. A change to the page's look, a label, a button or a tab makes them stale without any test failing. So with every such change:
+
+1. Find the pages that mention it: `grep -rn "LABEL" docs/` for each renamed or moved label, button or tab.
+2. Update the words, including each tutorial's **On the web page** steps.
+3. Regenerate the screenshots: `.venv/bin/python scripts/doc_shots.py`, then commit only the images of what changed.
+4. Check the in-page help shows the change (`/help/`), then publish the wiki (it is published when a release merges to `main`, or by hand as above).
+
 ## What you get
 
 | In the wiki | From |
