@@ -14,7 +14,7 @@ workbench is a simulated HPC and AI cluster that runs on one 16 GB Ubuntu workst
 - **Not sure?** [Pick your role](../guides/start-here.md), or browse [all tutorials](../tutorials/README.md).
 
 > [!TIP]
-> Short on time? [Getting started](../guides/getting-started.md) has the commands only, no explanations.
+> Short on time? Start with the three commands at the top of [Getting started](../guides/getting-started.md#quickest-way).
 
 ## The chapters
 
