@@ -15,6 +15,15 @@ from pathlib import Path
 GROUPS = [("manual", "Manual"), ("tutorials", "Tutorials"), ("guides", "Guides"), ("architecture", "Architecture"), ("adr", "Decisions (ADR)"), ("agents", "For AI agents")]
 IMAGES = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"}
 SKIP = {"measurements", "assets", "legacy-lab-reuse.md"}
+OPEN = {"Manual"}  # the group shown open on a page outside every group (search); otherwise only the current page's group (#1037)
+READ_IN_ORDER = {"Manual", "Tutorials"}  # groups whose pages end with Previous / Next links
+# group -> (icon, what kind of page it holds): the sidebar tells a tutorial (one task, step by step, timed) from a guide
+# (one topic, read as needed) in words, not by colour alone (#1037)
+GROUP_INFO = {
+    "Manual": ("📘", "Read in order"), "Tutorials": ("🎯", "One task, step by step"), "Guides": ("🧭", "One topic in depth"),
+    "Architecture": ("🏛️", "How it is built"), "Decisions (ADR)": ("⚖️", "Why it is built this way"), "For AI agents": ("🤖", "Drive it from code"),
+}
+MINUTES = re.compile(r"^\*\*You will:\*\*.*?\b[Aa]bout (\d+) minutes", re.MULTILINE)
 
 
 ALERTS = {  # kind: (icon, label); the label is text, so the kind never depends on colour or icon alone
@@ -42,7 +51,7 @@ class Wiki:
         if not path.is_relative_to(self.docs) or path.suffix != suffix or not path.is_file():
             raise WikiError(rel)
         parts = path.relative_to(self.docs).parts
-        if parts[0] in SKIP and not (parts[0] == "assets" and len(parts) > 2 and parts[1] in ("art", "snapshots")):  # generated images only
+        if parts[0] in SKIP and not (parts[0] == "assets" and len(parts) > 2 and parts[1] in ("art", "snapshots", "palette")):  # generated images only
             raise WikiError(rel)
         return path
 
@@ -67,10 +76,19 @@ class Wiki:
         for folder, label in GROUPS:
             files = sorted((self.docs / folder).glob("*.md"), key=lambda p: (p.stem != "README", p.name))
             if files:
-                out.append((label, [(f"{folder}/{p.stem}", self.title(p) if p.stem != "README" else "Start here") for p in files]))
+                readme = "Start here" if folder == "manual" else "Overview"  # one "Start here" in the sidebar (#1037)
+                out.append((label, [(f"{folder}/{p.stem}", self.title(p) if p.stem != "README" else readme) for p in files]))
         return out
 
     # --- search -----------------------------------------------------------------------------------------------------
+    def minutes(self, slug: str) -> int | None:
+        """A tutorial's duration from its "**You will:** ... About N minutes" line, or None."""
+        try:
+            m = MINUTES.search(self.page_path(slug).read_text(encoding="utf-8"))
+        except WikiError:
+            return None
+        return int(m.group(1)) if m else None
+
     def search(self, query: str, limit: int = 30) -> list[dict]:
         words = [w for w in query.lower().split() if w]
         if not words:
@@ -116,10 +134,14 @@ class Wiki:
         codes: list[str] = []
 
         def stash(m: re.Match) -> str:
-            codes.append(f"<code>{esc(m.group(1))}</code>")
+            body = m.group(2)
+            if len(body) > 2 and body[0] == " " and body[-1] == " ":  # ``` `` `x` `` ```: one space each side is padding
+                body = body[1:-1]
+            codes.append(f"<code>{esc(body)}</code>")
             return f"\x00{len(codes) - 1}\x00"
 
-        text = re.sub(r"`([^`]+)`", stash, text)
+        # a code span opens with N backticks and closes with exactly N (CommonMark), so ```` ```mermaid ```` shows ```mermaid
+        text = re.sub(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", stash, text)
         text = esc(text)
 
         def image(m: re.Match) -> str:
@@ -222,6 +244,8 @@ class Wiki:
                 flush()
                 out.append("</div>")
                 centered.pop()
+            elif re.fullmatch(r"\s*<!--.*-->\s*", line):  # an HTML comment line: hidden, as on GitHub
+                flush()
             elif m := re.fullmatch(r"\s*<details>\s*(?:<summary>(.*)</summary>)?\s*", line):
                 flush()
                 details += 1
@@ -254,16 +278,49 @@ class Wiki:
             elif re.match(r"^\s*([-*]|\d+\.)\s+", line):
                 flush()
                 ordered = bool(re.match(r"^\s*\d+\.", line))
-                items: list[str] = []
-                while i < len(lines) and (m := re.match(r"^\s*(?:[-*]|\d+\.)\s+(.*)$", lines[i]) or re.match(r"^\s{2,}(\S.*)$", lines[i])):
-                    if re.match(r"^\s*(?:[-*]|\d+\.)\s+", lines[i]):
-                        items.append(m.group(1))
-                    else:  # a wrapped continuation line
-                        items[-1] += " " + m.group(1)
+                marker = re.compile(r"^\s*\d+\.\s+(.*)$" if ordered else r"^\s*[-*]\s+(.*)$")
+                # an item is a list of parts: ["text", str] or ["html", str]; a fenced block indented under an item and
+                # blank lines between items stay in the list, so numbered steps with their commands are one list (#1037)
+                items: list[list[list[str]]] = []
+                while i < len(lines):
+                    cur = lines[i]
+                    if m := marker.match(cur):
+                        items.append([["text", m.group(1)]])
+                    elif (fence := re.match(r"^(\s{2,})```(\S*)\s*$", cur)) and items:
+                        pad, lang, code = len(fence.group(1)), fence.group(2), []
+                        i += 1
+                        while i < len(lines) and not lines[i].strip().startswith("```"):
+                            code.append(lines[i][pad:] if lines[i][:pad].strip() == "" else lines[i].lstrip())
+                            i += 1
+                        items[-1].append(["html", f'<pre class="code"><code data-lang="{esc(lang)}">{esc(chr(10).join(code))}</code></pre>'])
+                    elif (m := re.match(r"^\s{2,}(\S.*)$", cur)) and items:  # a wrapped continuation line
+                        if items[-1][-1][0] == "text":
+                            items[-1][-1][1] += " " + m.group(1)
+                        else:
+                            items[-1].append(["text", m.group(1)])
+                    elif not cur.strip():  # a blank line: the list goes on only if the next line is its item or indented
+                        j = i + 1
+                        while j < len(lines) and not lines[j].strip():
+                            j += 1
+                        if j < len(lines) and (marker.match(lines[j]) or re.match(r"^\s{2,}\S", lines[j])):
+                            i = j
+                            continue
+                        break
+                    else:
+                        break
                     i += 1
                 i -= 1
+
+                def li(parts: list[list[str]]) -> str:
+                    html, first = [], True
+                    for kind, val in parts:
+                        html.append(val if kind == "html" else (self.inline(val, page) if first else f"<p>{self.inline(val, page)}</p>"))
+                        first = False
+                    return "<li>" + "".join(html) + "</li>"
+
                 tag = "ol" if ordered else "ul"
-                out.append(f"<{tag}>" + "".join(f"<li>{self.inline(t, page)}</li>" for t in items) + f"</{tag}>")
+                n = int(re.match(r"^\s*(\d+)", line).group(1)) if ordered else 1
+                out.append(f"<{tag}{f' start={n}' if n != 1 else ''}>" + "".join(li(t) for t in items) + f"</{tag}>")
             elif line.startswith(">"):
                 flush()
                 alert = ALERT_RE.match(line)
@@ -304,14 +361,46 @@ class Wiki:
 STYLE = (Path(__file__).parent / "static" / "help.css").read_text()  # served at /static/help.css; no inline style (#525, ADR 0047)
 
 
+def neighbours(groups: list[tuple[str, list[tuple[str, str]]]], current: str) -> str:
+    """Previous / Next links at the end of a manual chapter or tutorial, in sidebar order."""
+    for label, items in groups:
+        slugs = [s for s, _ in items]
+        if label in READ_IN_ORDER and current in slugs:
+            i = slugs.index(current)
+            prev = f'<a class="prev" href="/help/{esc(items[i - 1][0])}" rel="prev">← {esc(items[i - 1][1])}</a>' if i else "<span></span>"
+            nxt = (f'<a class="next" href="/help/{esc(items[i + 1][0])}" rel="next">{esc(items[i + 1][1])} →</a>'
+                   if i + 1 < len(items) else "")
+            return f'<nav class="pager" aria-label="{esc(label)}: previous and next page">{prev}{nxt}</nav>'
+    return ""
+
+
 def page(wiki: Wiki, title: str, body: str, current: str = "", query: str = "") -> str:
+    groups = wiki.nav()
+    here_group = any(s == current for _, items in groups for s, _ in items)  # only the current page's group opens; none: Manual (#1037)
+
+    def entry(label: str, slug: str, t: str) -> str:
+        here = " aria-current=page" if slug == current else ""
+        m = re.match(r"(\d+)\.\s+(.*)", t)
+        if label != "Tutorials" or not m:
+            return f'<a href="/help/{esc(slug)}"{here}>{esc(t)}</a>'
+        mins = wiki.minutes(slug)  # a tutorial: its number as a step badge, its title, its duration
+        dur = f'<span class="dur">{mins} min</span>' if mins else ""
+        return (f'<a class="tut" href="/help/{esc(slug)}"{here}><span class="step">{esc(m.group(1))}</span>'
+                f'<span class="t">{esc(m.group(2))}</span>{dur}</a>')
+
+    def head(label: str, n: int) -> str:
+        icon, hint = GROUP_INFO.get(label, ("", ""))
+        return (f'<summary><span class="gicon" aria-hidden="true">{icon}</span><span class="glabel"><span>{esc(label)}</span>'
+                f'{f"<small>{esc(hint)}</small>" if hint else ""}</span> <span class="count">{n}</span></summary>')
+
     nav = "".join(
-        f"<h2>{esc(label)}</h2>" + "".join(
-            f'<a href="/help/{esc(slug)}"{" aria-current=page" if slug == current else ""}>{esc(t)}</a>' for slug, t in items)
-        for label, items in wiki.nav())
+        f"<details{' open' if any(s == current for s, _ in items) or (label in OPEN and not here_group) else ''}"
+        f' data-group="{esc(label.split()[0].lower())}">' + head(label, len(items))
+        + "".join(entry(label, slug, t) for slug, t in items) + "</details>"
+        for label, items in groups)
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(title)} · workbench help</title><link rel="stylesheet" href="/static/tokens.css"><link rel="stylesheet" href="/static/help.css"></head><body>
 <a class="skip" href="#content">Skip to content</a>
-<header class="top"><a class="back" href="/">← Dashboard</a><strong>workbench help</strong>
+<header class="top"><a class="back" href="/">← Dashboard</a><strong><a class="home" href="/help/">workbench help</a></strong>
 <form class="search" action="/help/search" method="get" role="search"><input type="search" name="q" value="{esc(query)}" aria-label="Search the help" placeholder="Search the help"><button type="submit">Search</button></form></header>
-<div class="wrap"><nav class="side" aria-label="Help pages">{nav}</nav><article id="content" tabindex="-1">{body}</article></div></body></html>"""
+<div class="wrap"><nav class="side" aria-label="Help pages">{nav}</nav><article id="content" tabindex="-1">{body}{neighbours(groups, current)}</article></div></body></html>"""

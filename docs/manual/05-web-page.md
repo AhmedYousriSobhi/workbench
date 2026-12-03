@@ -710,6 +710,10 @@ If the cluster is down, the page shows one notice and one *Needs attention* entr
 
 **? Help** in the header opens this manual, the guides, the architecture notes and the decisions as linked pages at `/help/`. It has a sidebar, a search box and **← Dashboard** to go back. It needs the same login as the page.
 
+The help opens on **What do you want to do?**, a short list of common tasks. In the sidebar, Manual and Tutorials are open; click Guides, Architecture, Decisions or For AI agents to unfold them.
+
+Each sidebar group says what it holds. A tutorial is one task, step by step, shown with its step number and how long it takes. A guide is one topic in depth. Each manual chapter and tutorial ends with **Previous** and **Next** links.
+
 Start with [Which command do I use?](11-which-command.md) when the commands are new.
 
 ![The help pages: the manual's sidebar on the left and the "Which command do I use?" table on the right](img/web-help-light.png)
