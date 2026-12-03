@@ -118,6 +118,11 @@ def test_an_xid_becomes_one_ticket_a_repeat_comments_and_the_clear_resolves_it(l
     assert t["fields"]["summary"] == "[ALERT] GpuXidCritical on gpu001"
     assert {"alert", LABEL} <= set(t["fields"]["labels"])
     assert get(f"{AM}/api/v2/alerts") is not None
+    from webui import cluster
+
+    # the page's Needs attention reads the same alert from Alertmanager (issue 1017)
+    page = lambda: cluster.Cluster(yaml.safe_load((ROOT / "sim.yaml").read_text())).alerts() or []
+    assert any(a["name"] == "GpuXidCritical" and "gpu001" in a["nodes"] and a["severity"] == "page" for a in page()), page()
     post(f"{EXPORTER}/sim/inject", {"node": "gpu001", "clear": True})
     assert wait_for(lambda: any("resolved" in c for c in comments(t["key"])), timeout=180), comments(t["key"])
     assert len(tickets()) == 1  # still one ticket: the resolve commented, it opened nothing

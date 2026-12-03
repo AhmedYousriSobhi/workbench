@@ -81,7 +81,7 @@
   paths: ["benchctl/slurmconf.py", "observability/dashboards/slurm-overview.json", "benchctl/lab_prom.py"]
   tests: [test_slurm_metrics_real]
 - name: alerting
-  paths: ["compose/observability.yml", "components/jira-mock/**", "benchctl/alerts.py"]
+  paths: ["compose/observability.yml", "components/jira-mock/**", "benchctl/alerts.py", "webui/cluster.py"]
   tests: [test_alerting_real]
 - name: agent interface
   paths: ["benchctl/agentverbs.py", "benchctl/faultstate.py", "benchctl/wait.py", "benchctl/alerts.py", "benchctl/mcp_server.py", "benchctl/agents.py", "benchctl/contract.py"]

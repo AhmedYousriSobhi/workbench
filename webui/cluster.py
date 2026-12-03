@@ -21,6 +21,9 @@ REAL_GPU = "http://127.0.0.1:9403"  # the real card's exporter (benchctl/real_gp
 DCGM_REAL = "http://127.0.0.1:9402"  # the real DCGM exporter (benchctl/dcgm.py PORT); a service only when the dcgm part is built
 JIRA_REAL = "http://127.0.0.1:8083"  # the real Jira's /status (benchctl/jira_real.py PORT); a service only when the part is built
 TELEPORT = "http://127.0.0.1:3434"  # Teleport's diagnostics endpoint (benchctl/teleport.py DIAG_PORT); a service only when the part is built
+PROMETHEUS, ALERTMANAGER = "http://127.0.0.1:9090", "http://127.0.0.1:9093"  # the monitoring core (C-7); read-only, no Docker (W-3)
+ALERTS_ACTIVE = "/api/v2/alerts?active=true&silenced=false&inhibited=false"
+SEVERITY_RANK = {"page": 0, "critical": 0, "warning": 1}  # the default rules use page and warning (observability/rules.yml)
 HOT_C = 90.0
 # action -> (label, only for gpu nodes, steps as (target, do-template))
 ACTIONS = {
@@ -231,6 +234,32 @@ class Cluster:
         return [{"key": i["key"], "summary": i["fields"].get("summary", ""), "status": (i["fields"].get("status") or {}).get("name", ""),
                  "priority": (i["fields"].get("priority") or {}).get("name", "")} for i in got["issues"]]
 
+    def alerts(self) -> list[dict] | None:
+        """The firing alerts, one entry per alert name (issue 1017): [{name, severity, nodes, count}], worst severity first.
+
+        Read from Alertmanager (what reaches Jira, after silences and inhibition). None, not [], when Prometheus or Alertmanager does not
+        answer: with Prometheus off nothing evaluates the rules, and Alertmanager may still hold alerts until they time out (W-10)."""
+        if self._try(f"{PROMETHEUS}/-/ready") is None:
+            return None
+        got = self._try(f"{ALERTMANAGER}{ALERTS_ACTIVE}")
+        if not isinstance(got, list):
+            return None
+        by: dict[str, dict] = {}
+        for a in got:
+            if not isinstance(a, dict) or (a.get("status") or {}).get("state", "active") != "active":
+                continue
+            lab = a.get("labels") or {}
+            e = by.setdefault(lab.get("alertname", "unnamed"), {"name": lab.get("alertname", "unnamed"), "severity": lab.get("severity", "warning"),
+                                                                "nodes": set(), "count": 0})
+            e["count"] += 1
+            if SEVERITY_RANK.get(lab.get("severity"), 2) < SEVERITY_RANK.get(e["severity"], 2):
+                e["severity"] = lab["severity"]
+            where = lab.get("node") or lab.get("instance")
+            if where:
+                e["nodes"].add(where.split(":")[0])
+        rows = [{**e, "nodes": sorted(e["nodes"])} for e in by.values()]
+        return sorted(rows, key=lambda e: (SEVERITY_RANK.get(e["severity"], 2), e["name"]))
+
     def snapshot(self) -> dict:
         """{"services": {name: bool}, "nodes": [...]}: one pass over the mocks.
 
@@ -285,7 +314,7 @@ class Cluster:
                 row["state"], row["label"] = merge_k8s_state((api["state"], api["label"]), classify(row))
                 rows.append(row)
         return {"services": dict(zip(names, up, strict=True)), "nodes": rows, "logins": [{**lg, "up": self.probe(lg["ip"])} if lg.get("ip") else lg for lg in saved_logins(self.sim)],
-                "actions": [{"id": a, "label": v[0], "gpu_only": v[1]} for a, v in ACTIONS.items()]}
+                "actions": [{"id": a, "label": v[0], "gpu_only": v[1]} for a, v in ACTIONS.items()], "alerts": self.alerts()}
 
     def act(self, node: str, action: str) -> list[dict]:
         """Apply a fault action to one node; returns each step's outcome. Raises ActionError for bad input."""

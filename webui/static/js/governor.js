@@ -21,6 +21,7 @@ export function paintAttention() {
   const items = attentionItems(S.lastGov, S.lastCl, LEVELS);
   $('attn').innerHTML = items.length ? items.map(i => `<li><span class="ic ${i.kind}" aria-hidden="true">${i.icon}</span><span>${esc(i.text)}</span></li>`).join('')
     : '<li><span class="ic good" aria-hidden="true">✓</span><span>All clear. Nothing needs you right now.</span></li>';
+  $('attn-h').textContent = items.length > 1 ? `Needs attention (${items.length})` : 'Needs attention';  // the band is one row wide; the count says when more scroll inside it
   const clear = !items.length;  // B5 (#861): all clear is a tick chip in the strip; the band is only there when something needs you
   $('attn').closest('.subbar').hidden = clear; $('c-attn').hidden = !clear;
   if (clear) setChip('c-attn', 'good', '✓', 'All clear');
