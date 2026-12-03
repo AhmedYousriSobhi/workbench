@@ -24,9 +24,17 @@ export function attentionItems(gov, cl, levelNames) {
     else {
       down.forEach(k => items.push({ kind: 'bad', icon: '✗', text: `Service ${k} is not answering.` }));
       cl.nodes.filter(n => n.state !== 'ok').forEach(n => items.push({ kind: n.state === 'fault' ? 'bad' : 'warn', icon: n.state === 'fault' ? '✗' : '▲', text: `${n.name}: ${n.label}`, node: n.name }));
+      (cl.alerts || []).forEach(a => items.push(alertItem(a)));  // null while Prometheus or Alertmanager is off: nothing shown (W-10, issue 1017)
     }
   }
   return items;
+}
+
+// one firing alert name (the backend groups Alertmanager's alerts by name) -> one line; a paging alert is bad, any other a warning
+export function alertItem(a) {
+  const bad = a.severity === 'page' || a.severity === 'critical', shown = (a.nodes || []).slice(0, 4), more = (a.nodes || []).length - shown.length;
+  const where = shown.length ? ` on ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}` : a.count > 1 ? ` (${a.count} times)` : '';
+  return { kind: bad ? 'bad' : 'warn', icon: bad ? '✗' : '▲', text: `Alert ${a.name} is firing${where}.`, alert: a.name };
 }
 
 // one node -> the card: name, kind line, state (icon + words), a load bar only when measured, one detail line

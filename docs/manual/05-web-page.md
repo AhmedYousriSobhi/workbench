@@ -34,7 +34,7 @@ By hand: `.venv/bin/python -m webui [port]` serves the page on `127.0.0.1:8088` 
 | **View choice** | under the nav on Infrastructure: **All** (diagram and node list), **Topology** (diagram only, wider) or **Nodes** (list and details only); remembered in this browser |
 | **Left nav** | the workspaces: **Overview**, **Test run**, **Topology** (the Infrastructure diagram), **Traffic & Communication** |
 | **Top strip** | governor level, free memory, healthy services and nodes, the running scenario; then **☰ Menu**, help and the theme switch |
-| **Tabs and Needs attention** | the tabs *Nodes* and *Connections*, and one slim bar with every item that needs you. When nothing needs you there is no bar: the top strip shows a **✓ All clear** chip |
+| **Tabs and Needs attention** | the tabs *Nodes* and *Connections*, and one slim bar with every item that needs you, including one line per firing Prometheus alert (its name and nodes, as Alertmanager has it). The bar is one row: its heading counts the items and the rest scroll inside it; *Overview* lists them all. When nothing needs you there is no bar: the top strip shows a **✓ All clear** chip |
 
 The **stage** on Infrastructure has three areas that fill the window:
 - **Left:** the **Infrastructure architecture**. Clients are across the top, the access layer under them, the cluster nodes below that and the services in a column at the right.
