@@ -34,6 +34,22 @@
    ./scripts/benchctl down
    ```
 
+## On the web page
+
+The **Cluster architecture** sheet does steps 1 to 4 with steppers instead of flags. It needs the page, which runs with a cluster: `./scripts/benchctl start`, then `./scripts/benchctl open`.
+
+1. Press **Cluster architecture** in the left navigation.
+2. Under **Slurm cluster**, set **CPU nodes** to 2 and **GPU nodes** to 4 with − and +.
+3. Under **Optional parts**, check that **Jira** is ticked (group *ticketing*).
+4. Read the summary: the memory needed against free memory, or **▲ Over budget** and by how much. **Review changes** lists what would be added and removed.
+5. Press **Apply to the running workbench**, then **Confirm: rebuild now** within 8 s. **Progress** lists each stage.
+6. To change the size later, change the numbers and apply again.
+
+- **Command for a terminal** shows the matching `benchctl up` line.
+- The sheet counts nothing for the app under test, like `plan --app-mb 0` ([tutorial 10](10-keep-your-machine-safe.md)), so its figure is lower than plain `plan`.
+- Apply is hidden while the size does not fit; the governor still decides at Apply.
+- Terminal only: step 5 (`down`) and the presets below. The page cannot stop the cluster, and the sheet has no profile choice.
+
 ## Presets instead
 
 - `min`: everyday testing of a client.
