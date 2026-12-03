@@ -272,9 +272,13 @@ class Wiki:
                     rows.append(cells(lines[i]))
                     i += 1
                 i -= 1
-                th = "".join(f"<th>{self.inline(c.replace(chr(1), '|'), page)}</th>" for c in head)
-                body = "".join("<tr>" + "".join(f"<td>{self.inline(c.replace(chr(1), '|'), page)}</td>" for c in r) + "</tr>" for r in rows)
-                out.append(f'<div class="tablewrap"><table><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div>')
+                cell = lambda c: self.inline(c.replace(chr(1), "|"), page)
+                if heavy(head, rows):
+                    out.append(cards(head, rows, cell))
+                else:
+                    th = "".join(f"<th>{cell(c)}</th>" for c in head)
+                    body = "".join("<tr>" + "".join(f"<td>{cell(c)}</td>" for c in r) + "</tr>" for r in rows)
+                    out.append(f'<div class="tablewrap"><table><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div>')
             elif re.match(r"^\s*([-*]|\d+\.)\s+", line):
                 flush()
                 ordered = bool(re.match(r"^\s*\d+\.", line))
@@ -356,6 +360,42 @@ class Wiki:
         flush()
         out += ["</div>"] * len(centered) + ["</details>"] * details
         return self.title(path), "\n".join(out)
+
+
+CARD_WORDS = 20  # a table with a cell longer than this reads better as cards: one block per row (#1045)
+CARD_SIGNATURE = 30  # ... or with a first-column command signature longer than this many characters
+
+
+def _words(cell: str) -> int:
+    return len(re.sub(r"`[^`]*`", "x", cell).split())
+
+
+def heavy(head: list[str], rows: list[list[str]]) -> bool:
+    """A table of prose (a long cell) or of long command signatures; short comparison tables stay tables."""
+    if len(head) < 2 or not rows:
+        return False
+    long_cell = any(_words(c) > CARD_WORDS for r in rows for c in r)
+    signature = any(r and re.fullmatch(r"`[^`]+`(\s*/\s*`[^`]+`)*", r[0]) and len(r[0]) > CARD_SIGNATURE for r in rows)
+    return long_cell or signature
+
+
+def cards(head: list[str], rows: list[list[str]], cell) -> str:
+    """Rows as a description list: the first cell is the title (with a short Ref/# cell before it joined in), each other
+    non-empty cell a labelled line; with two columns the second needs no label."""
+    lead = 2 if len(head) > 2 and head[0].strip().lower() in ("ref", "#", "id") else 1
+    items = []
+    for r in rows:
+        r = r + [""] * (len(head) - len(r))
+        title = " ".join(cell(c) for c in r[:lead] if c)
+        body = []
+        for h, c in zip(head[lead:], r[lead:]):
+            if c.strip():
+                label = "" if len(head) - lead == 1 else f'<span class="ck">{cell(h)}</span> '
+                body.append(f"<dd>{label}{cell(c)}</dd>")
+        prose = " class=\"prose\"" if _words(r[0]) > 12 else ""  # a sentence as the title: not all in bold
+        items.append(f'<div class="card"><dt{prose}>{title}</dt>{"".join(body)}</div>')
+    caption = " · ".join(cell(h) for h in head[:lead])
+    return f'<dl class="cards" aria-label="{esc(re.sub(r"<[^>]+>", "", caption))}">{"".join(items)}</dl>'
 
 
 STYLE = (Path(__file__).parent / "static" / "help.css").read_text()  # served at /static/help.css; no inline style (#525, ADR 0047)

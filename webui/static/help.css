@@ -40,3 +40,7 @@ nav.side a.tut{display:flex;align-items:center;gap:8px}nav.side a.tut .t{flex:1;
 nav.side a.tut .step{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:1.5rem;height:1.5rem;padding:0 4px;border-radius:999px;border:1px solid var(--line-strong);font-size:0.75rem;font-weight:700}
 nav.side a.tut .dur{flex:none;font-size:0.75rem;color:var(--dim)}nav.side a.tut[aria-current=page] .dur{color:var(--on-accent)}nav.side a.tut[aria-current=page] .step{border-color:var(--on-accent)}
 nav.side details[data-group=guides] a{border-left:3px solid var(--line);border-radius:0 6px 6px 0;margin:2px 0}
+dl.cards{display:flex;flex-direction:column;gap:10px;margin:12px 0}dl.cards .card{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--bg)}
+dl.cards dt{font-weight:600;margin:0 0 4px;overflow-wrap:anywhere}dl.cards dt code{font-size:0.8125rem;white-space:pre-wrap;word-break:break-word}
+dl.cards dd{margin:4px 0 0}dl.cards .ck{font-weight:600;color:var(--dim)}dl.cards .ck::after{content:":"}
+dl.cards dt.prose{font-weight:500}
