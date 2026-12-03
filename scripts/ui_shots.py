@@ -667,6 +667,35 @@ def check_stack_down(browser, base_url: str, ui_token: str, vp: str, size: tuple
     return bad
 
 
+def check_help_map(browser, base_url: str, ui_token: str, vp: str, size: tuple[int, int], scheme: str, shot: str) -> list[str]:
+    """The help's cluster map (issue 1043): tiles from chapter 1's table, a click and the keyboard fill the panel, no console
+    error, no sideways scroll, every tile at least 40 px tall."""
+    bad, errs = [], []
+    pg = browser.new_page(viewport={"width": size[0], "height": size[1]}, color_scheme=scheme)
+    pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
+    pg.on("pageerror", lambda e: errs.append(str(e)))
+    pg.goto(login_url(base_url, ui_token))
+    pg.goto(base_url + "/help/manual/01-what-it-is")
+    pg.wait_for_selector(".cmap-tile", timeout=15000)
+    if pg.locator(".cmap-tile").count() < 10:
+        bad.append(f"help map ({vp} {scheme}): fewer than 10 tiles")
+    if pg.evaluate("Math.min(...[...document.querySelectorAll('.cmap-tile')].map(b => b.getBoundingClientRect().height))") < 40:
+        bad.append(f"help map ({vp} {scheme}): a tile is under 40 px tall")
+    pg.locator(".cmap-tile").first.click()
+    if "Where you reach it" not in pg.locator(".cmap-detail").inner_text():
+        bad.append(f"help map ({vp} {scheme}): a click did not fill the panel")
+    pg.keyboard.press("Tab")
+    pg.keyboard.press("Enter")
+    if pg.locator(".cmap-tile[aria-pressed=true]").count() != 1 or pg.locator(".cmap-tile").nth(1).get_attribute("aria-pressed") != "true":
+        bad.append(f"help map ({vp} {scheme}): Tab then Enter did not pick the next tile")
+    if pg.evaluate("document.documentElement.scrollWidth - innerWidth") > 0:
+        bad.append(f"help map ({vp} {scheme}): the page scrolls sideways")
+    bad += [f"help map ({vp} {scheme}): console error: {e}" for e in errs]
+    pg.screenshot(path=shot)
+    pg.close()
+    return bad
+
+
 SEVEN_PARTS = ("bmc-farm", "bcm-mock", "jira-mock", "gpu-exporter", "teleport", "jump", "controller")
 
 
@@ -1018,6 +1047,10 @@ def capture(out: Path) -> dict:
                     result["shots"].append(str(sdpath))
                     for problem in check_services_count(browser, base_url, ui_token, vp, (w, h), scheme):
                         result["a11y"].append(problem)
+                    hmpath = out / f"helpmap-{vp}-{scheme}.png"
+                    for problem in check_help_map(browser, base_url, ui_token, vp, (w, h), scheme, str(hmpath)):
+                        result["a11y"].append(problem)
+                    result["shots"].append(str(hmpath))
                     spath = out / f"testrun-{vp}-{scheme}.png"
                     for problem in check_run(page, str(spath)):
                         result["a11y"].append(problem)

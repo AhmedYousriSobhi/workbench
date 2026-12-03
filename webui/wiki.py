@@ -172,6 +172,7 @@ class Wiki:
 
         centered: list[bool] = []  # open <p align="center"> blocks written over several lines
         details = 0
+        mark = ""  # an HTML comment line just before a table names a widget for it, e.g. <!-- map --> (#1043)
 
         def flush() -> None:
             if not para:
@@ -222,6 +223,9 @@ class Wiki:
                 flush()
                 out.append("</div>")
                 centered.pop()
+            elif m := re.fullmatch(r"\s*<!--\s*(.*?)\s*-->\s*", line):  # a comment: hidden, as on GitHub
+                flush()
+                mark = m.group(1) if re.fullmatch(r"[a-z][a-z-]*", m.group(1)) else ""
             elif m := re.fullmatch(r"\s*<details>\s*(?:<summary>(.*)</summary>)?\s*", line):
                 flush()
                 details += 1
@@ -250,7 +254,9 @@ class Wiki:
                 i -= 1
                 th = "".join(f"<th>{self.inline(c.replace(chr(1), '|'), page)}</th>" for c in head)
                 body = "".join("<tr>" + "".join(f"<td>{self.inline(c.replace(chr(1), '|'), page)}</td>" for c in r) + "</tr>" for r in rows)
-                out.append(f'<div class="tablewrap"><table><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div>')
+                wrap = f' data-widget="{esc(mark)}"' if mark else ""
+                mark = ""
+                out.append(f'<div class="tablewrap"{wrap}><table><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div>')
             elif re.match(r"^\s*([-*]|\d+\.)\s+", line):
                 flush()
                 ordered = bool(re.match(r"^\s*\d+\.", line))
@@ -295,6 +301,7 @@ class Wiki:
                 flush()
             else:
                 para.append(line.strip())
+                mark = ""  # the marker belongs to the table right after it, not to a later one
             i += 1
         flush()
         out += ["</div>"] * len(centered) + ["</details>"] * details
@@ -310,7 +317,7 @@ def page(wiki: Wiki, title: str, body: str, current: str = "", query: str = "") 
             f'<a href="/help/{esc(slug)}"{" aria-current=page" if slug == current else ""}>{esc(t)}</a>' for slug, t in items)
         for label, items in wiki.nav())
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{esc(title)} · workbench help</title><link rel="stylesheet" href="/static/tokens.css"><link rel="stylesheet" href="/static/help.css"></head><body>
+<title>{esc(title)} · workbench help</title><link rel="stylesheet" href="/static/tokens.css"><link rel="stylesheet" href="/static/help.css"><script type="module" src="/static/js/helpmap.js"></script></head><body>
 <a class="skip" href="#content">Skip to content</a>
 <header class="top"><a class="back" href="/">← Dashboard</a><strong>workbench help</strong>
 <form class="search" action="/help/search" method="get" role="search"><input type="search" name="q" value="{esc(query)}" aria-label="Search the help" placeholder="Search the help"><button type="submit">Search</button></form></header>

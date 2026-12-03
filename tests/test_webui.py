@@ -355,7 +355,12 @@ def test_help_pages_carry_the_same_csp_and_have_no_inline_style(ui):
         with urllib.request.urlopen(r, timeout=5) as resp:
             csp, body = resp.headers["Content-Security-Policy"], resp.read().decode()
         assert csp and "style-src 'self'" in csp and "unsafe-inline" not in csp, path
-        assert not re.search(r"<style\b|\sstyle=\"|\son[a-z]+=\"|<script\b", body), path
+        assert not re.search(r"<style\b|\sstyle=\"|\son[a-z]+=\"", body), path
+        # #1043: help pages load exactly one external module, the cluster map; no inline script, no other source
+        scripts = re.findall(r"<script\b[^>]*>(.*?)</script>", body, re.DOTALL)
+        tags = re.findall(r"<script\b[^>]*>", body)
+        assert all(t == '<script type="module" src="/static/js/helpmap.js">' for t in tags) and not any(x.strip() for x in scripts), path
+        assert "script-src 'self'" in csp and len(tags) == (1 if path.startswith("/help") else 0), path
         if path.startswith("/help"):
             assert '<link rel="stylesheet" href="/static/help.css">' in body
 

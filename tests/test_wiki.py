@@ -227,3 +227,17 @@ def test_alert_styles_exist_for_every_kind_and_both_themes():
     for kind in ALERTS:
         assert f".alert-{kind}" in STYLE or kind in ("note",), kind
     assert "details{" in STYLE and "kbd{" in STYLE and "figcaption{" in STYLE
+
+
+def test_a_comment_line_is_hidden_and_marks_the_next_table_as_a_widget(wiki, tmp_path):
+    (tmp_path / "docs" / "guides" / "m.md").write_text(
+        "# M\n\n<!-- map -->\n| Part | Layer |\n|---|---|\n| a | Access |\n\n| X |\n|---|\n| y |\n\n"
+        "<!-- map -->\nprose in between\n\n| Z |\n|---|\n| z |\n\n<!-- <script>x</script> -->\n")
+    _, body = wiki.render("guides/m")
+    assert "&lt;!--" not in body and "<!--" not in body and "<script" not in body  # comments vanish, as on GitHub
+    assert body.count('data-widget="map"') == 1  # only the table right after the marker; prose clears it
+
+
+def test_help_pages_load_only_the_map_module(wiki):
+    out = page(wiki, "T", "")
+    assert re.findall(r"<script\b[^>]*>", out) == ['<script type="module" src="/static/js/helpmap.js">']

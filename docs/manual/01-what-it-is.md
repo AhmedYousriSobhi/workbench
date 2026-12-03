@@ -19,19 +19,27 @@ A cluster with Slurm, BMCs, BCM, Jira and Grafana, with users, jobs, faults and 
 
 ## The parts
 
-| Part | What it is | Where you reach it |
-|---|---|---|
-| `slurmctld`, `slurmrestd` | the Slurm controller and its REST API | `docker exec workbench-slurmctld-1 ...` |
-| `cn001`... `gpu001`... | simulated compute and GPU nodes, each a `slurmd` container | `docker exec -it workbench-cn001-1 bash` ([chapter 4](04-nodes-and-shells.md)) |
-| `slurmdbd`, `mariadb` | Slurm accounting (the `accounting` part: on in a default workbench, off in the `min` profile) | inside the stack |
-| `bmc-farm` | fake Redfish BMCs, one endpoint per node | http://127.0.0.1:8000 |
-| `bcm-mock` | fake BCM (CMDaemon JSON); the login node also answers `cmsh -c "device; list"` from its state (ADR 0013) | http://127.0.0.1:8081 |
-| `jira-mock` | fake Jira REST with failure modes | http://127.0.0.1:8080 |
-| `gpu-exporter-farm` | fake DCGM GPU metrics | http://127.0.0.1:9400 |
-| Prometheus, Grafana, Alertmanager | metrics, dashboards and alerts (each alert opens a Jira mock ticket) | :9090, :3000, :9093 |
-| Web page | one dashboard over everything | http://127.0.0.1:8088 |
-| Governor | memory protection on the host | `benchctl status` |
-| `benchctl scenario`, `benchctl load` | timed faults and simulated users (host CLI and login node, no container) | see [chapter 6](06-scenarios.md) |
+In the help on the web page, the table below is drawn as a clickable map of the cluster.
+
+<!-- map -->
+| Part | Layer | Kind | What it is | Where you reach it |
+|---|---|---|---|---|
+| Login node | Access | Real | `sshd` and the Slurm client tools (`sbatch`, `squeue`, ...), as on a real login node; users `alice` and `bob` | `ssh -p 2222 alice@127.0.0.1` with the cluster key ([chapter 4](04-nodes-and-shells.md)) |
+| `slurmrestd` | Access | Real | Slurm's REST API; callers bring a JWT | a token from `scontrol token` ([chapter 3](03-using-the-cluster.md)) |
+| `slurmctld` | Control | Real | the Slurm controller, built from source | `docker exec workbench-slurmctld-1 ...` |
+| `cn001`... `gpu001`... | Control | Mixed | compute and GPU nodes: real `slurmd`, one small container each; the GPUs and sensors are simulated | `docker exec -it workbench-cn001-1 bash` ([chapter 4](04-nodes-and-shells.md)) |
+| `slurmdbd`, `mariadb` | Data | Real | Slurm accounting (the `accounting` part: on in a default workbench, off in the `min` profile) | `sacct` on the login node |
+| Storage | Data | Mixed | no NFS or Lustre: `/scratch` is one real shared directory, and `df` and `lfs` answer from declared mounts | any node or the login node ([Storage](../guides/storage.md)) |
+| `bmc-farm` | Management | Simulated | fake Redfish BMCs, one endpoint per node | http://127.0.0.1:8000 |
+| `bcm-mock` | Management | Simulated | fake BCM (CMDaemon JSON); the login node also answers `cmsh -c "device; list"` from its state | http://127.0.0.1:8081 |
+| `jira-mock` | Management | Simulated | fake Jira REST with failure modes | http://127.0.0.1:8080 |
+| `gpu-exporter-farm` | Monitoring | Simulated | fake DCGM GPU metrics | http://127.0.0.1:9400 |
+| Prometheus, Grafana, Alertmanager | Monitoring | Real | metrics, dashboards and alerts (each alert opens a Jira mock ticket) | :9090, :3000, :9093 |
+| Web page | workbench | workbench tool | one dashboard over everything | http://127.0.0.1:8088 |
+| Governor | workbench | workbench tool | memory protection on the host | `benchctl status` |
+| `benchctl scenario`, `benchctl load` | workbench | workbench tool | timed faults and simulated users (host CLI and login node, no container) | see [chapter 6](06-scenarios.md) |
+
+**Layer** is the dashboard's layer for the part. **Kind:** *real* is the upstream software, *simulated* is a workbench stand-in that answers like the real thing, *mixed* is real software on simulated hardware.
 
 Everything listens on `127.0.0.1` only, except the governor's metrics, which bind the Docker bridge address. Teleport access is an optional part ([chapter 4](04-nodes-and-shells.md)). Simulated users and a ticket bot run on the login node with `benchctl load on` ([client testing guide](../guides/client-testing.md#give-the-client-a-live-queue)). [PROGRESS.md](../PROGRESS.md) lists what is built.
 
@@ -69,7 +77,7 @@ One process plays all the BMCs and one plays all the GPU exporters, so a node co
 > [!HOOD]
 > The BMC farm is one process that picks the node from the request's `Host` header (`cn001` or `bmc-cn001`), and the profile budgets are measured use plus 15 percent, never above a container's cap. Slurm is built from source in the node base image; GPUs, cgroups and jobs are simulated.
 
-Source: `components/bmc-farm/bmc.py`, `benchctl/memory.py`, `profiles/*.yaml`, ADR 0002, ADR 0018, ADR 0025.
+Source: `components/bmc-farm/bmc.py`, `benchctl/memory.py`, `profiles/*.yaml`, `webui/static/js/circuitlayout.js` (the layers), `compose/observability.yml` (upstream monitoring images), ADR 0002, ADR 0013, ADR 0018, ADR 0025.
 
 ## Tips and gotchas
 

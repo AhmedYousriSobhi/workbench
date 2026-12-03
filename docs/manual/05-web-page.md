@@ -712,6 +712,8 @@ If the cluster is down, the page shows one notice and one *Needs attention* entr
 
 Start with [Which command do I use?](11-which-command.md) when the commands are new.
 
+[What workbench is](01-what-it-is.md) opens with a clickable map of the cluster. Pick a part to see whether it is real, simulated or a workbench tool, what it is, and how to reach it. The same parts are listed as a table under the map.
+
 ![The help pages: the manual's sidebar on the left and the "Which command do I use?" table on the right](img/web-help-light.png)
 
 ## Text size and security
