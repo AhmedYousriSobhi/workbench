@@ -454,7 +454,7 @@ Do not report one of the last row as a client defect.
 
 **Things that look like bugs but are not:**
 
-- Slurm GPU counts in a client come from node state (a node with a running job reads `mixed`), not from GRES allocation. The simulator cannot report `gres/gpu` in `AllocTRES` without `slurmdbd`.
+- Slurm GPU counts in a client come from node state (a node with a running job reads `mixed`), not from GRES allocation. The simulator cannot report `gres/gpu` in `AllocTRES` without `slurmdbd`; with the `accounting` part on, `sacct -o AllocTRES` shows `gres/gpu=N` for a GPU job and `sreport` counts GPU hours (issue 1015).
 - A client's node inventory may refresh more slowly than its jobs list, so a node can look idle for a few seconds after a job starts.
 - `sinfo` folds names (`cn[001-004]`); assert on the fold, not on single names.
 
