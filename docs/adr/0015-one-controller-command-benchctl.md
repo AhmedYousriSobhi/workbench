@@ -22,3 +22,6 @@ Familiar tools solve this with one controller and a fixed grammar: `kubectl get 
 
 ## Consequences
 The command name is settled (issue 89 was closed without a rebrand). The old names no longer work.
+
+## Addendum: `--help` panels (issue 1018)
+`benchctl --help` draws the top-level verbs in Rich help panels, in this order: Start and stop, Look, Break and fix, Lab, Agents, Setup. `PANELS` in `benchctl/cli.py` assigns each verb to one panel; `SuggestingGroup.list_commands` groups the list by panel (`PANEL_ORDER` in `commands/base.py`) and keeps registration order inside a panel. Nothing is renamed, no module registers in another order, and no import is added at startup. A new top-level verb picks a panel in `PANELS`; `tests/test_cli_order.py` fails when it has none or when the drawn order changes. A sixth panel is added only when a verb fits none of the others. (The `validate scenario FILE` verb of the same issue waits for an owner decision.)

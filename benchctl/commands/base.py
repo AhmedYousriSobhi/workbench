@@ -9,6 +9,9 @@ from typer.core import TyperGroup
 
 from .. import agentmode, completion, errors, nhc, scenario, stack, workbench
 
+# `--help` panels of the top level, in the order they are drawn (issue 1018, ADR 0015 addendum); `cli.PANELS` assigns each verb.
+PANEL_ORDER = ("Start and stop", "Look", "Break and fix", "Lab", "Agents", "Setup")
+
 
 class CodedUsageError(click.UsageError):
     def __init__(self, message: str, code: str, ctx=None):
@@ -19,6 +22,14 @@ class CodedUsageError(click.UsageError):
 class SuggestingGroup(TyperGroup):
     """A mistyped verb gets a hint and an error (exit 2). It is never guessed and run: `benchctl dwon` must not
     run `down` (CLI guidelines: suggest, do not silently correct; no prefix abbreviations that block future verbs)."""
+
+    def list_commands(self, ctx):
+        """Registration order, grouped by help panel in PANEL_ORDER (a stable sort: inside a panel, registration order)."""
+        names = super().list_commands(ctx)
+        if not any(getattr(self.commands[n], "rich_help_panel", None) for n in names):
+            return names
+        rank = {p: i for i, p in enumerate(PANEL_ORDER)}
+        return sorted(names, key=lambda n: rank.get(getattr(self.commands[n], "rich_help_panel", None), len(rank)))
 
     def resolve_command(self, ctx, args):
         try:
