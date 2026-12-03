@@ -44,3 +44,9 @@ dl.cards{display:flex;flex-direction:column;gap:10px;margin:12px 0}dl.cards .car
 dl.cards dt{font-weight:600;margin:0 0 4px;overflow-wrap:anywhere}dl.cards dt code{font-size:0.8125rem;white-space:pre-wrap;word-break:break-word}
 dl.cards dd{margin:4px 0 0}dl.cards .ck{font-weight:600;color:var(--dim)}dl.cards .ck::after{content:":"}
 dl.cards dt.prose{font-weight:500}
+.scn{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+svg.scn-tl{width:100%;max-width:640px;height:auto;display:block;border:0;margin:0 0 6px}
+.scn-lane,.scn-axis{fill:var(--dim);font:0.6875rem system-ui,sans-serif}.scn-axis.end{text-anchor:end}
+.scn-rail{stroke:var(--line-strong);stroke-width:1}.scn-dot{stroke:var(--panel);stroke-width:2}.scn-dot.cli{stroke:var(--fg);stroke-dasharray:2 2}
+.scn-steps{margin:6px 0;padding:2px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}.scn-steps ol,.scn-steps ul{margin:4px 0 8px;padding-left:22px}
+.scn-steps .at{display:inline-block;min-width:3.5em;color:var(--dim);font-variant-numeric:tabular-nums}.scn-run{margin:6px 0 0}

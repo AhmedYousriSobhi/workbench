@@ -81,6 +81,57 @@ class Wiki:
         return out
 
     # --- search -----------------------------------------------------------------------------------------------------
+    def scenario_in(self, row: list[str]) -> str:
+        """The scenario a table row names in its first two cells (`node-down`), when scenarios/ has that file; else ""."""
+        for c in row[:2]:
+            m = re.fullmatch(r"`([a-z0-9][a-z0-9-]*)`", c.strip())
+            if m and (self.docs.parent / "scenarios" / f"{m.group(1)}.yaml").is_file():
+                return m.group(1)
+        return ""
+
+    def scenario_card(self, name: str) -> str:
+        """A scenario's timeline (SVG, a picture of the list), its steps and checks in words (the page's own describer,
+        benchctl/testwords.py), and how to run it: the command, and the web page's Test run unless only the CLI can."""
+        from benchctl import scenario, testwords  # read only when a page lists scenarios
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
+            return ""
+        root = self.docs.parent
+        try:
+            import yaml
+            sim = yaml.safe_load((root / "sim.yaml").read_text())
+            pv = scenario.preview(scenario.load(name, root / "scenarios", sim), sim)
+        except Exception:  # noqa: BLE001 - a scenario the engine cannot read gets no card, never a broken page
+            return ""
+        steps, length = pv["steps"], pv["length"] or 0
+        lanes = list(dict.fromkeys(s["target"] for s in steps))
+        x = lambda t: 130 + (t / length * 480 if length else 0)
+        h = 26 + 22 * len(lanes)
+        svg = [f'<svg class="scn-tl" viewBox="0 0 640 {h}" aria-hidden="true" focusable="false">']
+        for k, lane in enumerate(lanes):
+            y = 16 + 22 * k
+            plane = LANE_PLANE.get(lane, "")
+            svg.append(f'<text class="scn-lane" x="0" y="{y + 4}">{esc(LANE_NAME.get(lane, lane))}</text>'
+                       f'<line class="scn-rail" x1="130" y1="{y}" x2="610" y2="{y}"/>')
+            for s in (s for s in steps if s["target"] == lane):
+                svg.append(f'<circle class="scn-dot pl-fill{"" if s["page"] else " cli"}"{f" data-plane={plane!r}" if plane else ""}'
+                           f' cx="{x(s["at"]):.0f}" cy="{y}" r="6"/>')
+        y = h - 4
+        svg.append(f'<text class="scn-axis" x="130" y="{y}">0 s</text><text class="scn-axis end" x="610" y="{y}">{length:.0f} s</text></svg>')
+        items = "".join(f'<li><span class="at">{s["at"]:.0f} s</span> {esc(testwords.describe(s))}'
+                        f'{"" if s["page"] else " <em>(terminal only)</em>"}</li>' for s in steps)
+        checks = "".join(f"<li>{esc(testwords.expect_words(e['label']))}</li>" for e in (pv.get("expects") or []))
+        long = len(steps) > 6
+        steps_html = (f'<details class="scn-steps"{"" if long else " open"}><summary>{len(steps)} step{"s" * (len(steps) != 1)}'
+                      f' over {length:.0f} s</summary><ol>{items}</ol>'
+                      + (f'<p class="ck">It checks</p><ul>{checks}</ul>' if checks else "") + "</details>")
+        page_ok = not any(not s["page"] for s in steps)
+        checks_cli = any(not e["page"] for e in (pv.get("expects") or []))  # the page plays it but skips these checks (a skip is not a pass)
+        web = ((f'<a href="/#run={esc(name)}">open it in Test run on the web page</a>'
+                + (" (its checks run only from the terminal)" if checks_cli else "")) if page_ok
+               else "terminal only: some steps need Docker access, which the web page does not have")
+        run = f'<p class="scn-run"><span class="ck">Run it</span> <code>{esc(pv["cli"])}</code>, or {web}.</p>'
+        return f'<div class="scn">{"".join(svg)}{steps_html}{run}</div>'
+
     def minutes(self, slug: str) -> int | None:
         """A tutorial's duration from its "**You will:** ... About N minutes" line, or None."""
         try:
@@ -273,8 +324,9 @@ class Wiki:
                     i += 1
                 i -= 1
                 cell = lambda c: self.inline(c.replace(chr(1), "|"), page)
-                if heavy(head, rows):
-                    out.append(cards(head, rows, cell))
+                scn = [self.scenario_in(r) for r in rows]
+                if heavy(head, rows) or any(scn):  # a list of scenarios always gets cards, with each one's timeline (#1045)
+                    out.append(cards(head, rows, cell, [self.scenario_card(n) if n else "" for n in scn]))
                 else:
                     th = "".join(f"<th>{cell(c)}</th>" for c in head)
                     body = "".join("<tr>" + "".join(f"<td>{cell(c)}</td>" for c in r) + "</tr>" for r in rows)
@@ -362,6 +414,12 @@ class Wiki:
         return self.title(path), "\n".join(out)
 
 
+LANE_NAME = {"bmc-farm": "BMC", "bcm-mock": "BCM", "slurm": "Slurm", "jira": "Jira", "jira-real": "Jira (real)", "k8s": "Kubernetes",
+             "gpu-exporter": "GPU metrics", "auth": "Credentials", "ssh": "SSH", "fault": "Node faults", "netem": "Network", "switch": "Switch",
+             "slurm-upgrade": "Slurm upgrade"}
+LANE_PLANE = {"bmc-farm": "management", "bcm-mock": "management", "jira": "management", "jira-real": "management", "slurm": "control",
+              "slurm-upgrade": "control", "switch": "control", "k8s": "k8s", "gpu-exporter": "monitoring", "ssh": "access", "auth": "access",
+              "fault": "management", "netem": "data"}  # the dashboard's layer colours (circuitlayout.js), so a lane matches its part
 CARD_WORDS = 20  # a table with a cell longer than this reads better as cards: one block per row (#1045)
 CARD_SIGNATURE = 30  # ... or with a first-column command signature longer than this many characters
 
@@ -379,7 +437,7 @@ def heavy(head: list[str], rows: list[list[str]]) -> bool:
     return long_cell or signature
 
 
-def cards(head: list[str], rows: list[list[str]], cell) -> str:
+def cards(head: list[str], rows: list[list[str]], cell, extras: list[str] | None = None) -> str:
     """Rows as a description list: the first cell is the title (with a short Ref/# cell before it joined in), each other
     non-empty cell a labelled line; with two columns the second needs no label."""
     lead = 2 if len(head) > 2 and head[0].strip().lower() in ("ref", "#", "id") else 1
@@ -393,7 +451,8 @@ def cards(head: list[str], rows: list[list[str]], cell) -> str:
                 label = "" if len(head) - lead == 1 else f'<span class="ck">{cell(h)}</span> '
                 body.append(f"<dd>{label}{cell(c)}</dd>")
         prose = " class=\"prose\"" if _words(r[0]) > 12 else ""  # a sentence as the title: not all in bold
-        items.append(f'<div class="card"><dt{prose}>{title}</dt>{"".join(body)}</div>')
+        extra = extras[len(items)] if extras else ""
+        items.append(f'<div class="card"><dt{prose}>{title}</dt>{"".join(body)}{extra}</div>')
     caption = " · ".join(cell(h) for h in head[:lead])
     return f'<dl class="cards" aria-label="{esc(re.sub(r"<[^>]+>", "", caption))}">{"".join(items)}</dl>'
 
