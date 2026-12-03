@@ -33,6 +33,8 @@
    ./scripts/benchctl describe node cn002
    ```
 
+   With the Slurm tools on the login node, `sinfo -R` lists the drain reason and `scontrol show node cn002` the state.
+
 5. Wait for it to be back, from a script if you like.
 
    ```bash

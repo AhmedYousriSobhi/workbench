@@ -20,6 +20,8 @@
 
 ## Steps
 
+`docker exec workbench-slurmctld-1 CMD` runs CMD as root on the head node (the controller). Read-only commands such as `squeue`, `sinfo` and `sacct` also work as `alice` on the login node ([For HPC engineers](../guides/hpc-engineers.md)).
+
 1. Start it. Run it again after every change to `sim.yaml` (it takes a few seconds on a running cluster).
 
    ```bash
