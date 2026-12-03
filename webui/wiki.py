@@ -17,6 +17,13 @@ IMAGES = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"}
 SKIP = {"measurements", "assets", "legacy-lab-reuse.md"}
 OPEN = {"Manual", "Tutorials"}  # sidebar groups shown open; the rest fold until opened or holding the current page (#1037)
 READ_IN_ORDER = {"Manual", "Tutorials"}  # groups whose pages end with Previous / Next links
+# group -> (icon, what kind of page it holds): the sidebar tells a tutorial (one task, step by step, timed) from a guide
+# (one topic, read as needed) in words, not by colour alone (#1037)
+GROUP_INFO = {
+    "Manual": ("📘", "Read in order"), "Tutorials": ("🎯", "One task, step by step"), "Guides": ("🧭", "One topic in depth"),
+    "Architecture": ("🏛️", "How it is built"), "Decisions (ADR)": ("⚖️", "Why it is built this way"), "For AI agents": ("🤖", "Drive it from code"),
+}
+MINUTES = re.compile(r"^\*\*You will:\*\*.*?\b[Aa]bout (\d+) minutes", re.MULTILINE)
 
 
 ALERTS = {  # kind: (icon, label); the label is text, so the kind never depends on colour or icon alone
@@ -74,6 +81,14 @@ class Wiki:
         return out
 
     # --- search -----------------------------------------------------------------------------------------------------
+    def minutes(self, slug: str) -> int | None:
+        """A tutorial's duration from its "**You will:** ... About N minutes" line, or None."""
+        try:
+            m = MINUTES.search(self.page_path(slug).read_text(encoding="utf-8"))
+        except WikiError:
+            return None
+        return int(m.group(1)) if m else None
+
     def search(self, query: str, limit: int = 30) -> list[dict]:
         words = [w for w in query.lower().split() if w]
         if not words:
@@ -322,11 +337,26 @@ def neighbours(groups: list[tuple[str, list[tuple[str, str]]]], current: str) ->
 
 def page(wiki: Wiki, title: str, body: str, current: str = "", query: str = "") -> str:
     groups = wiki.nav()
+
+    def entry(label: str, slug: str, t: str) -> str:
+        here = " aria-current=page" if slug == current else ""
+        m = re.match(r"(\d+)\.\s+(.*)", t)
+        if label != "Tutorials" or not m:
+            return f'<a href="/help/{esc(slug)}"{here}>{esc(t)}</a>'
+        mins = wiki.minutes(slug)  # a tutorial: its number as a step badge, its title, its duration
+        dur = f'<span class="dur">{mins} min</span>' if mins else ""
+        return (f'<a class="tut" href="/help/{esc(slug)}"{here}><span class="step">{esc(m.group(1))}</span>'
+                f'<span class="t">{esc(m.group(2))}</span>{dur}</a>')
+
+    def head(label: str, n: int) -> str:
+        icon, hint = GROUP_INFO.get(label, ("", ""))
+        return (f'<summary><span class="gicon" aria-hidden="true">{icon}</span><span class="glabel"><span>{esc(label)}</span>'
+                f'{f"<small>{esc(hint)}</small>" if hint else ""}</span> <span class="count">{n}</span></summary>')
+
     nav = "".join(
-        f"<details{' open' if label in OPEN or any(s == current for s, _ in items) else ''}>"
-        f'<summary><span>{esc(label)}</span> <span class="count">{len(items)}</span></summary>' + "".join(
-            f'<a href="/help/{esc(slug)}"{" aria-current=page" if slug == current else ""}>{esc(t)}</a>' for slug, t in items)
-        + "</details>"
+        f"<details{' open' if label in OPEN or any(s == current for s, _ in items) else ''}"
+        f' data-group="{esc(label.split()[0].lower())}">' + head(label, len(items))
+        + "".join(entry(label, slug, t) for slug, t in items) + "</details>"
         for label, items in groups)
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(title)} · workbench help</title><link rel="stylesheet" href="/static/tokens.css"><link rel="stylesheet" href="/static/help.css"></head><body>

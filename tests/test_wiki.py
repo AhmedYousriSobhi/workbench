@@ -233,9 +233,9 @@ def test_sidebar_groups_fold_without_script_and_the_current_group_is_open(wiki, 
     (tmp_path / "docs" / "adr").mkdir()
     (tmp_path / "docs" / "adr" / "0001-x.md").write_text("# 0001 X\n")
     out = page(wiki, "T", "<p>x</p>", current="manual/01-a")
-    assert "<details open><summary><span>Manual</span>" in out and "<details><summary><span>Decisions (ADR)</span>" in out
+    assert '<details open data-group="manual"><summary>' in out and '<details data-group="decisions"><summary>' in out
     assert "<script" not in out and "style=" not in out  # CSP: no inline script or style (ADR 0047)
-    assert "<details open><summary><span>Decisions (ADR)</span>" in page(wiki, "T", "", current="adr/0001-x")
+    assert '<details open data-group="decisions">' in page(wiki, "T", "", current="adr/0001-x")
 
 
 def test_only_the_manual_front_page_is_called_start_here(wiki, tmp_path):
@@ -258,3 +258,21 @@ def test_the_real_front_page_leads_with_tasks_whose_links_resolve():
     assert text.index("## What do you want to do?") < text.index("## The chapters")
     for target in re.findall(r"\]\(([^)#:]+\.md)\)", text.split("## The chapters")[0]):
         assert (ROOT / "docs/manual" / target).resolve().is_file(), target
+
+
+
+def test_tutorials_and_guides_look_different_in_the_sidebar(wiki, tmp_path):
+    (tmp_path / "docs" / "tutorials").mkdir()
+    (tmp_path / "docs" / "tutorials" / "01-x.md").write_text("# 1. First run\n\n**You will:** start it. About 10 minutes.\n")
+    (tmp_path / "docs" / "tutorials" / "02-y.md").write_text("# 2. No time\n\n**You will:** do it.\n")
+    out = page(wiki, "T", "")
+    assert '<a class="tut" href="/help/tutorials/01-x"><span class="step">1</span><span class="t">First run</span><span class="dur">10 min</span></a>' in out
+    assert '<span class="t">No time</span></a>' in out  # no duration stated, none shown
+    assert '<a href="/help/guides/g">Guide</a>' in out  # a guide is a plain topic link
+    assert "One task, step by step" in out and "One topic in depth" in out  # the group says what it holds, in words
+
+
+def test_every_real_tutorial_states_its_duration():
+    w = Wiki(ROOT / "docs")
+    for p in sorted((ROOT / "docs" / "tutorials").glob("[0-9]*.md")):
+        assert w.minutes(f"tutorials/{p.stem}"), f"{p.name}: the **You will:** line needs 'About N minutes'"
