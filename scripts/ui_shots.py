@@ -667,6 +667,21 @@ def check_stack_down(browser, base_url: str, ui_token: str, vp: str, size: tuple
     return bad
 
 
+def check_run_link(browser, base_url: str, ui_token: str, vp: str, size: tuple[int, int], scheme: str) -> list[str]:
+    """The help's scenario cards link to `/#run=NAME` (issue 1045): the page opens Test run with that scenario picked, not played."""
+    pg = browser.new_page(viewport={"width": size[0], "height": size[1]}, color_scheme=scheme)
+    pg.goto(login_url(base_url, ui_token))
+    pg.goto(base_url + "/#run=node-down")
+    pg.wait_for_timeout(2500)
+    bad = []
+    if pg.locator("#tb-run").get_attribute("aria-selected") != "true":
+        bad.append(f"run link ({vp} {scheme}): /#run=node-down did not open Test run")
+    if "node-down" not in pg.evaluate("[...document.querySelectorAll('#list .scn.sel')].map(e => e.dataset.name)"):
+        bad.append(f"run link ({vp} {scheme}): node-down is not the picked scenario")
+    pg.close()
+    return bad
+
+
 SEVEN_PARTS = ("bmc-farm", "bcm-mock", "jira-mock", "gpu-exporter", "teleport", "jump", "controller")
 
 
@@ -1017,6 +1032,8 @@ def capture(out: Path) -> dict:
                         result["a11y"].append(problem)
                     result["shots"].append(str(sdpath))
                     for problem in check_services_count(browser, base_url, ui_token, vp, (w, h), scheme):
+                        result["a11y"].append(problem)
+                    for problem in check_run_link(browser, base_url, ui_token, vp, (w, h), scheme):
                         result["a11y"].append(problem)
                     spath = out / f"testrun-{vp}-{scheme}.png"
                     for problem in check_run(page, str(spath)):
