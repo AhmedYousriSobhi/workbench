@@ -7,19 +7,14 @@
 ## Do it
 
 ```bash
-./scripts/benchctl up --profile min
-./scripts/benchctl scenario run slurmd-restart-mid-job --trace
-```
-
-Real Slurm is worth its cost for cases a mock cannot reproduce (ADR 0025). These four scenarios start a real job on a
-node and then break something under it, and `--trace` prints what Slurm logged and what the job did at every step.
-
-## Run one
-
-```bash
 ./scripts/benchctl up --profile min                          # first run after an update rebuilds the node image (slurmd-run)
 ./scripts/benchctl scenario run slurmd-restart-mid-job --trace
 ```
+
+Real Slurm is worth its cost for cases a mock cannot reproduce. The scenarios below start a real job on a
+node and then break something under it, or change a node's state around it, and `--trace` prints what Slurm logged and what the job did at every step.
+
+## The scenarios
 
 | Scenario | What it does | What to learn |
 |---|---|---|
@@ -35,12 +30,12 @@ Two job kinds, both made like `benchctl submit` (a `sleep` for `duration` second
 the exporter following the Slurm allocation ([GPU metrics follow Slurm](client-testing.md)). Keep real jobs inside the
 governor's memory budget.
 
-The command refuses to start when the governor admits no new work (memory level L2 and above, GV-9) and says so; free memory
+The command refuses to start when the governor admits no new work (memory level L2 and above) and says so; free memory
 and run it again.
 
 ## Run one from the web page
 
-Open **Test run**, tick **Slurm trace**, press **Play**. The page has no Docker access (SPEC W-3), so everything
+Open **Test run**, tick **Slurm trace**, press **Play**. The page has no Docker access, so everything
 goes through the governor: the job and daemon steps (`slurm-step`, `submit-job`) and the read-only trace
 (`slurm-trace`, which runs `benchctl get trace`). Kubernetes steps (`down`, `up`, `cordon`, `uncordon`, `pod`, `delete_pod`, `scale`) go the same way (`k8s-step`); the rest of the `k8s` keys stay CLI only. The governor must have been started with `--workdir` (`benchctl start`
 does that); without it the steps show **skipped** and the Slurm trace box is refused with that reason.
@@ -130,7 +125,7 @@ The first run's output did not name the skipped test (since issue 639 `verify.sh
 > Real Slurm is worth its cost for cases a mock cannot reproduce (ADR 0025). The four scenarios use steps on target `slurm` (`submit`, `slurmd_restart`, `slurmd_stop`, `slurmd_start`, `slurmctld_restart`) and the read-only trace (`benchctl get trace`, `benchctl/slurmtrace.py`) prints `before:` and `after:` with job states and process ids plus the new log lines between them.
 > `slurmd` runs under a small supervisor (`slurmd-run`), not as PID 1, so it can restart without its container. The cgroup plugins are off (ADR 0002), so step cleanup and out-of-memory kills differ from a production site.
 
-Source: `benchctl/slurmtrace.py`, `benchctl/scenario.py`, `images/node-base/slurmd-run`, [ADR 0025](../adr/0025-slurm-is-real-the-rest-is-simulated.md), [ADR 0002](../adr/0002-slurm-from-source-no-extra-privileges.md)
+Source: `benchctl/slurmtrace.py`, `benchctl/scenario.py`, `images/node-base/slurmd-run`, [ADR 0025](../adr/0025-slurm-is-real-the-rest-is-simulated.md), [ADR 0002](../adr/0002-slurm-from-source-no-extra-privileges.md), SPEC GV-9 and W-3
 
 ## Tips
 

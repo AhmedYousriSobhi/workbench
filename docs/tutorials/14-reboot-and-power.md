@@ -8,6 +8,8 @@
 
 ## Steps
 
+`docker exec workbench-slurmctld-1 CMD` runs CMD as root on the head node (the controller). Read-only commands such as `squeue`, `sinfo` and `sacct` also work as `alice` on the login node ([For HPC engineers](../guides/hpc-engineers.md)).
+
 1. Power a node down through Slurm.
 
    ```bash

@@ -49,7 +49,7 @@
 
 ## You should see
 
-- The GPUs of both GPU nodes show XID 79 in the DCGM metrics (the nodes have no `nvidia-smi`), and the BMC logs a critical event.
+- The GPUs of both GPU nodes show XID 79 in the DCGM metrics (the nodes' stand-in `nvidia-smi` does not show XIDs), and the BMC logs a critical event.
 - The node health check drains each node with a reason starting `NHC:`, and a ticket is filed (in the mock, for example `OPS-17 gpu001: GPU error`, label `node-gpu001`).
 - At the end the node health check resumes the nodes it drained; allow up to a minute after `scenario passed` for `describe` to show plain `IDLE`.
 
