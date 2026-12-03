@@ -15,6 +15,8 @@ from pathlib import Path
 GROUPS = [("manual", "Manual"), ("tutorials", "Tutorials"), ("guides", "Guides"), ("architecture", "Architecture"), ("adr", "Decisions (ADR)"), ("agents", "For AI agents")]
 IMAGES = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"}
 SKIP = {"measurements", "assets", "legacy-lab-reuse.md"}
+OPEN = {"Manual", "Tutorials"}  # sidebar groups shown open; the rest fold until opened or holding the current page (#1037)
+READ_IN_ORDER = {"Manual", "Tutorials"}  # groups whose pages end with Previous / Next links
 
 
 ALERTS = {  # kind: (icon, label); the label is text, so the kind never depends on colour or icon alone
@@ -67,7 +69,8 @@ class Wiki:
         for folder, label in GROUPS:
             files = sorted((self.docs / folder).glob("*.md"), key=lambda p: (p.stem != "README", p.name))
             if files:
-                out.append((label, [(f"{folder}/{p.stem}", self.title(p) if p.stem != "README" else "Start here") for p in files]))
+                readme = "Start here" if folder == "manual" else "Overview"  # one "Start here" in the sidebar (#1037)
+                out.append((label, [(f"{folder}/{p.stem}", self.title(p) if p.stem != "README" else readme) for p in files]))
         return out
 
     # --- search -----------------------------------------------------------------------------------------------------
@@ -304,14 +307,30 @@ class Wiki:
 STYLE = (Path(__file__).parent / "static" / "help.css").read_text()  # served at /static/help.css; no inline style (#525, ADR 0047)
 
 
+def neighbours(groups: list[tuple[str, list[tuple[str, str]]]], current: str) -> str:
+    """Previous / Next links at the end of a manual chapter or tutorial, in sidebar order."""
+    for label, items in groups:
+        slugs = [s for s, _ in items]
+        if label in READ_IN_ORDER and current in slugs:
+            i = slugs.index(current)
+            prev = f'<a class="prev" href="/help/{esc(items[i - 1][0])}" rel="prev">← {esc(items[i - 1][1])}</a>' if i else "<span></span>"
+            nxt = (f'<a class="next" href="/help/{esc(items[i + 1][0])}" rel="next">{esc(items[i + 1][1])} →</a>'
+                   if i + 1 < len(items) else "")
+            return f'<nav class="pager" aria-label="{esc(label)}: previous and next page">{prev}{nxt}</nav>'
+    return ""
+
+
 def page(wiki: Wiki, title: str, body: str, current: str = "", query: str = "") -> str:
+    groups = wiki.nav()
     nav = "".join(
-        f"<h2>{esc(label)}</h2>" + "".join(
+        f"<details{' open' if label in OPEN or any(s == current for s, _ in items) else ''}>"
+        f'<summary><span>{esc(label)}</span> <span class="count">{len(items)}</span></summary>' + "".join(
             f'<a href="/help/{esc(slug)}"{" aria-current=page" if slug == current else ""}>{esc(t)}</a>' for slug, t in items)
-        for label, items in wiki.nav())
+        + "</details>"
+        for label, items in groups)
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(title)} · workbench help</title><link rel="stylesheet" href="/static/tokens.css"><link rel="stylesheet" href="/static/help.css"></head><body>
 <a class="skip" href="#content">Skip to content</a>
-<header class="top"><a class="back" href="/">← Dashboard</a><strong>workbench help</strong>
+<header class="top"><a class="back" href="/">← Dashboard</a><strong><a class="home" href="/help/">workbench help</a></strong>
 <form class="search" action="/help/search" method="get" role="search"><input type="search" name="q" value="{esc(query)}" aria-label="Search the help" placeholder="Search the help"><button type="submit">Search</button></form></header>
-<div class="wrap"><nav class="side" aria-label="Help pages">{nav}</nav><article id="content" tabindex="-1">{body}</article></div></body></html>"""
+<div class="wrap"><nav class="side" aria-label="Help pages">{nav}</nav><article id="content" tabindex="-1">{body}{neighbours(groups, current)}</article></div></body></html>"""
