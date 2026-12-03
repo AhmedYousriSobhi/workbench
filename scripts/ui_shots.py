@@ -102,7 +102,7 @@ def check_wire(page) -> list[str]:
 
 
 def check_circuit(page) -> list[str]:
-    """The Cluster level (webui/static/js/circuit.js): the same parts and wires whatever the cluster has, absent parts greyed, one
+    """The Cluster level (webui/static/js/circuit.js): the same parts and wires whatever the cluster has, absent parts as readable dashed outlines, one
     layer isolated at a time, a text alternative on every wire. Leaves the page on the view it found. Returns the problems found."""
     bad = []
     page.click("#vw-cv")
@@ -110,11 +110,11 @@ def check_circuit(page) -> list[str]:
     r = page.evaluate("""() => { const q = s => [...document.querySelectorAll(s)], wires = q('#flow g.wire');
         return { wires: wires.length, untitled: wires.filter(w => !w.querySelector('title')?.textContent).length, parts: q('#flow [data-part]').length, layers: q('#cvstack button[data-layer]').length,
                  pressed: q('#cvstack button[aria-pressed=true]').length, bands: q('#flow .cv-band').length,
-                 greyed: q('#flow [data-part][data-present=false]').every(e => +getComputedStyle(e).opacity <= 0.1), noteOnAbsent: q('#flow .cv-band.absent').every(b => b.querySelector('.cv-note')) } }""")
+                 greyed: q('#flow [data-part][data-present=false]').every(e => { const b = e.querySelector('.cv-box'), cs = b && getComputedStyle(b); return +getComputedStyle(e).opacity >= 0.9 && (!b || (cs.fill === 'none' && cs.strokeDasharray !== 'none')); }), noteOnAbsent: q('#flow .cv-band.absent').every(b => b.querySelector('.cv-note')) } }""")
     if r["wires"] < 25 or r["untitled"] or r["parts"] < 20 or r["layers"] != 6 or r["pressed"] != 1 or r["bands"] != 2:
         bad.append(f"unexpected circuit: {r}")
     if not r["greyed"] or not r["noteOnAbsent"]:
-        bad.append(f"an absent part is not greyed with a note: {r}")
+        bad.append(f"an absent part is not a readable dashed outline with a lane note (issue 1049): {r}")
     page.click("#cvstack button[data-layer=access]")
     page.wait_for_timeout(500)  # wires fade over 0.35 s
     f = page.evaluate("""() => { const w = [...document.querySelectorAll('#flow g.wire')]; return { faded: w.filter(x => x.dataset.faded === '1').length, lit: w.filter(x => x.dataset.faded === '0' && x.dataset.layer !== 'access').length,

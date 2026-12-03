@@ -49,7 +49,7 @@ node --test "webui/tests/js/*.test.mjs"            # the wire's decisions, the t
 `webui/static/js/circuitlayout.js` says where every part and wire of one cluster goes. It is pure data, tested without a browser. `circuit.js` draws it into `#flow` and keeps it current.
 
 **To add a part or a wire:**
-1. Add it to `circuitSpec`. The coordinates are the same for every cluster. A part the cluster lacks is greyed through `present: false`, never left out.
+1. Add it to `circuitSpec`. The coordinates are the same for every cluster. A part the cluster lacks is drawn through `present: false` as an empty dashed outline with its name in readable muted text, never left out (issue 1049).
 2. Name the documented link a wire stands for: `link: ['from', 'to']`, a pair in `webui/comms.py`. For wiring the model does not know, use `link: null`. It is drawn as "declared".
 3. Give each part `data-ent` (its id in the declared graph), so focus, blast radius and the lens work on it.
 
@@ -64,7 +64,7 @@ node --test "webui/tests/js/circuitlayout.test.mjs"   # same template for every 
 node --test "webui/tests/js/packets.test.mjs"         # which wire an event rides, what its pills say, the fixed pool
 node --test "webui/tests/js/cvlive.test.mjs"          # the counters: last minute only, singular and plural, which tiles warn
 node --test "webui/tests/js/circuitdepth.test.mjs"    # the block faces: on the box edges, no gap
-.venv/bin/python scripts/ui_shots.py                    # in a browser: wires, titles, absent parts greyed, one layer isolated at a time
+.venv/bin/python scripts/ui_shots.py                    # in a browser: wires, titles, absent parts as readable dashed outlines, one layer isolated at a time
 ```
 
 ## The zoom: Fleet, Cluster and Pool
