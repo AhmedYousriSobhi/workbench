@@ -10,6 +10,8 @@
 
 `docker exec workbench-slurmctld-1 CMD` runs CMD as root on the head node (the controller). Read-only commands such as `squeue`, `sinfo` and `sacct` also work as `alice` on the login node ([For HPC engineers](../guides/hpc-engineers.md)).
 
+Terminal only: steps 1 to 4. Slurm's own commands run in the controller's container, which needs Docker, and the web page has no Docker access; every step of `reboot-asap` is marked **↷ CLI only** in Test run.
+
 1. Power a node down through Slurm.
 
    ```bash
@@ -43,6 +45,8 @@
    ./scripts/benchctl set node cn001 off
    ./scripts/benchctl set node cn001 on
    ```
+
+   **On the web page:** **Topology** → click `cn001` → **Actions and details** → **Power off**, then **Power on** under *Recover*. The page asks the governor to freeze the node, as `set node off` does; if it cannot, it says so and names that command.
 
 ## You should see
 
