@@ -9,6 +9,8 @@
 
 ## Steps
 
+Terminal only: this whole tutorial. Network faults and `ping` inside a node need the governor's root service and Docker, and the web page has no Docker access; every step of `netem-slow-link` is marked **↷ CLI only** in Test run.
+
 1. Add 200 ms of delay and 5 % loss to `cn001` for 60 seconds. It prints `cn001: netem delay 200ms loss 5%, ends in 60s`.
 
    ```bash

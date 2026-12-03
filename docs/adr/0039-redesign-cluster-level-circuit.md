@@ -40,3 +40,13 @@ The per-path counters land (step 5), the Topology screen replaces the old diagra
 
 ## Addendum (2026-11-29, issue 990)
 The Circuit now moves labelled packets along its wires, shows live counters above the drawing, and during a run fades the parts a step does not touch and draws them as blocks. The dash pulse stays the rate signal. See [ADR 0091](0091-circuit-packets-counters-and-run-blocks.md).
+
+## Addendum (issue 1049, 2026-12-03): absent parts are readable outlines, and zoom moves stay in their panel
+
+- **Absent parts.** The owner found the 8 % ghosts unreadable in the dark themes (about 1.7–2.5:1 contrast). A part the cluster lacks now keeps its place as an empty dashed outline. Its name is in the muted text colour (about 9:1 on the ground in the dark themes), its state and detail lines are hidden, and its wires stay at 30 %. The "Not in this cluster" note on an absent lane is unchanged.
+- **Zoom moves.**
+  - The outgoing layer is now really taken out of the flow: `position: absolute` was missing, so it pushed the incoming layer down and the page height jumped.
+  - The panel clips the move and holds its height while it runs.
+  - The scale is close to 1 (1.08 / 0.94, was 2.6 / 0.35).
+  - The zoom rail is sticky under the page header.
+- **The "How to reach each part" list** in the inspector is folded; the Connections tab has the full table. The Topology tab went from 3.3 to 1.5 screens tall at 1280x900.

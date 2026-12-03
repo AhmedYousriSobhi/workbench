@@ -468,7 +468,7 @@ Teleport is a part like the others, so you control it from the **Cluster archite
 
 To turn it off, untick it and apply again.
 
-Two things stay in a terminal, because the page has no Docker access by design (SPEC W-3):
+Two things stay in a terminal, because the page has no Docker access by design:
 - the one-time link for a `tsh login` password and code: `./scripts/benchctl add invite alice`;
 - the `tsh` commands themselves.
 
@@ -581,7 +581,7 @@ It is the same text as `benchctl describe node NAME`, minus the Docker and Slurm
 - It shows the change against what runs now ("GPU nodes 2 → 3 (+1)"). Editing the numbers only estimates.
 - **Projected memory** (under the memory bar, read-only) states the budget (free memory minus the 1 GB safety floor), the projected need and what is left. A table gives the expected use and cap per part.
 - When the selection needs more than the budget, a **▲ Over budget** notice says by how much, in words and an icon.
-- The page only shows the projection. The governor still refuses an over-budget Apply (GV-9).
+- The page only shows the projection. The governor still refuses an over-budget Apply.
 
 ### Review, then apply
 
@@ -670,7 +670,7 @@ The last column, **Open**, has one-click actions for the parts that have one:
 - Links to an API say so (**Open jira-mock API (JSON)**, **Open Redfish API (JSON, certificate warning)**). You get raw JSON, not a page. The browser warns about the Redfish self-signed certificate. Both are expected.
 - Not every desktop has an `ssh://` handler, so the browser may ask which app to use. **Copy benchctl ssh**, the first action of the row, works everywhere.
 - `benchctl ssh <node>` without a user is a root shell. A node's panel has the same command with the node filled in.
-- The page never opens a terminal itself (it has no Docker or root access, W-3). A part with nothing to open shows "none".
+- The page never opens a terminal itself (it has no Docker or root access). A part with nothing to open shows "none".
 - The row **This page** also says whether the optional desktop-helper title token is on (issue 983): "Desktop helper switch on" when the page started with `WORKBENCH_DESKTOP_HELPER=1`, or, when only your browser's key is set, that the page started without it and the command to restart it. With neither, it says nothing. How to turn it on: [getting-started](../guides/getting-started.md#let-a-desktop-helper-see-only-this-tab-optional).
 
 ## Health checks: what drains a node
@@ -710,6 +710,14 @@ If the cluster is down, the page shows one notice and one *Needs attention* entr
 
 **? Help** in the header opens this manual, the guides, the architecture notes and the decisions as linked pages at `/help/`. It has a sidebar, a search box and **← Dashboard** to go back. It needs the same login as the page.
 
+The help opens on **What do you want to do?**, a short list of common tasks. In the sidebar, Manual and Tutorials are open; click Guides, Architecture, Decisions or For AI agents to unfold them.
+
+Each sidebar group says what it holds. A tutorial is one task, step by step, shown with its step number and how long it takes. A guide is one topic in depth. Each manual chapter and tutorial ends with **Previous** and **Next** links.
+
+Long tables read as cards in the help: the command or name on its own line, the description under it. A card for a scenario also shows its timeline, its steps in words, and how to run it. **open it in Test run** opens this page's Test run with the scenario picked; press **Play** yourself. A scenario that needs the terminal says so.
+
+Every code block in the help has a **Copy** button in its corner.
+
 Start with [Which command do I use?](11-which-command.md) when the commands are new.
 
 [What workbench is](01-what-it-is.md) opens with a clickable map of the cluster. Pick a part to see whether it is real, simulated or a workbench tool, what it is, and how to reach it. The same parts are listed as a table under the map.
@@ -739,7 +747,7 @@ The page is a small Starlette server (`webui/app.py`) and static ES modules, wit
 > [!HOOD]
 > The traffic dots come from the mocks' request counters and the login and jump containers' SSH session counters (ADR 0088), not from packet capture, and the live feed (server-sent events) is open only while the tab is visible; animation stops at governor level L3 and under reduced motion.
 
-Source: `webui/app.py`, `webui/flow.py`, `webui/cluster.py`, SPEC W-3 and W-11, ADR 0007, ADR 0009, ADR 0088.
+Source: `webui/app.py`, `webui/flow.py`, `webui/cluster.py`, SPEC W-3, W-11 and GV-9, ADR 0007, ADR 0009, ADR 0088.
 
 ## Tips and gotchas
 

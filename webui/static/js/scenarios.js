@@ -73,6 +73,20 @@ export async function poll() {
   if (s.running) S.pollTimer = setTimeout(poll, 1000);
 }
 
+// `/#run=NAME` (a link from the help's scenario cards, issue 1045): open Test run with that scenario picked, never played.
+export function runFromHash(hash) {
+  const m = String(hash || '').match(/^#run=([a-z0-9][a-z0-9-]*)$/);
+  return m ? m[1] : null;
+}
+function openFromHash() {
+  const name = runFromHash(location.hash);
+  if (!name) return;
+  scnOpen(true);
+  selectScenario(name);
+}
+
 export function init2() {
   $('scnq').oninput = filterScenarios;
+  openFromHash();
+  window.addEventListener('hashchange', openFromHash);
 }

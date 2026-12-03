@@ -37,6 +37,7 @@ export function hidePop(restore) { $('pop').hidden = true; paintInspector(); if 
 export const dockWide = () => matchMedia('(min-width:1100px)').matches;  // wide: the selected part is shown in the Inspector rail; narrow: a pop-up beside the part (#319)
 export async function paintReach() {  // the Connections table in short, for when nothing is selected: part, address, copy the command
   const rows = await connections(); if (!rows.length) return;
+  $('reach-sum').textContent = `Addresses and commands (${rows.length})`;  // folded: 21 rows made the tab 3 screens tall (issue 1049)
   $('reach').innerHTML = rows.map(e => `<li><b>${esc(e.name)}</b><code>${esc(e.address)}</code><button class="btn small copy" data-copy="${esc(e.command)}" aria-label="Copy the command for ${esc(e.name)}">Copy</button></li>`).join(''); bindCopy();
 }
 export function showPane(which) { for (const [k, id] of [['conn', 'ipane-conn'], ['time', 'dock'], ['run', 'ipane-run']]) { $(id).hidden = k !== which; $('it-' + k).setAttribute('aria-pressed', k === which); } }

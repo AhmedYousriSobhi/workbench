@@ -8,6 +8,10 @@
 
 ## Steps
 
+`docker exec workbench-slurmctld-1 CMD` runs CMD as root on the head node (the controller). Read-only commands such as `squeue`, `sinfo` and `sacct` also work as `alice` on the login node ([For HPC engineers](../guides/hpc-engineers.md)).
+
+Terminal only: steps 1, 2, 3 and 5. Editing `sim.yaml` and Slurm's commands in the controller's container need your shell and Docker; the web page has no Docker access.
+
 1. Uncomment the `topology:` block in `sim.yaml` (lines `topology:`, `plugin: tree`, `spines: 1`, `leaves_per_spine: 2`: remove the leading `# `). Undo it afterwards with `git checkout sim.yaml`; do not commit it.
 
 2. Rebuild. A few seconds on a running cluster; it restarts `slurmctld` by itself because `topology.conf` changed.
@@ -27,6 +31,8 @@
    ```bash
    ./scripts/benchctl scenario run switch-leaf-down
    ```
+
+   **On the web page:** **Test run** → **▶ Play** on the `switch-leaf-down` card. A drained node's panel shows Slurm's reason in its *Reason* row.
 
 5. See the drained nodes and the reason. `get nodes` only shows containers (`running`), so ask Slurm.
 

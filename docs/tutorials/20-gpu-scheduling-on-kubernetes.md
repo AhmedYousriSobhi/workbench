@@ -18,11 +18,15 @@
    ./scripts/benchctl scenario run k8s-gpu-fragmentation
    ```
 
+   **On the web page:** **Test run** → **▶ Play** on the `k8s-gpu-fragmentation` card. The page ends with **Passed, with skipped steps**: its expectation is checked only by the CLI.
+
 2. Preemption: fillers hold a node, and the real scheduler evicts them for an inference pod. After about 30 s `urgent` is `Running` in `team-b` and `kubectl get events -A` has `Preempted ... Preempted by pod ...` for a `fill-` pod.
 
    ```bash
    ./scripts/benchctl scenario run k8s-preempt
    ```
+
+   **On the web page:** **Test run** → **▶ Play** on the `k8s-preempt` card.
 
 3. MIG: a GPU node becomes a MIG node, first with strategy `single`, then `mixed`. Read it with `kubectl get node kgpu001 -o json | grep nvidia.com`: `single` gives `gpu.product` `NVIDIA-H200-MIG-1g.18gb` and `nvidia.com/gpu: 7`; `mixed` gives `nvidia.com/mig-1g.18gb: 7` and `nvidia.com/gpu: 7` (one fewer than the 8).
 
@@ -30,6 +34,8 @@
    ./scripts/benchctl scenario run k8s-mig-single
    ./scripts/benchctl scenario run k8s-mig-mixed
    ```
+
+   Terminal only for steps 3 to 6: their Kubernetes steps need the host CLI, and the web page has no Docker access. Test run marks those steps **↷ CLI only** (all of them, or one of the drain's two). Reading with `kubectl` is terminal only too.
 
 4. A node stops advertising its GPUs, although its labels still say it has them: the same `kubectl get node kgpu001 -o json | grep nvidia.com` shows `nvidia.com/gpu.count: 8` but `nvidia.com/gpu: 0`.
 

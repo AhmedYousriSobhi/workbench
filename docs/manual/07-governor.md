@@ -23,8 +23,8 @@ through a ladder, acting on the lowest-priority containers first and on reversib
 | Needs sudo | no | once, to install |
 | Acts by | `docker pause`, `docker kill`/`stop` | cgroup files |
 | Throttle (`memory.high`) and reclaim | no (skipped, logged once) | yes |
-| Own memory locked and OOM-shielded | best effort | yes (SPEC GV-8) |
-| `systemd-oomd` backstop on `workbench.slice` (GV-10) | no | only with `--with-oomd` (off by default) |
+| Own memory locked and OOM-shielded | best effort | yes |
+| `systemd-oomd` backstop on `workbench.slice` | no | only with `--with-oomd` (off by default) |
 
 When the root service is running it wins. Details and the reasons: [ADR 0010](../adr/0010-rootless-governor-mode.md).
 
@@ -101,7 +101,7 @@ measured). With few containers this is invisible; tracked in issue #53.
 > Escalation is immediate; each step down needs 60 s of calm and at least 10 s in the level. L2 and L3 pressure must hold 10 s, the L4 stall 5 s, and an L4 condition that lasts 30 s becomes L5.
 > User mode acts only by `docker pause` and `docker stop`; the root service adds cgroup throttle and reclaim and locks its own memory (ADR 0010, SPEC GV-8).
 
-Source: `governor/ladder.py` (`Thresholds`, `Ladder`), `governor/planner.py` (`plan`, `reversible_first`), [ADR 0010](../adr/0010-rootless-governor-mode.md), [ADR 0059](../adr/0059-governor-signal-model.md), SPEC GV-3, GV-4, GV-8
+Source: SPEC GV-8 and GV-10, `governor/ladder.py` (`Thresholds`, `Ladder`), `governor/planner.py` (`plan`, `reversible_first`), [ADR 0010](../adr/0010-rootless-governor-mode.md), [ADR 0059](../adr/0059-governor-signal-model.md), SPEC GV-3, GV-4, GV-8
 
 ## Tips
 
