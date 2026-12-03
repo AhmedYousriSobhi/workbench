@@ -4,6 +4,8 @@
 
 ## Steps
 
+Terminal only: every step but step 2. Docker checks, container logs, restarts and the `diag` bundle need Docker, and the web page has no Docker access.
+
 1. Check the machine and Docker. Each line starts `[ok  ]`, `[WARN]` or `[FAIL]`, and a fix follows each WARN and FAIL; the host tuning advice at the end is printed only. `doctor` exits 1 if any line is `[FAIL]`. A `[FAIL] memlock: hard limit 8388608 bytes` means your shell's locked-memory limit is the Ubuntu default (8 MB); the root governor service sets it to unlimited (`./scripts/install-governor.sh`, needs sudo, optional).
 
    ```bash
@@ -15,6 +17,8 @@
    ```bash
    ./scripts/benchctl status
    ```
+
+   **On the web page:** **Needs attention** lists every item that needs you, or the top strip shows **✓ All clear**. Press the level chip to open the **Governor** panel and its *Governor activity*.
 
 3. List the containers and their state.
 
