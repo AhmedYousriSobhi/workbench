@@ -12,6 +12,16 @@ You point a client at the cluster, break something, and check that the client no
 4. [Client setup by component](client-setup-by-component.md): the settings for each part (Slurm, BMC, Jira, Kubernetes).
 5. [Client test worksheet](client-test-worksheet.md): a table to write down what was and was not exercised.
 
+## I run or support an HPC cluster
+
+You know Slurm and want to see what behaves like your cluster and what is simulated.
+
+1. [1. Your first cluster](../tutorials/01-first-cluster.md): start a small cluster, look at it, stop it.
+2. [For HPC engineers](hpc-engineers.md): your cluster mapped onto workbench, the native commands, what is not there.
+3. [4. A shell and a job](../tutorials/04-shell-and-job.md): log in as a user and submit with `sbatch`.
+4. [Slurm resilience](slurm-resilience.md): break `slurmd` or `slurmctld` under a running job.
+5. [17. QOS and preemption](../tutorials/17-qos-and-preemption.md): real QOS limits and a requeue.
+
 ## I use the config lab
 
 You import configuration exported from a production cluster, check it, and compare a changed copy with the original. Nothing connects to production.
