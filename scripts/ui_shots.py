@@ -7,6 +7,7 @@ console errors and horizontal overflow. Prints the PNG paths; exit 1 if any chec
 """
 import contextlib
 import json
+import re
 import socket
 import subprocess
 import sys
@@ -596,6 +597,52 @@ def check_map2d(browser, base_url: str, ui_token: str, scheme: str, shot: str | 
     return bad
 
 
+def check_switch(browser, base_url: str, ui_token: str, scheme: str) -> list[str]:
+    """One tool, three layouts (issue 1055): the part chosen on the 2D map is chosen in the scene and the other way round, the map stays as a
+    picture while the scene builds (never a second canvas), the scene shows the same measured and declared counts, and a node chosen on the map
+    opens in the list. Needs WebGL: run in a browser started with GL_ARGS."""
+    bad, errs = [], []
+    pg = browser.new_page(viewport={"width": 1280, "height": 900}, color_scheme=scheme)
+    pg.on("pageerror", lambda e: errs.append(str(e.stack)[:420]))
+    pg.add_init_script("window.__WB_TEST = true; try { sessionStorage.setItem('workbench-tab', 'nodes'); localStorage.setItem('workbench-m3d', '2d'); } catch (e) {}")
+    sample = json.loads((ROOT / "webui/tests/js/fixtures/topo-clusters.json").read_text())["access"]
+    pg.route("**/api/cluster", lambda r: r.fulfill(json={**sample, "actions": []}))
+    pg.goto(login_url(base_url, ui_token))
+    for _ in range(60):
+        if pg.evaluate("document.querySelectorAll('#t2dmap .pi[data-kind=cpu]').length > 0"):
+            break
+        pg.wait_for_timeout(250)
+    pg.evaluate("document.querySelector('#t2dmap .pi[data-id=n-cn002]').dispatchEvent(new MouseEvent('click', {bubbles: true})); document.getElementById('vw-3d').click()")
+    ghost = pg.evaluate("({ghost: !!document.getElementById('m3dghost'), reduced: matchMedia('(prefers-reduced-motion: reduce)').matches})")
+    if not ghost["ghost"] and not ghost["reduced"]:
+        bad.append(f"switch ({scheme}): the map must stay as a picture while the scene builds: {ghost}")
+    mounted = "(() => { const h = document.getElementById('m3dhost'), w = document.getElementById('m3dwrap'); return !!(h && h.shadowRoot && h.shadowRoot.querySelector('canvas')) && !w.dataset.busy && !w.hidden; })()"
+    if not wait_mounted(pg, mounted):
+        pg.close()
+        return bad + [f"switch ({scheme}): the scene did not mount {errs[:2]}"]
+    pg.wait_for_timeout(900)
+    st = pg.evaluate("""() => ({canvases: document.querySelectorAll('canvas').length + document.getElementById('m3dhost').shadowRoot.querySelectorAll('canvas').length,
+        ghost: !!document.getElementById('m3dghost'), sel: v2dSel, chip: (document.getElementById('m3dlinks') || {}).textContent || ''})""")
+    if st["canvases"] != 1 or st["ghost"] or st["sel"] != "n-cn002" or not re.search(r"[1-9]\d* measured", st["chip"]) or "declared" not in st["chip"]:
+        bad.append(f"switch ({scheme}): one canvas, the picture gone, the same part chosen and the link counts in the scene's bar: {st}")
+    pg.evaluate("window.__wb && window.__wb.select('n-gpu001')")
+    pg.wait_for_timeout(300)
+    if pg.evaluate("v2dSel") != "n-gpu001":
+        bad.append(f"switch ({scheme}): a part chosen in the scene must become the map's selection: {pg.evaluate('v2dSel')}")
+    pg.evaluate("document.getElementById('vw-2d').click()")
+    pg.wait_for_timeout(500)
+    back = pg.evaluate("({sel: (document.querySelector('#t2dmap .pi.sel') || {dataset: {}}).dataset.id, canvases: document.getElementById('m3dhost').shadowRoot ? document.getElementById('m3dhost').shadowRoot.querySelectorAll('canvas').length : 0})")
+    if back != {"sel": "n-gpu001", "canvases": 0}:
+        bad.append(f"switch ({scheme}): back on the map the scene's choice must be selected and the scene disposed: {back}")
+    pg.evaluate("document.getElementById('vw-list').click()")
+    pg.wait_for_timeout(500)
+    if pg.evaluate("document.getElementById('nodepane').hidden || openNode !== 'gpu001'"):
+        bad.append(f"switch ({scheme}): the node chosen on the map must open in the list")
+    bad += [f"switch ({scheme}): page error {e}" for e in errs]
+    pg.close()
+    return bad
+
+
 def check_map2d_links(pg, scheme: str) -> list[str]:
     """The 2D map's connections (issue 1055): lanes with arrows, measured solid and declared dashed, live packets and counters on measured links only,
     a declared link never lit, the plane filter, the legend toggle, a link's card, and a selected unit's whole way."""
@@ -683,6 +730,7 @@ def capture(out: Path) -> dict:
             gl = p.chromium.launch(args=GL_ARGS)
             for scheme in ("light", "dark"):
                 result["a11y"].extend(check_3d(gl, base_url, ui_token, scheme))
+                result["a11y"].extend(check_switch(gl, base_url, ui_token, scheme))
             gl.close()
             for scheme in ("light", "dark"):
                 result["a11y"].extend(check_map2d(browser, base_url, ui_token, scheme, str(out / f"map2d-desktop-{scheme}.png")))

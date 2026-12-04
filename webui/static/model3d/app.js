@@ -17,7 +17,7 @@ import {BokehPass} from './vendor/jsm/postprocessing/BokehPass.js';
    element), so the page's CSS, ids and shortcuts and the model's never meet. dispose() stops every timer, listener and the render loop and gives the
    WebGL context back; the page mounts the view only while it is shown (ADR 0092). */
 export async function mount(ROOT,RE,FEED){  // FEED (the page's own data, optional): {cluster(), gov(), refresh()}; without it the view polls the API itself
-let RUN=true;const TIMERS=[],KEYS=new AbortController();
+let RUN=true,QUIET=false;const TIMERS=[],KEYS=new AbortController();  // QUIET: a selection the page asked for is not reported back to it
 const SI=(f,t)=>{const i=window.setInterval(()=>{if(document.hidden)return;f()},t);TIMERS.push(i);return i};  // a hidden page runs none of the scene's timers; the frames stop on their own
 const OV=ROOT===document?document.body:ROOT;  // where overlays (search, help, pickers) go: the body, or inside the shadow root
 const ACTIVE=()=>RE.isConnected&&RE.getClientRects().length>0;  // a hidden tab takes no keys
@@ -351,12 +351,17 @@ function roundedPath(pts,r=.7,y=.09){const P=pts.map(([x,z])=>new THREE.Vector3(
   const b=P[i+1],din=a.clone().sub(P[i-1]).normalize(),dout=b.clone().sub(a).normalize(),rr=Math.min(r,a.distanceTo(P[i-1])/2,a.distanceTo(b)/2);
   const p1=a.clone().addScaledVector(din,-rr),p2=a.clone().addScaledVector(dout,rr);if(cur.distanceTo(p1)>1e-4)path.add(new THREE.LineCurve3(cur,p1));path.add(new THREE.QuadraticBezierCurve3(p1,a.clone(),p2));cur=p2}return path}
 const EDGE={};
-function cable(id,pl,pts){const path=roundedPath(pts),len=path.getLength(),seg=Math.max(10,Math.round(len*7));
+/* measured or declared (issue 1055): with the page's feed, a cable whose graph edge nothing counts is declared wiring. Its core is dashed and dim
+   and it never glows with traffic, the same words as the 2D map's dashed lines; a measured cable keeps its lit core. */
+const STRIPE=canvasTex(32,4,(g,w)=>{g.fillStyle='white';g.fillRect(0,0,w*.55,4)},false);STRIPE.wrapS=THREE.RepeatWrapping;
+const DECL=id=>!!(LIVEDATA&&FEED&&FEED.measured&&!FEED.measured(id));
+function cable(id,pl,pts){const path=roundedPath(pts),len=path.getLength(),seg=Math.max(10,Math.round(len*7)),decl=DECL(id);
  const rub=new THREE.Mesh(new THREE.TubeGeometry(path,seg,.085,10,false),MAT.rubber);rub.castShadow=rub.receiveShadow=true;scene.add(rub);
- const fpath=roundedPath(pts,.7,.17),m=new THREE.MeshBasicMaterial({color:new THREE.Color(HEX[pl]).multiplyScalar(.55),toneMapped:false});
+ let map=null;if(decl){map=STRIPE.clone();map.repeat.set(Math.max(2,Math.round(len*1.8)),1);map.needsUpdate=true}
+ const fpath=roundedPath(pts,.7,.17),m=new THREE.MeshBasicMaterial({color:new THREE.Color(HEX[pl]).multiplyScalar(.55),toneMapped:false,...(decl?{map,transparent:true,alphaTest:.5}:{})});
  const fib=new THREE.Mesh(new THREE.TubeGeometry(fpath,seg,.022,6,false),m);scene.add(fib);
  const gm=new THREE.MeshBasicMaterial({color:new THREE.Color(HEX[pl]),transparent:true,opacity:0,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending});const sleeve=new THREE.Mesh(new THREE.TubeGeometry(fpath,seg,.1,8,false),gm);sleeve.raycast=()=>{};scene.add(sleeve);
- EDGE[id]={path:fpath,len,pl,m,base:.55,hot:0,gm,sleeve,rate:0,err:0}}
+ EDGE[id]={path:fpath,len,pl,m,base:decl?.4:.55,hot:0,gm,sleeve,rate:0,err:0,decl,dim:false}}
 [['c-login','access',[[-15.1,-7],[-11.9,-7]]],['c-tp','access',[[-15.1,-3.5],[-12,-3.5]]],['c-jump','access',[[-15.1,0],[-11.7,0]]],['c-kube','k8s',[[-15.1,KZ],[-11.9,KZ]]],
  ['tp-login','access',[[-10.6,-4],[-10.6,-6]]],['login-ctld','control',[[-9.3,-7],[-4.9,-7]]],['ctld-dbd','control',[[-3.8,-5.9],[-3.8,-4.3]]],['ctld-cpu','control',[[-2.7,-7.4],[2,-7.4]]],
  ['ctld-gpu','control',[[-3.8,-8.1],[-3.8,-9.6],[GX,-9.6],[GX,-8.4]]],['jump-cpu','access',[[-9.6,.35],[3.8,.35],[3.8,-5.6]]],['kube-api','k8s',[[-9.3,KZ],[-5,KZ]]],['api-k8s','k8s',[[-2.6,KZ],[.1,KZ]]]
@@ -372,7 +377,7 @@ function tickPulses(now){for(let i=PULSE.length-1;i>=0;i--){const p=PULSE[i],t=(
  const mx=Math.max(1,...SV.map(s=>sum(s.b.slice(-8))));
  for(const id in EDGE){const e=EDGE[id];e.hot*=.95;let r,er=0;if(id.startsWith('c-')&&S[id.slice(2)]){const sv=S[id.slice(2)],q=sum(sv.b.slice(-8));r=q/mx;er=q?sum(sv.eb.slice(-8))/q:0;if(sv.mode)er=Math.max(er,.6)}else r=Math.min(1,e.hot*.9);
   e.rate+=(r-e.rate)*.05;e.err+=(er-e.err)*.08;const c=new THREE.Color(HEX[e.pl]).lerp(new THREE.Color(HEX.bad),Math.min(1,e.err*1.6));
-  e.m.color.copy(c).multiplyScalar(e.base+e.hot*1.6+e.rate*.8);e.gm.color.copy(c);e.gm.opacity=Math.min(.55,.03+e.rate*.32+e.err*.25);const sc=.5+e.rate*.9+e.err*.4;e.sleeve.scale.set(1,1,1);e.sleeve.visible=e.gm.opacity>.035;e.sleeveW=sc}}
+  e.m.color.copy(c).multiplyScalar((e.base+e.hot*1.6+e.rate*.8)*(e.dim?.12:1));e.gm.color.copy(c);e.gm.opacity=e.decl||e.dim?0:Math.min(.55,.03+e.rate*.32+e.err*.25);const sc=.5+e.rate*.9+e.err*.4;e.sleeve.scale.set(1,1,1);e.sleeve.visible=e.gm.opacity>.035;e.sleeveW=sc}}
 
 /* ---------- labels: slim text with a leader line down to the part ---------- */
 const LBL=$('#labels'),LB=[];
@@ -435,7 +440,7 @@ let hov=null,hT=0,sel=null;
 function outlineSet(){const s=[];if(sel&&OBJ[sel])s.push(OBJ[sel].group);if(hov&&OBJ[hov]&&hov!==sel)s.push(OBJ[hov].group);outline.selectedObjects=s}
 function hoverAt(px,py){const now=performance.now();if(now-hT<40)return;hT=now;let id=pickAt(px,py);if(id&&id.startsWith('client-'))id=null;if(id===hov)return;hov=id;if(THEMES[THEME].motion)boing(id);stage.style.cursor=id?'pointer':'';
  $$('.lb.hl').forEach(e=>e.classList.remove('hl'));if(id&&IL[id])IL[id].el.classList.add('hl');outlineSet()}
-function select(id,flyTo=false,back=false){if(id&&id.startsWith('client-'))id=null;sel=id;outlineSet();
+function select(id,flyTo=false,back=false){if(id&&id.startsWith('client-'))id=null;sel=id;outlineSet();if(FEED&&FEED.onSelect&&!QUIET)FEED.onSelect(id);
  if(id&&flyTo){const o=OBJ[id];const b=new THREE.Box3().setFromObject(o.kind==='node'?OBJ['pool-'+o.n.k].group:o.group);b.expandByScalar(o.kind==='node'||o.kind==='pool'?1.2:2.2);if(o.kind!=='pool'&&o.kind!=='client')flyInside(id);else if(o.kind==='pool')openRack(id.slice(5),null,true);else{const f=fitDist(b,.75);f.dist=clamp(f.dist,HOMED*.18,HOMED*.62);f.yaw=.32;fly(f)}}
  if(back&&!id)fly({dist:HOMED*.82});
  FHTML='';setTimeout(refreshFocus,0);$('#crumb').innerHTML=id?`Cluster › <b>${esc(nameOf(id))}</b>`:'<b>Cluster</b>';renderRight()}
@@ -1001,6 +1006,11 @@ function loop(now){if(!RUN)return;
 requestAnimationFrame(loop);
 window.__wb={select,play,nodeAct,rotate,home,cam,OBJ,fly,V:THREE.Vector3,H:()=>HOMED,stats:()=>{const i=renderer.info;return{geometries:i.memory.geometries,textures:i.memory.textures,programs:(i.programs||[]).length,pixelRatio:renderer.getPixelRatio(),width:renderer.domElement.width,height:renderer.domElement.height,objects:scene.children.length}}};
 
-return {dispose(){RUN=false;TIMERS.forEach(clearInterval);KEYS.abort();MO.disconnect();RO.disconnect();try{renderer.dispose();renderer.forceContextLoss()}catch(e){/* already gone */}}};
+return {dispose(){RUN=false;TIMERS.forEach(clearInterval);KEYS.abort();MO.disconnect();RO.disconnect();try{renderer.dispose();renderer.forceContextLoss()}catch(e){/* already gone */}},
+ /* the page's shared choices (issue 1055): the part chosen on the 2D map or the list, a live request on a measured cable, the plane or link in focus */
+ focus(id){QUIET=true;try{if(id&&OBJ[id]){if(id!==sel)select(id,true)}else if(sel)select(null)}finally{QUIET=false}},
+ pulse(id,err=false){pulse(id,err)},
+ emph(o={}){for(const k in EDGE){const e=EDGE[k];e.dim=!!((o.plane&&o.plane!==e.pl)||(o.cable&&o.cable!==k))}},
+ cables:()=>Object.fromEntries(Object.entries(EDGE).map(([k,e])=>[k,{decl:e.decl,dim:e.dim,pl:e.pl}]))};
 }
 if(document.querySelector('script[src$="model3d/app.js"]'))mount(document,document.body);  // the standalone page

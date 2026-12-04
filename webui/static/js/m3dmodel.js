@@ -22,3 +22,23 @@ export function frameWanted(on, tab) { return !!on && tab === 'nodes'; }
 
 // The page's left navigation: an icon rail while the 3D Topology view needs the width, open elsewhere; a pinned choice ('rail' or 'open') wins.
 export function navMode(pref, tab, on3d)  /* on3d: a map (3D or 2D) is the view */ { return pref === 'rail' || pref === 'open' ? pref : (tab === 'nodes' && on3d ? 'rail' : 'open'); }
+
+// The 2D map and the 3D scene name their parts differently (issue 1055): the map's unit ids (topomodel.js) and the scene's object ids
+// (model3d/app.js). The selection is kept in the map's ids (S.v2dSel) and translated, so switching layouts keeps the same part chosen.
+// The scene has one login node: every login unit stands for it. A part with no twin (the clients, the scene's Prometheus) maps to null.
+const TO3D = { 'a-ctld': 'ctld', 'a-dbd': 'dbd', 'a-teleport': 'teleport', 'a-jump': 'jump', 'a-kubectl': 'kubectl', 'a-apisrv': 'apisrv',
+  's-bmc-farm': 's-bmc', 's-bcm-mock': 's-bcm', 's-jira-mock': 's-jira', 's-gpu-exporter': 's-gpuexp' };
+export function to3d(id) { if (!id) return null; if (id.startsWith('n-')) return id; if (id.startsWith('a-login')) return 'login'; return TO3D[id] || null; }
+export function from3d(id) { if (!id) return null; if (id.startsWith('n-')) return id; if (id === 'login') return 'a-login'; return Object.keys(TO3D).find(k => TO3D[k] === id) || null; }
+
+// The scene's cable for a graph edge, where it draws one (webui/graph.py ids). Its own Slurm and Kubernetes control wiring and Prometheus's
+// scrape have no graph edge: they are declared, never traffic.
+const CABLE = { 'clients>login:ssh': 'c-login', 'clients>teleport:api': 'c-tp', 'clients>jump:ssh': 'c-jump', 'teleport>login:teleport': 'tp-login',
+  'clients>bmc-farm:api': 'c-bmc', 'clients>bcm-mock:api': 'c-bcm', 'clients>jira-mock:api': 'c-jira', 'clients>gpu-exporter:api': 'c-gpuexp' };
+export const cableOf = id => CABLE[id] || null;
+// The cables whose twin edge is measured in this cluster's graph: the scene draws those with a lit core, every other one dashed and dim.
+export function measuredCables(graph) { return new Set(((graph && graph.edges) || []).filter(e => e.measured && CABLE[e.id]).map(e => CABLE[e.id])); }
+// The scene's cables already pulse from its own /api/traffic poll for these: the page's flow feed must not pulse them twice.
+export const SCENE_TRAFFIC = new Set(['c-bmc', 'c-bcm', 'c-jira']);
+// The map's planes in the scene's words.
+export const PLANE3D = { access: 'access', management: 'mgmt', monitoring: 'mon', control: 'control' };

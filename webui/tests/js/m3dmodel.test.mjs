@@ -49,3 +49,21 @@ test('the view in force: 3D by default, the 2D map without WebGL or by choice, t
   assert.equal(viewOf(false, 'off'), 'list');
   assert.equal(prefOf('2d'), '2d');
 });
+
+test('the 2D map and the 3D scene translate a selected part both ways; parts without a twin are null (issue 1055)', async () => {
+  const { to3d, from3d } = await import('../../static/js/m3dmodel.js');
+  for (const [a, b] of [['n-cn001', 'n-cn001'], ['a-ctld', 'ctld'], ['a-teleport', 'teleport'], ['a-apisrv', 'apisrv'], ['s-bmc-farm', 's-bmc'], ['s-gpu-exporter', 's-gpuexp']]) {
+    assert.equal(to3d(a), b); assert.equal(from3d(b), a);
+  }
+  assert.equal(to3d('a-login3'), 'login'); assert.equal(from3d('login'), 'a-login');  // the scene has one login node
+  assert.equal(to3d('c-clients'), null); assert.equal(to3d(null), null); assert.equal(from3d('pool-cpu'), null); assert.equal(from3d('s-prom'), null);
+});
+
+test('a 3D cable is measured only when its graph edge is; the scene own control wiring is declared (issue 1055)', async () => {
+  const { cableOf, measuredCables, SCENE_TRAFFIC } = await import('../../static/js/m3dmodel.js');
+  const graph = { edges: [{ id: 'clients>login:ssh', measured: true }, { id: 'teleport>login:teleport', measured: false }, { id: 'clients>jira-real:api', measured: false }, { id: 'clients>bmc-farm:api', measured: true }] };
+  assert.deepEqual([...measuredCables(graph)].sort(), ['c-bmc', 'c-login']);
+  assert.equal(cableOf('teleport>login:teleport'), 'tp-login'); assert.equal(cableOf('login>nodes:jump'), null);
+  assert.ok(SCENE_TRAFFIC.has('c-bmc') && !SCENE_TRAFFIC.has('c-login'));
+  assert.equal(measuredCables(null).size, 0);
+});

@@ -5,6 +5,7 @@ import { paintKpis } from './cluster.js';
 import { paintTraffic } from './traffic.js';
 import { paintRunEye } from './testrun.js';
 import { mapFlow, paintMapTraffic } from './topoplan.js';
+import { m3dFlow } from './m3d.js';
 
 // The live request feed (/api/flow, SSE): the page's memory of what was asked and faulted, read by Traffic & Communication, the Test run tab and the
 // Timeline. The animated dots on the old diagram are gone (ADR 0092); the 3D view draws its own packets.
@@ -15,7 +16,7 @@ export function onFlow(snap) {
   { const cut = Date.now() - 60000; S.recent = S.recent.filter(r => r.t > cut); }  // every reader looks at the last minute at most; only the classic diagram used to prune, so the Circuit view grew it forever
   snap.events.forEach(e => S.trHist.push({ t: Date.now(), from: e.from, to: e.to, n: e.n, label: e.label, nodes: e.nodes, err: e.err, ms: snap.latency?.[e.to] }));
   S.trHist = S.trHist.filter(h => h.t > Date.now() - 3600e3).slice(-800);
-  S.flowSnap = snap; paintKpis(); paintFeed(snap.events); paintTraffic(); paintRunEye(); paintMapTraffic(); mapFlow(snap.events);
+  S.flowSnap = snap; paintKpis(); paintFeed(snap.events); paintTraffic(); paintRunEye(); paintMapTraffic(); mapFlow(snap.events); m3dFlow(snap.events);
 }
 export const sshText = e => { const m = /^(ssh|hop):(.+)$/.exec(e.to || ''); return m ? `${e.n} SSH ${e.n === 1 ? 'session' : 'sessions'} ${m[1] === 'hop' ? `through the jump host to ${m[2]}` : `to ${m[2]}`}` : ''; };  // the SSH counters' events (issue 213): sessions, not requests
 export const feed = [];  // the Timeline dock: what the page was told, newest first (text only; the dots are the animation)
