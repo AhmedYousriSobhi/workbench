@@ -22,7 +22,7 @@ build-backend = "setuptools.build_meta"
 packages = ["benchctl", "benchctl.commands", "governor", "webui"]
 
 [tool.setuptools.package-data]
-webui = ["static/*", "static/js/*", "static/fonts/*"]
+webui = ["static/*", "static/js/*", "static/fonts/*", "static/model3d/*", "static/model3d/vendor/*", "static/model3d/vendor/jsm/*/*"]
 
 [tool.ruff]
 line-length = 100

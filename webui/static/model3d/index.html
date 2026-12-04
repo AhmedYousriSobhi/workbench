@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>workbench · 3D view</title>
+<link rel="stylesheet" href="/static/model3d/model3d.css">
+</head>
+<body>
+<div id="app">
+ <header class="top">
+  <div class="brand"><svg viewBox="0 0 120 120" aria-hidden="true"><polyline points="16,20 38,74 51.4,54" fill="none" stroke="currentColor" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/><polyline points="68.6,54 82,74 104,20" fill="none" stroke="currentColor" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/><g fill="#5fe3d1"><rect x="2" y="6" width="28" height="28" rx="7"/><rect x="24" y="60" width="28" height="28" rx="7"/><rect x="68" y="60" width="28" height="28" rx="7"/><rect x="90" y="6" width="28" height="28" rx="7"/></g><rect x="6" y="95" width="108" height="14" rx="4" fill="currentColor"/></svg>workbench</div>
+  <div class="crumb" id="crumb"><b>Cluster</b></div>
+  <span class="grow"></span>
+  <button class="pill" id="p-nodes"></button><button class="pill" id="p-svc"></button><button class="pill" id="p-att"></button><button class="pill" id="p-run" hidden></button>
+  <div class="ctl"><button id="b-rl" title="Rotate left (Q)" aria-label="Rotate view left">⟲</button><button id="b-rr" title="Rotate right (E)" aria-label="Rotate view right">⟳</button><button id="b-out" aria-label="Zoom out">−</button><button id="b-in" aria-label="Zoom in">+</button><button id="b-home" title="Whole cluster (0)" aria-label="Whole cluster">⌂</button></div>
+ </header>
+ <aside class="rail" id="left" aria-label="Health"></aside><nav class="mini" id="lmini" aria-label="Health overview"></nav><button class="rtog" id="tl" title="Collapse health panel ( [ )" aria-label="Collapse health panel">‹</button>
+ <main id="stage"><div id="load">Building the model…</div><canvas id="c"></canvas><div id="labels"></div><div class="hint">Click a part · drag to turn and tilt · right-drag to pan · scroll or double-click to zoom · <kbd>Q</kbd> <kbd>E</kbd> rotate · <kbd>Esc</kbd> back · sample data, simulated live</div><div id="toast" role="status"></div></main>
+ <aside class="rail" id="right" aria-label="Inspector"></aside><nav class="mini" id="rmini" aria-label="Traffic overview"></nav><button class="rtog r" id="tr" title="Collapse traffic panel ( ] )" aria-label="Collapse traffic panel">›</button>
+ <section id="dock" aria-label="Test run"><div><div class="sec"><h3 id="run-h">TEST RUN · pick a scenario to play it on the model</h3></div><div class="lines" id="lines"></div></div><div id="score"><div class="sh"><b>Scorecard</b><span>no run yet</span></div><ul><li class="wait ghost"><i></i><span>–</span><em></em></li></ul></div></section>
+</div>
+<script type="module" src="/static/model3d/app.js"></script>
+</body>
+</html>

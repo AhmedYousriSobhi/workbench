@@ -3,9 +3,9 @@
 <!-- GENERATED from docs/progress.yaml by `python -m benchctl.progress`; do not edit. -->
 Last updated 2026-11-18. Legend: ✅ Done 🔍 In review 🟡 Partial ⬜ To do. Mermaid diagrams render on GitHub; for any browser open [progress.html](progress.html).
 
-**93% built** (40 done, 170 in review, 11 partial, 4 to do, 225 items).
+**93% built** (40 done, 171 in review, 11 partial, 4 to do, 226 items).
 
-Verified, built items by highest level: 0 client, 21 live, 46 unit only, 143 not stated.
+Verified, built items by highest level: 0 client, 21 live, 47 unit only, 143 not stated.
 
 ## Roadmap
 
@@ -243,6 +243,7 @@ _One click from cold start to a busy cluster._
 | Part | Status | Verified | How it is built | Where | PR |
 |---|---|---|---|---|---|
 | Profile pre-flight (CLI) | ✅ Done | not stated | `benchctl preflight` refuses a profile when free memory minus its budget is under the safety floor and suggests a smaller one. | `benchctl/checks.py` | #26 |
+| 3D view of the cluster | 🔍 In review | Unit | Route /3d (behind the login, same strict policy as the main page) serves a 2.5D model of the cluster you zoom through: fleet, overview, area, detail, inside; search (Ctrl K), a 5 minute event timeline with replay, node actions and scenarios on the same API as the page, three looks. Plain ES modules with three.js r160 vendored, no build step; a header link opens it; the file on its own runs on sample data. Unit-tested (tests/test_webui_3d.py); not tried against the client, no live test (issue 1052). | `webui/static/model3d/`, `webui/app.py`, `webui/static/index.html`, `pyproject.toml`, `tests/test_webui_3d.py`, `docs/manual/05-web-page.md` | - |
 | Web UI base | 🟡 Partial | not stated | `python -m webui` on 127.0.0.1:8088 with a login token: Governor dashboard (level banner, MemAvailable/PSI sparklines, audit log over SSE) and Scenario Orchestrator (list, Play with speed, Stop, per-step timeline). Reads the governor socket only; Slurm steps are skipped in the UI. ~32 MB RSS on Starlette (ADR 0008). Reviewed in headless Chromium (desktop/phone, light/dark; no console errors or overflow; ARIA tabs, keyboard, status not by colour alone). | `webui/` | #76 |
 | Help wiki in the web page | 🔍 In review | not stated | `/help/` serves the markdown under docs/ (manual, guides, architecture, ADRs) as linked pages with a sidebar, search and images; a stdlib renderer, pages read per request, same login as the UI. A ? Help link sits in the page header. New manual chapters: which command to use, glossary. Issue 1037: the front page leads with a What do you want to do? task list, the sidebar groups fold (details, no script; Manual and Tutorials open, the current page's group open), one Start here, Previous/Next on manual chapters and tutorials. | `webui/wiki.py`, `docs/manual/11-which-command.md`, `docs/manual/12-glossary.md` | #146 |
 | GitHub Wiki from docs | 🔍 In review | not stated | `scripts/sync_wiki.py --out DIR` turns docs/manual, guides, architecture and ADRs into wiki pages (Home, sidebar, footer, images, rewritten links); `--push` clones the wiki repository, syncs and pushes without printing the token. docs/ stays the only source. A GitHub Actions workflow (.github/workflows/wiki.yml) runs it after every push to dev that changes the docs (issue 113). | `scripts/sync_wiki.py`, `.github/workflows/wiki.yml`, `tests/test_sync_wiki.py`, `docs/guides/github-wiki.md` | #149 |
@@ -309,7 +310,7 @@ _One click from cold start to a busy cluster._
 | README demo gif | 🔍 In review | not stated | The README's two animations are tours of the real page with sample data: a pointer moves to each control, a ripple marks the click, scrolls are smooth and a slide (as a swipe would) moves to Traffic and Communication. Six numbered steps in about 20 s (live wires, lenses and the 2.5D view, a node's connection details, a power-off and its blast radius, the Fleet and back, Traffic), and five for the zoom and layers; light and dark twins, 14 frames a second, under 3 MB. The overlay uses the page's tokens and is never shipped. Re-run scripts/doc_shots.py after a change to the page. Issues 337, 799. | `scripts/doc_shots.py`, `scripts/demo_tour.py`, `docs/manual/img/architecture-demo-light.gif`, `docs/manual/img/circuit-zoom-light.gif`, `README.md`, `docs/guides/brand-assets.md`, `tests/test_docs.py` | - |
 | Budget manager (read-only calculator) | 🔍 In review | not stated | The Cluster architecture sheet shows a read-only projected-memory calculator (budget = free memory minus the safety floor, projected need, headroom, a table of expected use and cap per part) and an Over budget warning with an icon and the shortfall. GET /api/plan gains floor_mb, budget_mb, headroom_mb and breakdown (workbench.breakdown); no new route and no write path; blocking stays the governor's admission (GV-9) and changes still go through Apply. No sim.yaml form editor, by owner decision. Docs images not regenerated (no Chromium here); browser check and the monitoring client not run. Issue 684. | `benchctl/workbench.py`, `webui/app.py`, `webui/static/js/budgetmodel.js`, `webui/static/js/plan.js`, `webui/static/index.html`, `webui/tests/js/budgetmodel.test.mjs`, `tests/test_webui.py` | - |
 
-1/66 done
+1/67 done
 
 ### macOS agent and CI (0%)
 

@@ -749,6 +749,28 @@ The page is a small Starlette server (`webui/app.py`) and static ES modules, wit
 
 Source: `webui/app.py`, `webui/flow.py`, `webui/cluster.py`, SPEC W-3, W-11 and GV-9, ADR 0007, ADR 0009, ADR 0088.
 
+## The 3D view
+
+**3D view** in the header opens `/3d`: the same cluster as a 2.5D model you zoom through, on the same API and login as this page.
+
+| Zoom level | What it shows |
+|---|---|
+| Fleet | every cluster as one plate (one today), with its node, service and alarm counts |
+| Overview | the Slurm and Kubernetes areas, outlined on the floor, with health counts |
+| Area | every node, service and access point with its status |
+| Detail | live numbers on each server face; scroll onto a rack and it unfolds flat in 2D |
+| Inside | one part's address, how to connect (copyable commands) and full status |
+
+- **Mouse:** click selects, drag turns and tilts, right-drag pans, scroll zooms where the pointer is.
+- **Keys:** Ctrl K or `/` searches nodes, IPs, services, jobs and scenarios; `?` shows every shortcut; Esc goes back one step.
+- **Timeline:** the strip along the bottom keeps the last 5 minutes of events; drag it back to replay them on the model, **LIVE** returns.
+- **Actions:** the break-it buttons send the same node actions as this page (`/api/nodes/<node>/<action>`); scenarios run through `/api/scenarios/<name>/run`.
+- **Looks:** Studio, Cartoon (six palettes) and Terminal, kept per browser.
+
+Opened without the web UI (the file on its own), it says **SAMPLE** and runs on built-in sample data.
+
+Source: `webui/static/model3d/` (plain ES modules, three.js r160 vendored, no build step), route `/3d` in `webui/app.py`.
+
 ## Tips and gotchas
 
 > [!TIP]
