@@ -17,6 +17,8 @@ Research (2026-12-04): browsers cap active WebGL contexts at about 8 to 16 and F
 
 5. **Room for the scene (issue 1054).** The page's left navigation shrinks to a 56 px icon rail while the 3D Topology view shows; it opens over the page on hover or keyboard focus (no layout shift) and a button pins it open or closed (remembered). The 3D view's own health and traffic rails start compact (their counts stay visible) when the box is under 1500 px wide; a rail the visitor opened or closed keeps that choice. The box shows "Building the 3D model…" while it starts. The 3D view keeps all its panels (owner decision, 2026-12-04).
 
+6. **One data layer (issue 1054).** Native, the scene takes the cluster snapshot (`S.lastCl`) and the governor status (`S.lastGov`) from the page instead of polling `/api/cluster` and `/api/status` again; the page polls the cluster every 2 s while the scene is mounted (4 s otherwise) and refreshes at once after a node action. The scene still polls Slurm stats and traffic, which the page reads only on demand. Standalone, `/3d` polls everything itself. Measured: in 12 s the page made 5 `/api/cluster` calls and none to `/api/status`.
+
 ## Consequences
 
-SPEC W-4, W-12 and W-17c to W-17h describe the diagram that phase 2 removes; they gain a note now and are rewritten with phase 2. The 3D scene keeps its own polling beside the page's feed until phase 2. Software-GL machines draw it slowly; a real GPU is fine.
+SPEC W-4, W-12 and W-17c to W-17h describe the diagram that phase 2 removes; they gain a note now and are rewritten with phase 2. The scene still polls Slurm stats and traffic itself. Software-GL machines draw it slowly; a real GPU is fine.

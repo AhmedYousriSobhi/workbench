@@ -1,12 +1,16 @@
 import { S } from './state.js';
 import { $ } from './util.js';
 import { paintViewSeg } from './shell.js';
+import { loadCluster } from './cluster.js';
 import { M3D_NOTE, canDraw3d, frameWanted, navMode, prefOf, want3d } from './m3dmodel.js';
 
 // The 3D topology is the Topology tab's default view. It is mounted in a shadow root (the page's CSS, ids and shortcuts and the model's never
 // meet) while it is wanted and disposed when not, so the page holds one WebGL context at most. The Circuit and the classic diagram stay behind
 // the other two buttons until they are deleted (ADR 0092, issue 1054).
 const BASE = '/static/model3d/', FAIL_NOTE = 'The 3D view could not start in this browser. Showing the Circuit.';
+// One data layer: the scene reads the page's own cluster snapshot and governor status instead of polling them again (it still polls Slurm
+// stats and traffic, which the page reads only on demand). The page polls the cluster every 2 s while the scene is mounted (4 s otherwise).
+const FEED = { cluster: () => S.lastCl, gov: () => S.lastGov, refresh: () => loadCluster() };
 let handle = null, tok = 0, up = false, viewHome = null;
 
 function seatSwitcher(on) {  // the 3D/Circuit/classic switcher lives in the scene's top bar while 3D is the view, in the view row otherwise
@@ -34,13 +38,13 @@ async function start() {
   const app = new DOMParser().parseFromString(html, 'text/html').getElementById('app');
   sh.append(document.importNode(app, true));
   const slot = document.createElement('slot'); slot.name = 'views'; sh.querySelector('#crumb').after(slot);
-  const { mount } = await import(BASE + 'app.js'), h = await mount(sh, host);
+  const { mount } = await import(BASE + 'app.js'), h = await mount(sh, host, FEED);
   if (my !== tok) { h.dispose(); return; }  // the view was left while it was starting
-  handle = h; delete $('m3dwrap').dataset.busy;
+  handle = h; S.m3dLive = true; delete $('m3dwrap').dataset.busy;
 }
 
 function stop() {
-  tok++;
+  tok++; S.m3dLive = false;
   if (handle) { handle.dispose(); handle = null; }
   const sh = $('m3dhost').shadowRoot; if (sh) sh.replaceChildren();
 }

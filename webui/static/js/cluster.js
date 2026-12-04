@@ -52,5 +52,5 @@ export async function loadCluster() {
     const text = await (await fetch('/api/cluster')).text();
     if (text !== S.lastCluster) { S.lastCluster = text; renderCluster(JSON.parse(text)); paintTraffic(); }  // the Traffic view follows node faults (issue 414)
   } catch (e) { /* keep the last view; the next poll retries */ }
-  if (!document.hidden) S.clusterTimer = setTimeout(loadCluster, 4000);  // a hidden page does not poll (W-11, U2); showing it polls at once
+  if (!document.hidden) S.clusterTimer = setTimeout(loadCluster, S.m3dLive ? 2000 : 4000);  // a hidden page does not poll (W-11, U2); showing it polls at once
 }

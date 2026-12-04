@@ -50,7 +50,7 @@ export const S = {
   unitNow: 1.5,
   flowFitKey: '',
   levelPin: null,
-  circuit: false, m3d: false, webgl: false,  // m3d: the 3D topology is the view (issue 1052)
+  circuit: false, m3d: false, m3dLive: false, webgl: false,  // m3d: the 3D topology is the view (issue 1052)
   treeWas: false,
   cvLayer: 'all',
   pool: null, poolFilter: 'all', poolPage: 0, zoomHold: false, zoomTok: 0, trReq: false,

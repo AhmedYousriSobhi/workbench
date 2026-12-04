@@ -16,7 +16,7 @@ import {BokehPass} from './vendor/jsm/postprocessing/BokehPass.js';
 /* Mounted twice over: standalone (/3d: ROOT is the document, RE its body) or inside the page's Topology tab (ROOT is a shadow root, RE the host
    element), so the page's CSS, ids and shortcuts and the model's never meet. dispose() stops every timer, listener and the render loop and gives the
    WebGL context back; the page mounts the view only while it is shown (ADR 0092). */
-export async function mount(ROOT,RE){
+export async function mount(ROOT,RE,FEED){  // FEED (the page's own data, optional): {cluster(), gov(), refresh()}; without it the view polls the API itself
 let RUN=true;const TIMERS=[],KEYS=new AbortController();
 const SI=(f,t)=>{const i=window.setInterval(f,t);TIMERS.push(i);return i};
 const OV=ROOT===document?document.body:ROOT;  // where overlays (search, help, pickers) go: the body, or inside the shadow root
@@ -37,7 +37,7 @@ const STC={ok:HEX.ok,warn:HEX.warn,bad:HEX.bad,off:HEX.off};
 
 /* ---------- live data: when the workbench web UI serves this page, read the real cluster; otherwise run on sample data ---------- */
 const API=async(p,o={})=>{const r=await fetch(p,{credentials:'same-origin',...o,headers:{'X-Requested-With':'workbench',...(o.headers||{})}});if(!r.ok)throw new Error(r.status+' '+(await r.text()).slice(0,160));return r.json()};
-const LIVEDATA=await (async()=>{if(location.protocol==='file:'||/claudeusercontent|claude\.ai/.test(location.host))return null;try{const j=await API('/api/cluster');return j&&Array.isArray(j.nodes)&&j.nodes.length?j:null}catch(e){return null}})();
+const LIVEDATA=await (async()=>{if(location.protocol==='file:'||/claudeusercontent|claude\.ai/.test(location.host))return null;try{const j=(FEED&&FEED.cluster())||await API('/api/cluster');return j&&Array.isArray(j.nodes)&&j.nodes.length?j:null}catch(e){return null}})();
 window.LIVE=!!LIVEDATA;
 const KIND={compute:'cpu',gpu:'gpu','real-gpu':'gpu',k8s:'k8s','k8s-cpu':'k8s','k8s-gpu':'k8s'};
 /* ---------- data ---------- */
@@ -638,13 +638,13 @@ function liveSlurm(st){if(!st)return;const ns=st.node_states||{},rs=st.node_reas
 let LT=0;const LSV={'bmc-farm':'bmc','bcm-mock':'bcm','jira-mock':'jira'};
 function liveTraffic(t){if(!t||!Array.isArray(t.recent))return;for(const [ts,who,svc,shape,code,ms] of t.recent){if(ts<=LT)continue;const id=LSV[svc];if(!id)continue;const s=S[id],e=!(code>=200&&code<400);s.b[39]++;if(e)s.eb[39]++;
   feed({to:s.n,path:String(shape),code:String(code),e,go:'s-'+id});pulse('c-'+id,e,false,ms>1500?2600:1100)}if(t.recent.length)LT=Math.max(LT,...t.recent.map(r=>r[0]))}
-async function livePoll(){if(window.REPLAY&&REPLAY.on)return;try{const [c,sl,tr,gv]=await Promise.all([API('/api/cluster'),API('/api/slurm-stats').catch(()=>null),API('/api/traffic?since='+(LT||(Date.now()/1000-5)).toFixed(3)).catch(()=>null),API('/api/status').catch(()=>null)]);
+async function livePoll(){if(window.REPLAY&&REPLAY.on)return;try{const [c,sl,tr,gv]=await Promise.all([(FEED&&FEED.cluster())||API('/api/cluster'),API('/api/slurm-stats').catch(()=>null),API('/api/traffic?since='+(LT||(Date.now()/1000-5)).toFixed(3)).catch(()=>null),FEED?FEED.gov():API('/api/status').catch(()=>null)]);
   if(gv&&gv.ok!==false&&gv.mem_available!=null){ST.mem=gv.mem_available/2**30;ST.lvl=Math.min(gv.level||0,5)}else{ST.mem=0;ST.lvl='?'}
   liveCluster(c);liveSlurm(sl&&sl.stats);liveTraffic(tr);LIVEERR=0;renderHUD()}catch(e){if(++LIVEERR===3)ltoast('Lost the connection to the workbench API: '+e.message,true)}}
 let LIVEERR=0;
 async function liveAct(id,a){const act=ACTMAP[a];if(!act){ltoast(`“${a}” is not something the live cluster can do from here.`,true);return}
  const n=N[id];if(n&&n.k!=='gpu'&&a==='xid'){ltoast('GPU errors only apply to GPU nodes.',true);return}
- try{const r=await API(`/api/nodes/${encodeURIComponent(id)}/${act}`,{method:'POST'});const bad=(r.results||[]).filter(x=>x.status!=='ok');ltoast(bad.length?`${id}: ${bad.map(x=>x.target+' '+x.status).join(', ')}`:`${id}: ${act} sent`,!!bad.length);story(['n-'+id]);setTimeout(livePoll,600)}
+ try{const r=await API(`/api/nodes/${encodeURIComponent(id)}/${act}`,{method:'POST'});const bad=(r.results||[]).filter(x=>x.status!=='ok');ltoast(bad.length?`${id}: ${bad.map(x=>x.target+' '+x.status).join(', ')}`:`${id}: ${act} sent`,!!bad.length);story(['n-'+id]);setTimeout(async()=>{if(FEED)await FEED.refresh();livePoll()},600)}
  catch(e){ltoast(`${id}: ${e.message}`,true)}}
 async function livePlay(nm){if(window.REPLAY&&REPLAY.on)goLive();try{await API(`/api/scenarios/${encodeURIComponent(nm)}/run`,{method:'POST'});logEvent(null,'scenario '+nm+' started','info');$$('.sc').forEach(b=>b.classList.remove('run','ok','no'));$(`[data-sc="${nm}"]`)?.classList.add('run');liveRun()}
  catch(e){ltoast(`${nm}: ${e.message}`,true)}}

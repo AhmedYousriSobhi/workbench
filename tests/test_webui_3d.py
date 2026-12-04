@@ -74,7 +74,7 @@ def test_the_topology_tab_mounts_it_with_a_view_button_and_a_note_for_no_webgl()
         assert needle in html
     assert "<iframe" not in html
     js = (STATIC / "js/m3d.js").read_text()
-    assert "attachShadow" in js and "mount(sh, host)" in js and "dispose()" in js and "m3dnote" in js
+    assert "attachShadow" in js and "mount(sh, host, FEED)" in js and "dispose()" in js and "m3dnote" in js
     assert "requestFullscreen" in js and "slot" in js  # the switcher and the full-screen button sit in the scene's top bar
     assert "init_m3d();" in (STATIC / "js/main.js").read_text()
 
@@ -85,7 +85,7 @@ STANDALONE = "if(document.querySelector('script[src$=\"model3d/app.js\"]'))mount
 def test_the_model_is_mountable_and_disposable_and_touches_no_global_document_state():
     """One mount() serves the standalone page and the shadow root in the page; nothing may reach past its root."""
     js = (M3D / "app.js").read_text()
-    assert "export async function mount(ROOT,RE)" in js and "dispose(){RUN=false" in js and "forceContextLoss" in js
+    assert "export async function mount(ROOT,RE,FEED)" in js and "dispose(){RUN=false" in js and "forceContextLoss" in js
     assert "RE.appendChild(" not in js and js.count("OV.appendChild(") == 4 and "MO.observe(ROOT," in js and "function loop(now){if(!RUN)return;" in js  # overlays stay inside the shadow root
     for banned in ("document.body", "document.documentElement", "document.getElementById", "document.querySelector", "document.activeElement",
                    "setInterval(", "document.addEventListener"):
@@ -105,3 +105,13 @@ def test_every_body_class_rule_has_a_shadow_root_twin_and_the_braces_balance():
         if re.search(r"(^|,)\s*body\.", sel):
             assert ":host(" in sel, sel[:80]
     assert ":is(.rr b{" not in css
+
+
+def test_the_scene_reads_the_pages_own_cluster_and_governor_data():
+    """One data layer: native, the view takes /api/cluster and /api/status from the page (S.lastCl, S.lastGov) and polls only what the page does not hold."""
+    js = (M3D / "app.js").read_text()
+    assert "export async function mount(ROOT,RE,FEED)" in js and "FEED.cluster()" in js and "FEED.gov()" in js and "FEED.refresh()" in js
+    assert "API('/api/status')" in js and "API('/api/slurm-stats')" in js  # standalone it polls everything itself
+    glue = (STATIC / "js/m3d.js").read_text()
+    assert "cluster: () => S.lastCl" in glue and "gov: () => S.lastGov" in glue and "mount(sh, host, FEED)" in glue
+    assert "S.m3dLive ? 2000 : 4000" in (STATIC / "js/cluster.js").read_text()
