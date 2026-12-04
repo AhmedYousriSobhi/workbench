@@ -50,7 +50,7 @@ export function unitTile(u, style, sel = false, extra = '') {
   }
   if (style === 'dense') {
     return `${head}${box}<rect class="pb" x="${u.x}" y="${u.y + 5}" width="4" height="${u.h - 10}" rx="2"/>${unitIcon(u.kind, u.x + 10, u.y + 6, .75)}
-      <text class="pn sm" x="${u.x + 31}" y="${u.y + 19}">${esc(clip(u.name, 9))}</text><text class="pg2" x="${u.x + u.w - 8}" y="${u.y + 19}">${MARK(u)}</text></g>`;
+      <text class="pn sm" x="${u.x + 31}" y="${u.y + 19}">${esc(clip(u.name, 10))}</text><text class="pg2" x="${u.x + u.w - 8}" y="${u.y + 19}">${MARK(u)}</text></g>`;
   }
   return `${head}${box}<rect class="pb" x="${u.x}" y="${u.y + 6}" width="4" height="${u.h - 12}" rx="2"/>${unitIcon(u.kind, u.x + u.w - 25, u.y + 5, .7)}
     <text class="pn" x="${u.x + 14}" y="${u.y + 20}">${esc(clip(u.name, 12))}</text>
@@ -193,7 +193,7 @@ export function paintMapTraffic() {
 }
 
 // ---- packets: a labelled pill per event on the link it travelled, from a fixed pool, one animation loop that runs only while one is in flight ----
-const MAX_PK = 40, STAGGER = 300;
+const MAX_PK = 40, STAGGER = 280;  // one pill starts every STAGGER ms on the whole map: a pill is about 70 px wide and moves 0.3 px a ms, so two never ride the same trunk on top of each other
 let pool = [], flying = [], raf = 0;
 const lastStart = new Map();
 function takePill() {
@@ -218,9 +218,9 @@ export function mapFlow(events) {
     if (!e || (S.v2dPlane !== 'all' && e.plane !== S.v2dPlane)) continue;
     const cum = polyMeasure(e.pts), len = cum[cum.length - 1], dur = Math.min(2600, Math.max(900, len / 0.3));
     for (const pk of packetsFor(ev)) {
-      const t0 = Math.max(now, (lastStart.get(e.key) || 0) + STAGGER); if (t0 - now > 1500) continue;
+      const t0 = Math.max(now, (lastStart.get('*') || 0) + STAGGER); if (t0 - now > 1500) continue;
       const p = takePill(); if (!p) break;
-      p.busy = true; lastStart.set(e.key, t0);
+      p.busy = true; lastStart.set('*', t0);
       p.t.textContent = pk.text; const w = Math.max(40, (p.t.getComputedTextLength ? p.t.getComputedTextLength() : pk.text.length * 6.5) + 16);
       p.r.setAttribute('x', -w / 2); p.r.setAttribute('width', w); p.g.dataset.plane = e.plane; p.g.dataset.kind = pk.kind;
       flying.push({ p, pts: e.pts, cum, len, t0, dur });

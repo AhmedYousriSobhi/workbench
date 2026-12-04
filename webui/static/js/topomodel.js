@@ -5,7 +5,7 @@ import { BAND, COLUMNS, LANE, laneDemand, logicalEdges, routeEdges } from './top
 // arrangement is computed from what is there, so each architecture gets its own plan and no empty zone.
 export const TILE = { w: 104, h: 46, gap: 10, pad: 14, title: 26, zoneGap: 16, maxW: 1040 };
 // How a unit is drawn (the visitor picks one): cards say the most, badges say what a unit is at a glance, compact fits a large cluster.
-export const STYLES = { card: { w: 104, h: 46 }, badge: { w: 86, h: 84 }, dense: { w: 92, h: 30 } };
+export const STYLES = { card: { w: 104, h: 46 }, badge: { w: 86, h: 84 }, dense: { w: 112, h: 30 } };
 export const styleOf = s => (s in STYLES ? s : 'card');
 
 const KINDS = { compute: 'cpu', gpu: 'gpu', 'real-gpu': 'gpu', k8s: 'k8s' };

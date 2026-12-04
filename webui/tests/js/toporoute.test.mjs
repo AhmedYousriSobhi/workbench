@@ -123,3 +123,13 @@ test('geometry helpers: points along a polyline, rounded corners, clean lines, p
   assert.deepEqual(cleanPts([[0, 0], [0, 0], [5, 0], [10, 0], [10, 5]]), [[0, 0], [10, 0], [10, 5]]);
   assert.deepEqual(planesOf([{ plane: 'monitoring' }, { plane: 'access' }]), ['access', 'monitoring']);
 });
+
+test('counters never overlap: a counter that would sit on another slides along its own line (issue 1055)', async () => {
+  const { clashes } = await import('../../static/js/toporoute.js');
+  for (const name of Object.keys(FIX)) for (const orient of ['h', 'v']) {
+    const cl = FIX[name], { edges } = mapOf(cl, cl.graph, 'badge', orient), labs = edges.filter(e => e.measured && e.lab && e.pts.length).map(e => e.lab);
+    let worst = 0;
+    for (let i = 0; i < labs.length; i++) for (let j = i + 1; j < labs.length; j++) if (clashes(labs[i], labs[j])) worst++;
+    assert.equal(worst, 0, `${name} ${orient}: ${worst} overlapping counter pairs`);
+  }
+});

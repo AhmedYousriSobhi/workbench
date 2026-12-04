@@ -225,13 +225,23 @@ export function routeEdges(logical, plan) {
     }
     if (!best || score < best.score) best = { score, routes: cur };
   }
+  const placed = [];  // the counters already put down: a later one slides back along its own line until it stands clear of them
   const out = (best ? best.routes : []).map(({ it, pts }) => {
     const cum = polyMeasure(pts), n = pts.length;  // the counter sits just before the link's last turn, where it is its own (a trunk branches there)
-    const lab = n < 3 ? polyPointAt(pts, cum, cum[n - 1] / 2) : polyPointAt(pts, cum, cum[n - 2] - Math.min(24, (cum[n - 2] - cum[n - 3]) / 2));
+    const at = d => polyPointAt(pts, cum, Math.max(0, Math.min(cum[n - 1], d)));
+    const base = n < 3 ? cum[n - 1] / 2 : cum[n - 2] - Math.min(24, (cum[n - 2] - cum[n - 3]) / 2);
+    let lab = at(base);
+    for (let k = 0; k < 24 && placed.some(p => clashes(p, lab)); k++) lab = at(base - (k % 2 ? -1 : 1) * Math.ceil((k + 1) / 2) * LAB.step);
+    if (placed.some(p => clashes(p, lab))) lab = at(base);
+    placed.push(lab);
     return { ...it.e, pts, d: roundPath(pts), lab, len: cum[cum.length - 1] };
   });
   return [...out, ...none];
 }
+
+// The room a counter pill takes (about 34 x 18) and how far it moves per try; two counters closer than that overlap.
+export const LAB = { w: 36, h: 20, step: 22 };
+export const clashes = (a, b) => Math.abs(a[0] - b[0]) < LAB.w && Math.abs(a[1] - b[1]) < LAB.h;
 
 // ---- traffic ----
 // The words on a packet: the protocol the part speaks. Unknown parts say "request", never a guess.

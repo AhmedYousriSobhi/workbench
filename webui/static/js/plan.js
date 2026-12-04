@@ -56,7 +56,7 @@ export function paintArchPreview() {
   const ids = c => new Set(describeTopology(c).zones.flatMap(z => z.items.map(i => i.id))), diff = previewDiff(ids(now), ids(want)), p = planOf(unionCluster(now, want), 'dense');
   const WORDS = { new: 'new', gone: 'removed', same: 'unchanged' };
   $('pl-preview').setAttribute('viewBox', `-6 -6 ${p.w + 12} ${p.h + 12}`);
-  $('pl-preview').innerHTML = p.zones.map(zoneTile).join('') + p.units.map(u => unitTile({ ...u, state: diff[u.id] === 'gone' ? 'down' : 'ok' }, 'dense', false, ` data-diff="${diff[u.id] || 'same'}"`).replace('</g>', `${diff[u.id] === 'new' ? `<text class="pvplus" x="${u.x + u.w - 8}" y="${u.y + 19}">+</text>` : ''}<title>${esc(u.name)}: ${WORDS[diff[u.id] || 'same']}</title></g>`)).join('');
+  $('pl-preview').innerHTML = p.zones.map(zoneTile).join('') + p.units.map(u => unitTile({ ...u, state: diff[u.id] === 'gone' ? 'down' : 'ok' }, 'dense', false, ` data-diff="${diff[u.id] || 'same'}"`).replace('</g>', `${diff[u.id] === 'new' ? `<text class="pvplus" x="${u.x + u.w - 21}" y="${u.y + 19}">+</text>` : ''}<title>${esc(u.name)}: ${WORDS[diff[u.id] || 'same']}</title></g>`)).join('');
   const c = Object.values(diff), add = c.filter(x => x === 'new').length, rm = c.filter(x => x === 'gone').length;
   $('pl-prev-sum').textContent = add || rm ? `${add} new · ${rm} removed` : 'as it runs now';
 }
