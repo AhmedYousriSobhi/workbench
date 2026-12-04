@@ -458,6 +458,12 @@ def check_3d(browser, base_url: str, ui_token: str, scheme: str) -> list[str]:
         bad.append(f"3D view ({scheme}): the 3D/List switcher must sit in the scene's top bar: {st}")
     if st["box"] < 800 or st["attn"] != "none":
         bad.append(f"3D view ({scheme}): the scene must have the width and the attention bar must step aside: {st}")
+    have = pg.evaluate("""() => { const c = JSON.parse(lastCluster || '{}'), sv = c.services || {}, ks = (c.nodes || []).map(n => n.kind || '');
+        const t = (document.getElementById('m3dhost').shadowRoot.getElementById('labels') || {}).textContent || ''; return {k8s: ks.some(k => /k8s/.test(k)) || 'k8s-api' in sv, teleport: 'teleport' in sv, jump: 'jump' in sv,
+        shows: {k8s: /kubectl|kube-apiserver|Kubernetes/i.test(t), teleport: /Teleport proxy/i.test(t), jump: /Jump host/i.test(t)}} }""")
+    for part in ("k8s", "teleport", "jump"):
+        if not have[part] and have["shows"][part]:
+            bad.append(f"3D view ({scheme}): the cluster has no {part} but the scene draws it: {have}")  # issue 1055: absent parts are not drawn
     pg.evaluate(SYNTH_CLUSTER)  # sample cluster, and every later poll answers with the same one (the page polls every 2 s while the scene shows)
     snap = pg.evaluate("lastCluster")
     pg.route("**/api/cluster", lambda r: r.fulfill(body=snap, content_type="application/json"))

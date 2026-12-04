@@ -69,6 +69,11 @@ const AC={login:{n:'login',sub:'login node · direct SSH',addr:'localhost:2222',
  kubectl:{n:'kubectl',sub:'from the login node',addr:'login node',cmd:'kubectl get nodes',pl:'k8s'},
  apisrv:{n:'kube-apiserver',sub:'etcd · KWOK nodes',addr:'https://localhost:6443',cmd:'kubectl get nodes -o wide',pl:'k8s'}};
 Object.values(AC).forEach(a=>a.down=false);
+/* what this cluster has (issue 1055): a part that is not in the selection is not drawn. Standalone with sample data has everything. */
+const HAS=(()=>{if(!LIVEDATA)return{cpu:true,gpu:true,k8s:true,teleport:true,jump:true};const sv=LIVEDATA.services||{},ks=NODES.map(n=>n.k);
+ return{cpu:ks.includes('cpu'),gpu:ks.includes('gpu'),k8s:ks.includes('k8s')||'k8s-api' in sv,teleport:'teleport' in sv,jump:'jump' in sv}})();
+const POOLS=['cpu','gpu','k8s'].filter(k=>HAS[k]);
+const ACHAS=id=>id==='teleport'?HAS.teleport:id==='jump'?HAS.jump:id==='kubectl'||id==='apisrv'?HAS.k8s:true;
 const ST={tk:[],seq:101,feed:[],mem:9.4,run:null};
 const MODE={'503':'answering 503','429':'rate limiting (429)',slow:'slow answers',tls:'TLS certificate expired'};
 const nodeSt=n=>n.unknown?'off':!n.power?'off':(n.f.has('xid')||n.f.has('notready'))?'bad':(n.f.size||n.drain)?'warn':'ok';
@@ -170,10 +175,10 @@ function reg(id,group,o){group.traverse(m=>{if(m.isMesh){m.userData.id=id;PICK.p
   Object.assign(LANES[LANES.length-1],{m,e,cm})};
  const decal=(text,x,z,w,sub)=>{const mk=light=>canvasTex(1024,160,(g,W,H)=>{g.clearRect(0,0,W,H);g.font='800 92px "Inter", sans-serif';g.fillStyle=light?'rgba(36,28,58,.55)':'rgba(230,236,245,.16)';g.textBaseline='top';g.fillText(text,8,6);if(sub){g.font='600 38px "JetBrains Mono", monospace';g.fillStyle=light?'rgba(36,28,58,.4)':'rgba(230,236,245,.12)';g.fillText(sub,12,112)}});
   const m=flat(w,w*160/1024,new THREE.MeshBasicMaterial({map:mk(false),transparent:true,depthWrite:false,toneMapped:false}),.012);m.position.set(x,.012,z);m.raycast=()=>{};scene.add(m);DECALS.push({m,dark:m.material.map,light:null,mk})};
- decal('SLURM CLUSTER',-8.6,-10.05,6.4,'login · control · compute + GPU');decal('KUBERNETES',-8.4,5.4,4.6,'kubectl · API server · nodes');decal('SIMULATED',SVCX(1)-1.3,11.25,3.4,'mocks you can break');decal('MONITORING',SVCX(5)-1.3,11.25,3.6,'real Prometheus stack');
+ decal('SLURM CLUSTER',-8.6,-10.05,6.4,'login · control · compute + GPU');if(HAS.k8s)decal('KUBERNETES',-8.4,5.4,4.6,'kubectl · API server · nodes');decal('SIMULATED',SVCX(1)-1.3,11.25,3.4,'mocks you can break');decal('MONITORING',SVCX(5)-1.3,11.25,3.6,'real Prometheus stack');
  {const dv=canvasTex(512,32,(g,W,H)=>{for(let x=0;x<W;x+=64){g.fillStyle='#ffffff';g.fillRect(x,4,40,H-8)}});dv.wrapS=THREE.RepeatWrapping;dv.repeat.set(14,1);const dm=new THREE.MeshBasicMaterial({map:dv,transparent:true,opacity:.35,color:0x9aa3b5,depthWrite:false,toneMapped:false});
   const d=flat(26.5,.16,dm,.014);d.position.set(-1.1,.014,1.9);scene.add(d);DIVM=dm}
- lane(-13.6,-10.4,12.2,1.4,HEX.control,.03);lane(-13.6,2.4,4.2,5.7,HEX.k8s,.05);lane(SVCX(0)-1.45,8.5,SVCX(0)+1.45,11.6,HEX.control,.03,1);lane(SVCX(1)-1.45,8.5,SVCX(4)+1.45,11.6,HEX.mgmt,.04,1);lane(SVCX(5)-1.45,8.5,SVCX(7)+1.45,11.6,HEX.mon,.04,1);lane(-20,-8.2,-14.6,5.2,HEX.accent,.045);
+ lane(-13.6,-10.4,12.2,1.4,HEX.control,.03);if(HAS.k8s)lane(-13.6,2.4,4.2,5.7,HEX.k8s,.05);lane(SVCX(0)-1.45,8.5,SVCX(0)+1.45,11.6,HEX.control,.03,1);lane(SVCX(1)-1.45,8.5,SVCX(4)+1.45,11.6,HEX.mgmt,.04,1);lane(SVCX(5)-1.45,8.5,SVCX(7)+1.45,11.6,HEX.mon,.04,1);lane(-20,-8.2,-14.6,5.2,HEX.accent,.045);
  /* low half-walls on the two far sides, with signage and a lit trim */
  const wall=(side)=>{const g=new THREE.Group();scene.add(g);const L=side==='z'?42:26,W=rbox(L,1.6,.36,MAT.wall,.08);W.position.y=.8;g.add(W);
   const trim=box(L-.6,.04,.05,glow(HEX.accent,1.3));trim.castShadow=false;trim.position.set(0,1.62,.16);g.add(trim);
@@ -284,11 +289,11 @@ function beacon(x,z,h){const g=new THREE.Group();g.position.set(x,h,z);
 /* place everything */
 
 const FIT=(k,u)=>{const l=NODES.filter(n=>n.k===k);return[l,Math.min(u,(6.4-.9)/Math.max(1,l.length))]};
-rack('cpu',3.8,-7,...FIT('cpu',.95),'CPU nodes','cpu');
-rack('gpu',8.6,-7,...FIT('gpu',1.8),'GPU nodes','gpu');
-rack('k8s',1.8,4,...FIT('k8s',.8),'Kubernetes nodes','k8s');
+if(HAS.cpu)rack('cpu',3.8,-7,...FIT('cpu',.95),'CPU nodes','cpu');
+if(HAS.gpu)rack('gpu',8.6,-7,...FIT('gpu',1.8),'GPU nodes','gpu');
+if(HAS.k8s)rack('k8s',1.8,4,...FIT('k8s',.8),'Kubernetes nodes','k8s');
 const APL=[['login',-10.6,-7,'term','access'],['teleport',-10.6,-3.5,'arch','access'],['jump',-10.6,0,'post','access'],['kubectl',-10.6,4,'laptop','k8s'],['ctld',-3.8,-7,'tower','control'],['dbd',-3.8,-3.2,'db','control'],['apisrv',-3.8,4,'hex','k8s']];
-APL.forEach(([id,x,z,shape,pl])=>{const a=appliance(id,x,z,shape,HEX[pl]);reg(id,a.g,{kind:'acc',a:AC[id],anchor:new THREE.Vector3(x,a.topY+.3,z),fp:a.fp,...a,beacon:beacon(x,z,a.topY)})});
+APL.filter(([id])=>ACHAS(id)).forEach(([id,x,z,shape,pl])=>{const a=appliance(id,x,z,shape,HEX[pl]);reg(id,a.g,{kind:'acc',a:AC[id],anchor:new THREE.Vector3(x,a.topY+.3,z),fp:a.fp,...a,beacon:beacon(x,z,a.topY)})});
 SV.forEach((s,i)=>{const x=SVCX(i),z=10;const a=appliance(s.id,x,z,'svc',HEX[s.pl],s.tag);reg('s-'+s.id,a.g,{kind:'svc',s,anchor:new THREE.Vector3(x,a.topY+.3,z),fp:a.fp,...a,beacon:beacon(x,z,a.topY)})});
 /* clients: four desks with screens on a lit pad */
 {const g=new THREE.Group();g.position.set(-17.3,0,-1.5);scene.add(g);const pad=rbox(4.2,.14,12.6,MAT.dark,.08);pad.position.y=.07;g.add(pad);
@@ -350,7 +355,7 @@ function cable(id,pl,pts){const path=roundedPath(pts),len=path.getLength(),seg=M
 [['c-login','access',[[-15.1,-7],[-11.9,-7]]],['c-tp','access',[[-15.1,-3.5],[-12,-3.5]]],['c-jump','access',[[-15.1,0],[-11.7,0]]],['c-kube','k8s',[[-15.1,4],[-11.9,4]]],
  ['tp-login','access',[[-10.6,-4],[-10.6,-6]]],['login-ctld','control',[[-9.3,-7],[-4.9,-7]]],['ctld-dbd','control',[[-3.8,-5.9],[-3.8,-4.3]]],['ctld-cpu','control',[[-2.7,-7.4],[2,-7.4]]],
  ['ctld-gpu','control',[[-3.8,-8.1],[-3.8,-9.6],[8.6,-9.6],[8.6,-8.4]]],['jump-cpu','access',[[-9.6,.35],[3.8,.35],[3.8,-5.6]]],['kube-api','k8s',[[-9.3,4],[-5,4]]],['api-k8s','k8s',[[-2.6,4],[.1,4]]]
-].forEach(([id,pl,p])=>cable(id,pl,p));
+].filter(([id])=>{const need={'c-tp':'teleport','tp-login':'teleport','c-jump':'jump','jump-cpu':'jump','c-kube':'k8s','kube-api':'k8s','api-k8s':'k8s','ctld-cpu':'cpu','ctld-gpu':'gpu'}[id];return!need||HAS[need]}).forEach(([id,pl,p])=>cable(id,pl,p));
 SV.forEach((s,i)=>cable('c-'+s.id,s.pl,[[-16.2+i*.14,4.95],[-16.2+i*.14,7.5+i*.1],[SVCX(i),7.5+i*.1],[SVCX(i),9]]));
 cable('prom-gpu','mon',[[SVCX(4)+1.4,10.3],[SVCX(5)-1.4,10.3]]);
 const PULSE=[],PGEO=new THREE.SphereGeometry(.13,14,10);
@@ -368,7 +373,7 @@ function tickPulses(now){for(let i=PULSE.length-1;i>=0;i--){const p=PULSE[i],t=(
 const LBL=$('#labels'),LB=[];
 function label(id,html,anchor,cls='',side=false){const el=document.createElement('div');el.className='lb '+cls+(side?' side':'');el.innerHTML=`<div class="in">${html}</div>`;LBL.appendChild(el);const o={id,el,anchor,cls,side,anchorL:null};LB.push(o);return o}
 [['Clients',new THREE.Vector3(-17.3,2.9,-8)],['Access',new THREE.Vector3(-10.6,3.4,-8.6)],['Control',new THREE.Vector3(-3.8,3.6,-8.6)]].forEach(([t,v])=>label('g-'+t,`<b>${t}</b>`,v,'g'));
-const gCPU=label('pool-cpu','',OBJ['pool-cpu'].anchor,'g'),gGPU=label('pool-gpu','',OBJ['pool-gpu'].anchor,'g'),gK8=label('pool-k8s','',OBJ['pool-k8s'].anchor,'g'),gSV=label('g-svc','',new THREE.Vector3(-.5,1.8,11.5),'g');
+const PLB={};POOLS.forEach(k=>PLB[k]=label('pool-'+k,'',OBJ['pool-'+k].anchor,'g'));const gSV=label('g-svc','',new THREE.Vector3(-.5,1.8,11.5),'g');
 LB.filter(L=>L.cls.includes('g')).forEach(L=>{L.el.addEventListener('pointerdown',e=>e.stopPropagation());L.el.addEventListener('click',e=>{e.stopPropagation();if(L.id.startsWith('pool-'))return select(L.id,true);fly({target:L.anchor.clone().setY(0),dist:HOMED/2.1},700)})});
 const IL={};
 for(const id in OBJ){const o=OBJ[id];if(o.kind==='pool')continue;const name=o.kind==='node'?o.n.id:o.kind==='svc'?o.s.n:o.kind==='acc'?o.a.n:o.name;IL[id]=label(id,`<div class=hd><i></i><span>${esc(name)}</span><small></small></div><div class=dt></div>`,o.anchor,'it',!!o.side);IL[id].anchorL=o.anchorL||null}
@@ -438,11 +443,11 @@ function visuals(t){for(const n of NODES){const o=OBJ['n-'+n.id],st=nodeSt(n);o.
   if(o.jb){const j=n.power&&n.jobs[0];o.jb.visible=!!j;if(j)o.jobM.color.set(jobColor(j.id)).multiplyScalar(1.6+Math.sin(t*.004+j.id)*.3)}
   o.body.material=SWAPM(o.body,n.power?MAT.srv:MAT.dark);bea(o.beacon,st,t)}
  const ringSt=(R,st,t)=>{if(!R)return;const c=st==='ok'?HEX.ok:st==='warn'?HEX.warn:st==='off'?HEX.off:HEX.bad;R.ringM.color.setHex(c).multiplyScalar(isLight()?.9:1.4);const pul=st==='bad'?.5+.5*Math.sin(t*.008):1;R.ringM.opacity=(st==='ok'?.55:.95)*pul;const sc=st==='bad'?1+.06*Math.sin(t*.008):1;R.ring.scale.set(sc,sc,sc)};
- ['cpu','gpu','k8s'].forEach(k=>ringSt(RRING[k],stOf('pool-'+k),t));
+ POOLS.forEach(k=>ringSt(RRING[k],stOf('pool-'+k),t));
  for(const s of SV){const o=OBJ['s-'+s.id],st=svcSt(s);ringSt(o,st,t);o.stM.color.set(STC[st]).multiplyScalar(2);bea(o.beacon,st,t)}
- for(const id in AC){const o=OBJ[id],st=AC[id].down?'bad':'ok';ringSt(o,st,t);o.stM.color.set(STC[st]).multiplyScalar(2);o.lightM.color.setHex(HEX[AC[id].pl]).multiplyScalar(AC[id].down?.2:1.5);bea(o.beacon,st,t)}
+ for(const id in AC){if(!ACHAS(id))continue;const o=OBJ[id],st=AC[id].down?'bad':'ok';ringSt(o,st,t);o.stM.color.set(STC[st]).multiplyScalar(2);o.lightM.color.setHex(HEX[AC[id].pl]).multiplyScalar(AC[id].down?.2:1.5);bea(o.beacon,st,t)}
  /* fans spin with load, floor glows with heat */
- ['cpu','gpu','k8s'].forEach(k=>{const l=NODES.filter(n=>n.k===k&&n.power),load=l.length?sum(l.map(n=>n.gu?sum(n.gu)/n.gu.length:n.cpu))/l.length:0;OBJ['pool-'+k].fans.forEach(f=>f.speed=.6+load/12)});
+ POOLS.forEach(k=>{const l=NODES.filter(n=>n.k===k&&n.power),load=l.length?sum(l.map(n=>n.gu?sum(n.gu)/n.gu.length:n.cpu))/l.length:0;OBJ['pool-'+k].fans.forEach(f=>f.speed=.6+load/12)});
  FANS.forEach(f=>f.rot.rotation.y+=f.speed*.016);
  HEATS.forEach(h=>{const l=NODES.filter(n=>n.k===h.k&&n.power),tm=l.length?Math.max(...l.map(n=>n.temp)):30,v=clamp((tm-55)/30,0,1);h.mesh.material.color.setHSL((.6-.6*v),1,.5);h.mesh.material.opacity=.06+v*.5})}
 function bea(b,st,t){const on=st==='warn'||st==='bad';b.g.visible=on;if(!on)return;const c=st==='bad'?HEX.bad:HEX.warn,k=st==='bad'?1.5+Math.sin(t*.006)*.6:1.5;b.m.color.setHex(c).multiplyScalar(k);b.hm.color.setHex(c);b.hm.opacity=.12+(st==='bad'?Math.max(0,Math.sin(t*.006))*.1:0);b.rg.material.color.setHex(c).multiplyScalar(k);const s=1+((t*.0012)%1)*.6;b.rg.scale.set(s,s,s);b.rg.material.opacity=1-((t*.0012)%1)}
@@ -508,7 +513,7 @@ function renderMini(okN,nN,okS,att){const sv=SV.length,app=$('#app');
   <button class="mi" data-x="l" data-st="${okS<sv?'bad':'ok'}" title="Services ${okS}/${sv}">${IC.svc}<b>${okS}/${sv}</b></button>
   <button class="mi" data-x="l" title="${ST.mem.toFixed(1)} GB free · memory governor L${ST.lvl??0}">${IC.mem}<b>${ST.mem.toFixed(0)}G</b></button>
   <button class="mi${att.length?' ring':''}" data-x="l" data-st="${att.length?'warn':'ok'}" title="${att.length?att.map(a=>a[1]+' · '+a[2]).join('\n'):'All clear'}">${IC.bell}${att.length?`<span class="bd">${att.length}</span>`:''}<b>${att.length?'alarm':'clear'}</b></button>
-  <div class="msep"></div>${['cpu','gpu','k8s'].map(k=>`<div class="mpool" title="${OBJ['pool-'+k].label}"><span data-s="--c:var(--${k})"></span><div class="mdots">${NODES.filter(n=>n.k===k).map(n=>`<button data-go="n-${n.id}" data-st="${nodeSt(n)}" title="${n.id} · ${slurmSt(n)} · ${Math.round(n.temp)}°C"></button>`).join('')}</div></div>`).join('')}
+  <div class="msep"></div>${POOLS.map(k=>`<div class="mpool" title="${OBJ['pool-'+k].label}"><span data-s="--c:var(--${k})"></span><div class="mdots">${NODES.filter(n=>n.k===k).map(n=>`<button data-go="n-${n.id}" data-st="${nodeSt(n)}" title="${n.id} · ${slurmSt(n)} · ${Math.round(n.temp)}°C"></button>`).join('')}</div></div>`).join('')}
   <div class="msep"></div><div class="mpool" title="Services"><div class="mdots">${SV.map(s=>{const e=sum(s.eb);return`<button data-go="s-${s.id}" data-st="${s.mode?'bad':e?'warn':'ok'}" title="${esc(s.n)}${s.mode?' · '+esc(MODE[s.mode]):''}" data-s="border-radius:50%"></button>`}).join('')}</div></div>`)}
  if(app.classList.contains('rc')){const tot=sum(SV.map(s=>sum(s.b))),err=sum(SV.map(s=>sum(s.eb))),mx=Math.max(1,...SV.map(s=>sum(s.b)));
   setHTML($('#rmini'),`${sel?`<div class="msel" data-x="r" title="${esc(nameOf(sel))} · open the inspector">${esc(nameOf(sel).slice(0,6))}</div><div class="msep"></div>`:''}
@@ -528,14 +533,14 @@ function renderHUD(){const sl=NODES.filter(n=>n.k!=='k8s'),okN=sl.filter(n=>node
  const pool=(k,t)=>`<div class="pg"><h4><span data-s="--c:var(--${k==='k8s'?'k8s':k})"></span>${t}<small>${NODES.filter(n=>n.k===k&&nodeSt(n)==='ok').length}/${NODES.filter(n=>n.k===k).length}</small></h4><div class="nts">${NODES.filter(n=>n.k===k).map(tile).join('')}</div></div>`;
  setHTML($('#left'),`<div class="sec"><h3>HEALTH</h3><div class="kpis"><div data-st="${okN<sl.length?'warn':'ok'}"><b>${okN}/${sl.length}</b><span>Slurm nodes</span></div><div data-st="${okS<sv?'bad':'ok'}"><b>${okS}/${sv}</b><span>Services</span></div><div><b>${ST.mem.toFixed(1)}<small> GB</small></b><span>free · L${ST.lvl??0}</span></div></div></div>
  ${att.length?`<div class="sec"><h3>ALARMS · ${att.length}</h3><ul class="alarms">${att.map(([st,n,t,g])=>`<li data-go="${g}" data-s="--st:var(--${st==='off'?'dim':st})"><b>${esc(n)} · ${esc(t)}</b><small>${esc(why(g))}</small></li>`).join('')}</ul></div>`:''}
- <div class="sec"><h3>NODES <small>temp · load</small></h3>${pool('cpu','CPU')}${pool('gpu','GPU')}${pool('k8s','Kubernetes')}</div>
+ <div class="sec"><h3>NODES <small>temp · load</small></h3>${HAS.cpu?pool('cpu','CPU'):''}${HAS.gpu?pool('gpu','GPU'):''}${HAS.k8s?pool('k8s','Kubernetes'):''}</div>
 ${(()=>{const js=NODES.flatMap(n=>n.jobs.map(j=>({...j,node:n.id})));return js.length?`<div class="sec"><h3>JOBS <small>${js.length} running</small></h3><div class="jbl">${js.map(j=>`<button data-go="n-${j.node}"><i data-s="background:${jobHex(j.id)}"></i><b>#${j.id}</b><span>${esc(j.n||'job')}</span><small>${esc(j.u)} · ${j.node}</small></button>`).join('')}</div></div>`:''})()}
  <div class="sec"><h3>SERVICES <small>${okS}/${sv} up</small></h3><div class="svc">${SV.map(s=>{const e=sum(s.eb),st=s.mode?'bad':e?'warn':'ok';return`<button data-go="s-${s.id}" data-st="${st}" title="${esc(s.n)}${s.mode?' · '+esc(MODE[s.mode]):''}"><i></i>${esc(s.n)}</button>`}).join('')}</div></div>
  ${att.length?'':'<p class="tipl">All clear. Click a tile or a part on the model, then break it to see what happens.</p>'}`);
  renderMini(okN,sl.length,okS,att);updMood(att);
  const pn=$('#p-nodes');pn.dataset.st=okN<sl.length?'warn':'ok';pn.textContent=`Nodes ${okN}/${sl.length}`;const ps=$('#p-svc');ps.dataset.st=okS<SV.length?'bad':'ok';ps.textContent=`Services ${okS}/${SV.length}`;
  const pa=$('#p-att');pa.dataset.st=att.length?'warn':'ok';pa.textContent=att.length?`${att.length} need attention`:'All clear';
- const pools={cpu:gCPU,gpu:gGPU,k8s:gK8};for(const k in pools){const l=NODES.filter(n=>n.k===k),ok=l.filter(n=>nodeSt(n)==='ok').length;pools[k].el.dataset.st=ok<l.length?'warn':'ok';pools[k].el.firstChild.innerHTML=`<i data-s="--c:var(--${ok<l.length?'warn':'ok'})"></i><b>${OBJ['pool-'+k].label}</b> <small data-s="display:inline">${ok}/${l.length}</small>`}
+ const pools=PLB;for(const k in pools){const l=NODES.filter(n=>n.k===k),ok=l.filter(n=>nodeSt(n)==='ok').length;pools[k].el.dataset.st=ok<l.length?'warn':'ok';pools[k].el.firstChild.innerHTML=`<i data-s="--c:var(--${ok<l.length?'warn':'ok'})"></i><b>${OBJ['pool-'+k].label}</b> <small data-s="display:inline">${ok}/${l.length}</small>`}
  gSV.el.dataset.st=okS<SV.length?'bad':'ok';gSV.el.firstChild.innerHTML=`<i data-s="--c:var(--${okS<SV.length?'bad':'ok'})"></i><b>Services</b> <small data-s="display:inline">${okS}/${SV.length}</small>`;
  for(const id in IL){const st=OBJ[id].kind==='client'?'ok':stOf(id),L=IL[id];L.el.dataset.st=st;L.el.querySelector('i').style.setProperty('--c',`var(--${st==='off'?'dim':st})`);
   const sm=L.el.querySelector('small'),dt=L.el.querySelector('.dt');const bar=(lab,v,max,txt,c)=>`<div class=r><em>${lab}</em><u><b data-s="width:${clamp(v/max*100,2,100).toFixed(0)}%;background:${c}"></b></u><span>${txt}</span></div>`,row=(lab,txt)=>`<div class=r><em>${lab}</em><span class=w>${txt}</span></div>`;
@@ -845,7 +850,7 @@ const POOLB={};
 function renderRack(){if(!R2.k)return;const k=R2.k,l=NODES.filter(n=>n.k===k).reverse(),label=OBJ['pool-'+k].label,ok=l.filter(n=>nodeSt(n)==='ok').length;
  const hot=Math.max(...l.map(n=>n.power?n.temp:0)),jobs=l.reduce((a,n)=>a+n.jobs.length,0);
  setHTML(R2E.querySelector('.r2h'),`<span class="r2t" data-s="--c:var(--${k})">${k==='k8s'?'K8s':k.toUpperCase()}</span><div><b>${esc(label)}</b><small>rack front, flattened · ${l.length} nodes · ${ok} healthy · hottest ${Math.round(hot)}°C · ${jobs} job${jobs===1?'':'s'}</small></div>
-  <nav>${['cpu','gpu','k8s'].map(p=>`<button data-r2pool="${p}" class="${p===k?'on':''}">${p==='k8s'?'Kubernetes':p.toUpperCase()}</button>`).join('')}</nav><button class="r2x" data-r2x title="Back to 3D (Esc, or scroll out)">Back to 3D ✕</button>`);
+  <nav>${POOLS.map(p=>`<button data-r2pool="${p}" class="${p===k?'on':''}">${p==='k8s'?'Kubernetes':p.toUpperCase()}</button>`).join('')}</nav><button class="r2x" data-r2x title="Back to 3D (Esc, or scroll out)">Back to 3D ✕</button>`);
  const slot=n=>{const st=nodeSt(n),gl=n.gu?sum(n.gu)/n.gu.length:null,on=n.id===R2.n;return`<button class="slot${n.gpus?' tall':''}${on?' on':''}" data-slot="${n.id}" data-st="${st}">
   <span class="led"></span><span class="nm"><b>${n.id}</b><small>${esc(k==='k8s'?(n.f.has('notready')?'NotReady':'Ready'):slurmSt(n))}</small></span>
   <span class="tp">${n.power?Math.round(n.temp)+'°':'off'}</span>
