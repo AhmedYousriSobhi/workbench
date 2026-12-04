@@ -1,20 +1,72 @@
 import { S } from './state.js';
 import { $ } from './util.js';
 import { paintViewSeg } from './shell.js';
-import { M3D_NOTE, canDraw3d, frameWanted, prefOf, want3d } from './m3dmodel.js';
+import { M3D_NOTE, canDraw3d, frameWanted, navMode, prefOf, want3d } from './m3dmodel.js';
 
-// The 3D topology is the Topology tab's default view: the same /3d page, framed. The Circuit and the classic diagram stay
-// behind the other two buttons until the native rewrite replaces them (issue 1052).
-const SRC = '/3d?embed=1';
+// The 3D topology is the Topology tab's default view. It is mounted in a shadow root (the page's CSS, ids and shortcuts and the model's never
+// meet) while it is wanted and disposed when not, so the page holds one WebGL context at most. The Circuit and the classic diagram stay behind
+// the other two buttons until they are deleted (ADR 0092, issue 1054).
+const BASE = '/static/model3d/', FAIL_NOTE = 'The 3D view could not start in this browser. Showing the Circuit.';
+let handle = null, tok = 0, up = false, viewHome = null;
 
-export function syncM3d() {  // load the frame while it is wanted, drop it otherwise (frees the WebGL context)
-  const f = $('m3dframe'), want = frameWanted(S.m3d, $('main').dataset.tab, document.hidden);
-  const have = f.getAttribute('src') === SRC;
-  if (want && !have) f.setAttribute('src', SRC); else if (!want && have) f.removeAttribute('src');
+function seatSwitcher(on) {  // the 3D/Circuit/classic switcher lives in the scene's top bar while 3D is the view, in the view row otherwise
+  const seg = $('viewseg');
+  if (on) { seg.slot = 'views'; $('m3dhost').append(seg, fullBtn()); } else { seg.removeAttribute('slot'); viewHome.prepend(seg); $('m3dfs')?.remove(); }
+}
+
+function fullBtn() {  // the scene alone: the browser's full screen on the box (Esc leaves it); it hides the page header and menu too
+  let b = $('m3dfs'); if (b) return b;
+  b = document.createElement('button'); b.id = 'm3dfs'; b.type = 'button'; b.className = 'btn small'; b.slot = 'views';
+  b.textContent = '⛶'; b.title = 'Full screen: the scene alone (Esc leaves)'; b.setAttribute('aria-label', 'Show the 3D view full screen');
+  b.onclick = () => { const w = $('m3dwrap'); if (document.fullscreenElement) document.exitFullscreen(); else if (w.requestFullscreen) w.requestFullscreen().catch(() => {}); };
+  return b;
+}
+
+function css(sh) {  // the stylesheet must be loaded before the model measures its box
+  return new Promise(res => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = BASE + 'model3d.css'; l.onload = l.onerror = () => res(); sh.append(l); });
+}
+
+async function start() {
+  const my = ++tok, host = $('m3dhost'), sh = host.shadowRoot || host.attachShadow({ mode: 'open' });
+  $('m3dwrap').dataset.busy = '1';  // the box says so while the model builds
+  sh.replaceChildren(); host.classList.add('native');
+  const [html] = await Promise.all([fetch('/3d', { credentials: 'same-origin' }).then(r => r.text()), css(sh)]);
+  const app = new DOMParser().parseFromString(html, 'text/html').getElementById('app');
+  sh.append(document.importNode(app, true));
+  const slot = document.createElement('slot'); slot.name = 'views'; sh.querySelector('#crumb').after(slot);
+  const { mount } = await import(BASE + 'app.js'), h = await mount(sh, host);
+  if (my !== tok) { h.dispose(); return; }  // the view was left while it was starting
+  handle = h; delete $('m3dwrap').dataset.busy;
+}
+
+function stop() {
+  tok++;
+  if (handle) { handle.dispose(); handle = null; }
+  const sh = $('m3dhost').shadowRoot; if (sh) sh.replaceChildren();
+}
+
+let navPref = null;
+export function paintNav() {  // the navigation shrinks to icons while the 3D view needs the width (it opens over the page on hover or focus)
+  const mode = navMode(navPref, $('main').dataset.tab, S.m3d), t = $('navtoggle');
+  document.querySelector('.shell').dataset.nav = mode;
+  t.setAttribute('aria-pressed', mode === 'rail'); t.title = mode === 'rail' ? 'Keep the menu open' : 'Shrink the menu to icons';
+  t.querySelector('.ic').textContent = mode === 'rail' ? '»' : '«'; t.querySelector('.navtxt').textContent = mode === 'rail' ? 'Keep menu open' : 'Shrink menu';
+}
+
+export function syncM3d() {
+  paintNav();  // mount while wanted, dispose otherwise (frees the WebGL context)
+  const want = frameWanted(S.m3d, $('main').dataset.tab, document.hidden);
+  if (want && !up) { up = true; start().catch(failed); } else if (!want && up) { up = false; stop(); }
+}
+
+function failed() {  // WebGL refused after all (the probe passed but the context could not be made): one line, back to the Circuit
+  up = false; stop(); S.webgl = false; $('vw-3d').disabled = true; $('vw-3d').title = FAIL_NOTE;
+  $('m3dnote').textContent = FAIL_NOTE; $('m3dnote').hidden = false; setM3d(false, false);
 }
 
 export function setM3d(on, remember = true) {
-  S.m3d = !!on && S.webgl;
+  const was = S.m3d; S.m3d = !!on && S.webgl;
+  if (S.m3d !== !!was) seatSwitcher(S.m3d);
   $('trafficpanel').toggleAttribute('data-m3d', S.m3d); $('m3dwrap').hidden = !S.m3d;
   if (remember && S.webgl) try { localStorage.setItem('workbench-m3d', S.m3d ? 'on' : 'off'); } catch (e) { /* not remembered */ }
   paintViewSeg(); syncM3d();
@@ -22,12 +74,17 @@ export function setM3d(on, remember = true) {
 }
 
 export function init() {
-  S.webgl = canDraw3d();
+  S.webgl = canDraw3d(); viewHome = $('viewseg').parentElement;
   let stored = null, visit = null; try { stored = localStorage.getItem('workbench-m3d'); visit = sessionStorage.getItem('workbench-circuit'); } catch (e) { /* default */ }
-  const pref = prefOf(stored, visit);
-  const b = $('vw-3d');
+  const pref = prefOf(stored, visit), b = $('vw-3d');
   if (!S.webgl) { b.disabled = true; b.title = M3D_NOTE; $('m3dnote').textContent = M3D_NOTE; $('m3dnote').hidden = false; }
   b.onclick = () => setM3d(true);
+  try { navPref = localStorage.getItem('workbench-nav'); } catch (e) { /* auto */ }
+  $('navtoggle').onclick = () => {
+    navPref = document.querySelector('.shell').dataset.nav === 'rail' ? 'open' : 'rail';
+    try { localStorage.setItem('workbench-nav', navPref); } catch (e) { /* not remembered */ }
+    paintNav(); window.dispatchEvent(new Event('resize'));
+  };
   for (const id of ['vw-cv', 'vw-iso']) $(id).addEventListener('click', () => setM3d(false));
   document.addEventListener('visibilitychange', syncM3d);
   setM3d(want3d(S.webgl, pref), false);

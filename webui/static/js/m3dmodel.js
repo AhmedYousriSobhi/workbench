@@ -16,3 +16,6 @@ export function want3d(webgl, pref) { return !!webgl && pref !== 'off'; }
 // Whether the frame should hold the page: only while 3D is the view, the Topology tab shows and the page is visible, so the
 // browser keeps one WebGL context at most and gives it back when the tab is left.
 export function frameWanted(on, tab, hidden) { return !!on && tab === 'nodes' && !hidden; }
+
+// The page's left navigation: an icon rail while the 3D Topology view needs the width, open elsewhere; a pinned choice ('rail' or 'open') wins.
+export function navMode(pref, tab, on3d) { return pref === 'rail' || pref === 'open' ? pref : (tab === 'nodes' && on3d ? 'rail' : 'open'); }

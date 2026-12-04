@@ -756,7 +756,11 @@ Source: `webui/app.py`, `webui/flow.py`, `webui/cluster.py`, SPEC W-3, W-11 and 
 
 ## The 3D view
 
-The **Topology** tab opens on the **3D** view: the cluster as a 2.5D model you zoom through, on the same API and login as this page. It is the page `/3d` shown inside the tab (`/3d?embed=1`, without its own brand bar and Test run dock; the page's **Test run** tab does that job). The **3D view** link in the header opens it on its own, full screen.
+The **Topology** tab opens on the **3D** view: the cluster as a 2.5D model you zoom through, on the same API and login as this page. It keeps all its panels (health, traffic, details, Test run, timeline) and is drawn inside the page, so it shares the page's login and API. The **3D view** link in the header opens the same view on its own, full screen.
+
+To give the scene room:
+- The left menu shrinks to icons while the 3D view shows. Point at it, or Tab into it, to read the labels. **Keep menu open** pins it; the choice is remembered.
+- The view's health and traffic panels start compact below 1500 px wide, still showing their counts. Press `[` or `]`, or the arrow on each, to open one; that choice is remembered too.
 
 | Zoom level | What it shows |
 |---|---|

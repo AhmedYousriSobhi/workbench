@@ -26,10 +26,8 @@ def test_the_page_needs_the_token(tmp_path):
 def test_the_page_runs_under_the_same_strict_policy(tmp_path):
     c = client(tmp_path)
     p3d = c.get("/3d", headers=H).headers["content-security-policy"]
-    main = c.get("/", headers=H).headers["content-security-policy"]
-    assert "unsafe-inline" not in p3d
-    # only /3d may be framed (by the Topology tab), and only by its own origin; the main page may not be framed at all
-    assert p3d.replace("frame-ancestors 'self'", "frame-ancestors 'none'") == main and "frame-ancestors 'self'" in p3d
+    assert p3d == c.get("/", headers=H).headers["content-security-policy"] and "unsafe-inline" not in p3d
+    assert "frame-ancestors 'none'" in p3d  # the Topology tab mounts the view in a shadow root, not a frame
 
 
 def test_markup_styles_go_through_the_cssom_not_style_attributes():
@@ -70,10 +68,40 @@ def test_it_reads_the_same_api_and_sends_the_write_header():
     assert "'X-Requested-With':'workbench'" in js
 
 
-def test_the_topology_tab_frames_it_with_a_view_button_and_a_note_for_no_webgl():
+def test_the_topology_tab_mounts_it_with_a_view_button_and_a_note_for_no_webgl():
     html = (STATIC / "index.html").read_text()
-    for needle in ('id="vw-3d"', 'id="m3dframe"', 'id="m3dwrap"', 'id="m3dnote"'):
+    for needle in ('id="vw-3d"', 'id="m3dhost"', 'id="m3dwrap"', 'id="m3dnote"'):
         assert needle in html
+    assert "<iframe" not in html
     js = (STATIC / "js/m3d.js").read_text()
-    assert "/3d?embed=1" in js and "m3dnote" in js and "init_m3d();" in (STATIC / "js/main.js").read_text()
-    assert "embed" in (M3D / "app.js").read_text() and ".embed #dock" in (M3D / "model3d.css").read_text()
+    assert "attachShadow" in js and "mount(sh, host)" in js and "dispose()" in js and "m3dnote" in js
+    assert "requestFullscreen" in js and "slot" in js  # the switcher and the full-screen button sit in the scene's top bar
+    assert "init_m3d();" in (STATIC / "js/main.js").read_text()
+
+
+STANDALONE = "if(document.querySelector('script[src$=\"model3d/app.js\"]'))mount(document,document.body);  // the standalone page"
+
+
+def test_the_model_is_mountable_and_disposable_and_touches_no_global_document_state():
+    """One mount() serves the standalone page and the shadow root in the page; nothing may reach past its root."""
+    js = (M3D / "app.js").read_text()
+    assert "export async function mount(ROOT,RE)" in js and "dispose(){RUN=false" in js and "forceContextLoss" in js
+    assert "RE.appendChild(" not in js and js.count("OV.appendChild(") == 4 and "MO.observe(ROOT," in js and "function loop(now){if(!RUN)return;" in js  # overlays stay inside the shadow root
+    for banned in ("document.body", "document.documentElement", "document.getElementById", "document.querySelector", "document.activeElement",
+                   "setInterval(", "document.addEventListener"):
+        assert banned not in js.replace("window.setInterval(f,t)", "").replace(STANDALONE, "").replace("ROOT===document?document.body:ROOT", ""), banned  # the SI helper and the standalone start
+    assert "window.addEventListener('keydown'" in js and js.count("onKey(") >= 5
+    css = (M3D / "model3d.css").read_text()
+    assert ":root,:host{" in css and "html,body,:host{" in css and ":host(.toon)" in css and ":host(.native)" in css
+
+
+def test_every_body_class_rule_has_a_shadow_root_twin_and_the_braces_balance():
+    """The model's CSS serves the standalone page (body.toon ...) and the shadow root (:host(.toon) ...); a selector list with commas inside
+    :is() once broke the twin and swallowed the rules after it."""
+    css = (M3D / "model3d.css").read_text()
+    assert css.count("{") == css.count("}")
+    for m in re.finditer(r"(?:^|[{}])\s*([^{}@]+?)\s*\{", css):
+        sel = m.group(1)
+        if re.search(r"(^|,)\s*body\.", sel):
+            assert ":host(" in sel, sel[:80]
+    assert ":is(.rr b{" not in css

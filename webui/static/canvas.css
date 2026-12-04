@@ -248,8 +248,30 @@
 #zoomrail { position:sticky; top:var(--hdr-h, 64px); z-index:6; background:var(--bg); padding:4px 0; }
 
 /* 3D topology (issue 1052): when it is the view, the diagram's own parts step aside */
-#nodeswrap #trafficpanel[data-m3d] > :not(.row):not(.m3dwrap):not(.m3dnote) { display:none; }
-#trafficpanel[data-m3d] .lensrow, #trafficpanel[data-m3d] #keybtn, #trafficpanel[data-m3d] #flowpause { display:none; }
-.m3dwrap { height:max(420px, calc(100vh - 230px)); border:1px solid var(--line); border-radius:var(--r2, 10px); overflow:hidden; background:var(--bg); }
-.m3dwrap > iframe { display:block; width:100%; height:100%; border:0; }
+/* focus on the tool: in 3D the scene sits flush under the page header; the title row, the frame and the attention bar (the header chips and the scene's alarm rail say the same) step aside, and the view switcher moves into the scene's own top bar */
+#nodeswrap #trafficpanel[data-m3d] > :not(.m3dwrap):not(.m3dnote) { display:none; }
+#nodeswrap #trafficpanel[data-m3d] { padding:0; border:0; background:none; box-shadow:none; }
+.shell[data-tab="nodes"]:has(#trafficpanel[data-m3d]) .subbar { display:none; }
+.m3dwrap { height:max(560px, calc(100vh - 92px)); border:1px solid var(--line); border-radius:var(--r2, 10px); overflow:hidden; background:var(--bg); }
+.m3dwrap > #m3dhost { display:block; width:100%; height:100%; }
 .shell[data-tab="nodes"]:has(#trafficpanel[data-m3d]) #zoomrail { display:none; }  /* the Circuit's zoom levels do not apply to the 3D view, which zooms inside itself */
+
+/* the navigation as an icon rail (issue 1054): 56 px while the 3D Topology view needs the width; hover or focus opens it over the page, no layout shift */
+.navtoggle { margin-top:var(--sp3); }
+@media (max-width:860px) { .navtoggle { display:none; } }
+@media (min-width:861px) {
+  .shell[data-nav="rail"] { --side:56px; }
+  .shell[data-nav="rail"] .side { z-index:40; width:56px; overflow:hidden; padding-inline:var(--sp2); transition:width .16s ease-out, box-shadow .16s ease-out; }
+  .shell[data-nav="rail"] .sidei { font-size:0; gap:0; justify-content:center; padding:0; border-left-width:0; }
+  .shell[data-nav="rail"] .sidei .ic { width:20px; height:20px; font-size:1rem; text-align:center; }
+  .shell[data-nav="rail"] #subseg, .shell[data-nav="rail"] .kpis { display:none; }
+  .shell[data-nav="rail"] .side:is(:hover, :has(:focus-visible)) { width:208px; overflow:visible; background:var(--panel); border-radius:0 var(--sp3) var(--sp3) 0; box-shadow:var(--sp1) 0 var(--sp5) var(--shade-35); }
+  .shell[data-nav="rail"] .side:is(:hover, :has(:focus-visible)) .sidei { font-size:inherit; gap:10px; justify-content:flex-start; padding:0 var(--sp3); }
+  .shell[data-nav="rail"] .side:is(:hover, :has(:focus-visible)) #subseg { display:flex; }
+}
+@media (prefers-reduced-motion: reduce) { .shell .side { transition:none; } }
+/* the model builds: say so instead of an empty box */
+.m3dwrap { position:relative; }
+.m3dwrap[data-busy]::after { content:"Building the 3D model…"; position:absolute; inset:0; display:grid; place-items:center; color:var(--dim); font-size:.9375rem; pointer-events:none; }
+
+.m3dwrap:fullscreen { height:100vh; border:0; border-radius:0; }  /* full screen: the scene alone */

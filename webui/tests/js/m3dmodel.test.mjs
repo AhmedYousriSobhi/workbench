@@ -31,3 +31,13 @@ test('a diagram chosen for this visit counts as off, a remembered 3D choice wins
   assert.equal(prefOf('on', '0'), 'on');
   assert.equal(prefOf('off', null), 'off');
 });
+
+test('the navigation is an icon rail only while the 3D Topology view shows, and a pinned choice wins', async () => {
+  const { navMode } = await import('../../static/js/m3dmodel.js');
+  assert.equal(navMode(null, 'nodes', true), 'rail');
+  assert.equal(navMode(null, 'nodes', false), 'open');
+  assert.equal(navMode(null, 'home', true), 'open');
+  assert.equal(navMode('open', 'nodes', true), 'open');
+  assert.equal(navMode('rail', 'home', false), 'rail');
+  assert.equal(navMode('junk', 'nodes', true), 'rail');
+});

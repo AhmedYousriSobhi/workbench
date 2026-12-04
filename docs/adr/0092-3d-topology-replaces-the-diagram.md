@@ -10,10 +10,12 @@ Research (2026-12-04): browsers cap active WebGL contexts at about 8 to 16 and F
 
 ## Decision
 
-1. **Phase 1 (issue 1052).** The Topology tab opens on **3D**: the `/3d` page framed same-origin as `/3d?embed=1` (no brand bar, no Test run dock). The frame is loaded only while 3D is the view, the Topology tab shows and the page is visible, and dropped otherwise, so the page holds one WebGL context at most. `/3d` alone may be framed, and only by its own origin (`frame-ancestors 'self'`; every other response keeps `'none'`).
+1. **Phase 1 (issue 1052).** The Topology tab opens on **3D**, first as the `/3d` page in a same-origin frame. Issue 1054 replaced the frame with a native mount: the view is `mount(root, host)` in `webui/static/model3d/app.js`, mounted by `webui/static/js/m3d.js` into a **shadow root**, so the page's CSS, ids and shortcuts and the model's never meet (the model's CSS answers to `:host` as well as `body`; its overlays go inside the root). `dispose()` stops every timer, key listener and the render loop and releases the WebGL context. The view is mounted only while 3D is the view, the Topology tab shows and the page is visible, so the page holds one WebGL context at most. `/3d` stays a standalone page and is never framed (`frame-ancestors 'none'` everywhere).
 2. **Fallback.** Without WebGL 2 the **3D** button is disabled, one line says why and the tab keeps the Circuit (W-10). Until phase 2 the Circuit and the classic diagram are that fallback and stay selectable. A visit that pins a diagram (`sessionStorage` `workbench-circuit`) opens on it, so the browser checks keep working unchanged.
 3. **Phase 2 (a later PR, ADR addendum).** The 3D code becomes native page modules on the shared state `S` and the live feed, the page's node panel replaces the 3D inspector, and the old diagram, Circuit, their tests and shots are deleted. The fallback then becomes a plain list of nodes and services with one notice.
 4. **Unchanged.** Traffic & Communication, Connections and the wire capture panel (W-17a to W-17c, W-18).
+
+5. **Room for the scene (issue 1054).** The page's left navigation shrinks to a 56 px icon rail while the 3D Topology view shows; it opens over the page on hover or keyboard focus (no layout shift) and a button pins it open or closed (remembered). The 3D view's own health and traffic rails start compact (their counts stay visible) when the box is under 1500 px wide; a rail the visitor opened or closed keeps that choice. The box shows "Building the 3D model…" while it starts. The 3D view keeps all its panels (owner decision, 2026-12-04).
 
 ## Consequences
 

@@ -71,6 +71,7 @@
   <button class="sidei" id="planbtn" aria-haspopup="dialog"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-gear"/></svg>Cluster architecture</button>
   <div class="itabs seg rsub" id="subseg" role="group" aria-label="Infrastructure view"><button class="btn small" data-sub="all" aria-pressed="true">All</button><button class="btn small" data-sub="topo" aria-pressed="false">Topology</button><button class="btn small" data-sub="nodes" aria-pressed="false">Nodes</button></div>
   <div class="kpis" id="kpis" role="group" aria-label="Cluster at a glance"></div>
+  <button class="sidei navtoggle" id="navtoggle" type="button" aria-pressed="false" title="Shrink the menu to icons"><span class="ic" aria-hidden="true">«</span><span class="navtxt">Shrink menu</span></button>
 </nav>
 <div class="cols">
 <main id="main" tabindex="-1" aria-label="Cluster components">
@@ -105,7 +106,7 @@
       <div class="rs-slider" id="rs-slider" role="slider" tabindex="0" aria-label="Replay, recorded step" aria-describedby="rs-rcap" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1"><span class="rs-ticks" id="rs-ticks" aria-hidden="true"></span></div>
       <button class="btn small" id="rs-end" type="button">End replay</button></div></div>
 </section>
-    <div class="m3dwrap" id="m3dwrap" hidden><iframe id="m3dframe" title="3D topology of the cluster" allow="fullscreen"></iframe></div><p class="small dim m3dnote" id="m3dnote" role="status" hidden></p>
+    <div class="m3dwrap" id="m3dwrap" hidden><div id="m3dhost" role="region" aria-label="3D topology of the cluster"></div></div><p class="small dim m3dnote" id="m3dnote" role="status" hidden></p>
     <div class="cvlive" id="cvlive" role="group" aria-label="Traffic now" hidden></div><div class="flowscroll"><svg id="flow" viewBox="0 0 1120 470" role="img" aria-label="Infrastructure architecture: clients and users, the access layer (login nodes, each direct SSH, Teleport or both, and the Teleport proxy when on), the services, and the nodes. Each part opens its details."></svg></div><div class="canvas fleetview" id="fleetview" aria-label="Fleet: every cluster" hidden inert></div><div class="canvas poolview" id="poolview" aria-label="Pool" hidden inert></div><div class="cvstack" id="cvstack" role="group" aria-label="Traffic layers" hidden></div><p class="cvcap" id="cvcap" hidden></p>
     <div class="ovprev" id="ovprev" role="tooltip" hidden></div><div class="srtable" id="ovtable"></div>
     <div class="ckey" id="ckey" role="group" aria-label="Key to the diagram" hidden>
