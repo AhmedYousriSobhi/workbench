@@ -95,7 +95,7 @@
     <div class="nodeswrap" id="nodeswrap">
   <section class="panel trafficpanel" id="trafficpanel" aria-labelledby="traffic-h"><div class="row"><h2 class="u-m0" id="traffic-h">Infrastructure architecture</h2>
     <span class="grow"></span><button class="btn small" id="keybtn" aria-expanded="false" aria-controls="ckey">Key</button><button class="btn small" id="flowpause" aria-pressed="false" aria-label="Pause animation">Pause</button></div>
-    <div class="row viewrow"><div class="seg" id="viewseg" role="group" aria-label="View of the architecture"><button class="btn small" id="vw-cv" aria-pressed="true">Circuit</button><button class="btn small" id="vw-iso" aria-pressed="false">2.5D (classic)</button></div>
+    <div class="row viewrow"><div class="seg" id="viewseg" role="group" aria-label="View of the architecture"><button class="btn small" id="vw-3d" aria-pressed="false">3D</button><button class="btn small" id="vw-cv" aria-pressed="true">Circuit</button><button class="btn small" id="vw-iso" aria-pressed="false">2.5D (classic)</button></div>
       <div class="lensrow"><span class="lensl" id="lens-l">Lens</span><div class="lenschips" id="lens" role="group" aria-labelledby="lens-l"></div></div></div>
     <section id="runsheet" class="runsheet" aria-label="Scenario step on the diagram" hidden>
   <div class="rs-h"><span class="rb" id="rs-badge" aria-hidden="true"></span><div class="rs-txt"><b id="rs-title"></b><p class="small dim" id="rs-line"></p></div><button class="btn small" id="rs-x" type="button" aria-label="Hide the step sheet">✕</button></div>
@@ -105,6 +105,7 @@
       <div class="rs-slider" id="rs-slider" role="slider" tabindex="0" aria-label="Replay, recorded step" aria-describedby="rs-rcap" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1"><span class="rs-ticks" id="rs-ticks" aria-hidden="true"></span></div>
       <button class="btn small" id="rs-end" type="button">End replay</button></div></div>
 </section>
+    <div class="m3dwrap" id="m3dwrap" hidden><iframe id="m3dframe" title="3D topology of the cluster" allow="fullscreen"></iframe></div><p class="small dim m3dnote" id="m3dnote" role="status" hidden></p>
     <div class="cvlive" id="cvlive" role="group" aria-label="Traffic now" hidden></div><div class="flowscroll"><svg id="flow" viewBox="0 0 1120 470" role="img" aria-label="Infrastructure architecture: clients and users, the access layer (login nodes, each direct SSH, Teleport or both, and the Teleport proxy when on), the services, and the nodes. Each part opens its details."></svg></div><div class="canvas fleetview" id="fleetview" aria-label="Fleet: every cluster" hidden inert></div><div class="canvas poolview" id="poolview" aria-label="Pool" hidden inert></div><div class="cvstack" id="cvstack" role="group" aria-label="Traffic layers" hidden></div><p class="cvcap" id="cvcap" hidden></p>
     <div class="ovprev" id="ovprev" role="tooltip" hidden></div><div class="srtable" id="ovtable"></div>
     <div class="ckey" id="ckey" role="group" aria-label="Key to the diagram" hidden>

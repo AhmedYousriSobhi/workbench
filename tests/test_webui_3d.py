@@ -26,7 +26,10 @@ def test_the_page_needs_the_token(tmp_path):
 def test_the_page_runs_under_the_same_strict_policy(tmp_path):
     c = client(tmp_path)
     p3d = c.get("/3d", headers=H).headers["content-security-policy"]
-    assert p3d == c.get("/", headers=H).headers["content-security-policy"] and "unsafe-inline" not in p3d
+    main = c.get("/", headers=H).headers["content-security-policy"]
+    assert "unsafe-inline" not in p3d
+    # only /3d may be framed (by the Topology tab), and only by its own origin; the main page may not be framed at all
+    assert p3d.replace("frame-ancestors 'self'", "frame-ancestors 'none'") == main and "frame-ancestors 'self'" in p3d
 
 
 def test_markup_styles_go_through_the_cssom_not_style_attributes():
@@ -65,3 +68,12 @@ def test_it_reads_the_same_api_and_sends_the_write_header():
     for path in ("/api/cluster", "/api/slurm-stats", "/api/traffic", "/api/scenarios", "/api/nodes/"):
         assert path in js
     assert "'X-Requested-With':'workbench'" in js
+
+
+def test_the_topology_tab_frames_it_with_a_view_button_and_a_note_for_no_webgl():
+    html = (STATIC / "index.html").read_text()
+    for needle in ('id="vw-3d"', 'id="m3dframe"', 'id="m3dwrap"', 'id="m3dnote"'):
+        assert needle in html
+    js = (STATIC / "js/m3d.js").read_text()
+    assert "/3d?embed=1" in js and "m3dnote" in js and "init_m3d();" in (STATIC / "js/main.js").read_text()
+    assert "embed" in (M3D / "app.js").read_text() and ".embed #dock" in (M3D / "model3d.css").read_text()

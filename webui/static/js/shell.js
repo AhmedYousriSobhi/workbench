@@ -10,6 +10,7 @@ import { paintLab } from './lab.js';
 import { closeFlow, openFlow } from './flowfeed.js';
 import { paintTraffic } from './traffic.js';
 import { paintHome } from './home.js';
+import { syncM3d } from './m3d.js';
 import { loadCluster, pauseCluster, resumeCluster } from './cluster.js';
 import { closeGov, openGov } from './governor.js';
 import { loadScenarios, poll, runChip } from './scenarios.js';
@@ -47,7 +48,7 @@ export function setCircuit(on) {  // the Cluster level of the zoom (redesign ste
 }
 export function paintViewSeg() {  // the view switcher (#324): one control for the style (2.5D, flat) and the level (diagram, overview)
   const ov = curLevel() === 'overview', iso = $('trafficpanel').dataset.view === 'iso', cv = !ov && S.circuit;
-  for (const [id, on] of [['vw-iso', !cv], ['vw-cv', cv]]) $(id).setAttribute('aria-pressed', on);
+  for (const [id, on] of [['vw-3d', !!S.m3d], ['vw-iso', !cv && !S.m3d], ['vw-cv', cv && !S.m3d]]) $(id).setAttribute('aria-pressed', on);
   $('trafficpanel').toggleAttribute('data-circuit', cv); $('cvstack').hidden = !cv || !!S.pool; $('cvcap').hidden = !cv || !!S.pool; $('cvlive').hidden = !cv || !!S.pool;
 }
 
@@ -74,7 +75,7 @@ export function selectTab(t, focus) {
   if (t === 'traffic') paintTraffic();
   if (!document.hidden) startAnalysis(); else stopAnalysis();  // sampled from page load, so a rate exists when Traffic opens (it needs two readings)
   if (t !== 'traffic') leaveTraffic();
-  syncZoom();
+  syncZoom(); syncM3d();
   try { sessionStorage.setItem('workbench-tab', t); } catch (e) { /* not remembered */ }
 }
 

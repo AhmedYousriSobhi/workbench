@@ -193,7 +193,12 @@ It says *not measured* where nothing counts (the real Jira, a service with no er
 
 ### The view switcher
 
-The switcher under the title (*2.5D*, *Flat*, *Overview*) picks how the diagram is drawn and at what level. Focus, selection and the node list stay as they are when you switch.
+The first button, **3D**, is the default view of the Topology tab when the browser can draw WebGL: the cluster as a model you zoom through (see [The 3D view](#the-3d-view)).
+- **Circuit** and **2.5D (classic)** are the older drawings. They stay as the fallback while 3D replaces them (ADR 0092).
+- Without WebGL the **3D** button is disabled, one line says why, and the tab opens on the Circuit.
+- Your choice is remembered in the browser.
+
+The rest of this section describes the older drawings. The switcher under the title (*2.5D*, *Flat*, *Overview*) picks how the diagram is drawn and at what level. Focus, selection and the node list stay as they are when you switch.
 
 *Overview* condenses the cluster to one card: clients, access, the node groups with a health bar, the services and the fault count. Above 24 nodes the page opens there.
 - Hover the card (or Tab to it) to see the design underneath.
@@ -751,7 +756,7 @@ Source: `webui/app.py`, `webui/flow.py`, `webui/cluster.py`, SPEC W-3, W-11 and 
 
 ## The 3D view
 
-**3D view** in the header opens `/3d`: the same cluster as a 2.5D model you zoom through, on the same API and login as this page.
+The **Topology** tab opens on the **3D** view: the cluster as a 2.5D model you zoom through, on the same API and login as this page. It is the page `/3d` shown inside the tab (`/3d?embed=1`, without its own brand bar and Test run dock; the page's **Test run** tab does that job). The **3D view** link in the header opens it on its own, full screen.
 
 | Zoom level | What it shows |
 |---|---|
@@ -768,6 +773,8 @@ Source: `webui/app.py`, `webui/flow.py`, `webui/cluster.py`, SPEC W-3, W-11 and 
 - **Looks:** Studio, Cartoon (six palettes) and Terminal, kept per browser.
 
 Opened without the web UI (the file on its own), it says **SAMPLE** and runs on built-in sample data.
+
+**No WebGL.** The 3D view needs WebGL 2. Where the browser has none (some remote desktops and headless tools), the tab keeps the Circuit and says so once. Traffic & Communication, Connections and the wire capture are unchanged.
 
 Source: `webui/static/model3d/` (plain ES modules, three.js r160 vendored, no build step), route `/3d` in `webui/app.py`.
 

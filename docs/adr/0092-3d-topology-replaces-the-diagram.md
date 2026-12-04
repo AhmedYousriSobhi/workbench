@@ -1,0 +1,20 @@
+# ADR 0092: The 3D view becomes the topology; the old diagram is deprecated
+
+Status: **Accepted** (2026-12-04). Issue 1052. Owner decisions in the session of 2026-12-04: the 3D view becomes the topology of the main page and the old Infrastructure architecture diagram and Circuit are deprecated; Traffic & Communication, Connections and the wire capture stay; a fallback exists where WebGL is missing; the work is phased (embed first, native modules after).
+
+## Context
+
+The 3D view (`webui/static/model3d/`, three.js r160 vendored, no build step) was built outside git as a separate page at `/3d`. The Topology tab still drew the Circuit and the classic diagram (about a dozen modules, ADR 0038 to 0041, 0091). Removing them at once touches their tests, `ui_shots.py`, `doc_shots.py` and the demo tour.
+
+Research (2026-12-04): browsers cap active WebGL contexts at about 8 to 16 and Firefox counts them per origin, so an iframe does not give a second budget; the advice is one renderer and giving the context back. Other monitoring products (Apache SkyWalking's 3D infrastructure map, ManageEngine OpManager) pair 3D with 2D views rather than replace them outright. three.js offers a WebGL 2 check; r160 needs WebGL 2.
+
+## Decision
+
+1. **Phase 1 (issue 1052).** The Topology tab opens on **3D**: the `/3d` page framed same-origin as `/3d?embed=1` (no brand bar, no Test run dock). The frame is loaded only while 3D is the view, the Topology tab shows and the page is visible, and dropped otherwise, so the page holds one WebGL context at most. `/3d` alone may be framed, and only by its own origin (`frame-ancestors 'self'`; every other response keeps `'none'`).
+2. **Fallback.** Without WebGL 2 the **3D** button is disabled, one line says why and the tab keeps the Circuit (W-10). Until phase 2 the Circuit and the classic diagram are that fallback and stay selectable. A visit that pins a diagram (`sessionStorage` `workbench-circuit`) opens on it, so the browser checks keep working unchanged.
+3. **Phase 2 (a later PR, ADR addendum).** The 3D code becomes native page modules on the shared state `S` and the live feed, the page's node panel replaces the 3D inspector, and the old diagram, Circuit, their tests and shots are deleted. The fallback then becomes a plain list of nodes and services with one notice.
+4. **Unchanged.** Traffic & Communication, Connections and the wire capture panel (W-17a to W-17c, W-18).
+
+## Consequences
+
+SPEC W-4, W-12 and W-17c to W-17h describe the diagram that phase 2 removes; they gain a note now and are rewritten with phase 2. The 3D scene keeps its own polling beside the page's feed until phase 2. Software-GL machines draw it slowly; a real GPU is fine.

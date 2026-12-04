@@ -73,9 +73,13 @@ class CSPMiddleware:
         if scope["type"] != "http" or not (path in ("/", "/3d") or path.startswith(("/static/", "/help"))):
             return await self.app(scope, receive, send)
 
+        policy = self.policy
+        if path == "/3d":  # the Topology tab frames this page; nothing else may be framed, and no other origin may frame it
+            policy = policy.replace(b"frame-ancestors 'none'", b"frame-ancestors 'self'")
+
         async def send_with_csp(msg):
             if msg["type"] == "http.response.start":
-                msg.setdefault("headers", []).append((b"content-security-policy", self.policy))
+                msg.setdefault("headers", []).append((b"content-security-policy", policy))
             await send(msg)
 
         await self.app(scope, receive, send_with_csp)

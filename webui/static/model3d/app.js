@@ -27,6 +27,7 @@ const CSSC=k=>`var(--${k})`;
 const STC={ok:HEX.ok,warn:HEX.warn,bad:HEX.bad,off:HEX.off};
 
 /* ---------- live data: when the workbench web UI serves this page, read the real cluster; otherwise run on sample data ---------- */
+const EMBED=new URLSearchParams(location.search).has('embed');if(EMBED)document.documentElement.classList.add('embed');  // framed by the Topology tab: no brand, no Test run dock (the page has its own)
 const API=async(p,o={})=>{const r=await fetch(p,{credentials:'same-origin',...o,headers:{'X-Requested-With':'workbench',...(o.headers||{})}});if(!r.ok)throw new Error(r.status+' '+(await r.text()).slice(0,160));return r.json()};
 const LIVEDATA=await (async()=>{if(location.protocol==='file:'||/claudeusercontent|claude\.ai/.test(location.host))return null;try{const j=await API('/api/cluster');return j&&Array.isArray(j.nodes)&&j.nodes.length?j:null}catch(e){return null}})();
 window.LIVE=!!LIVEDATA;

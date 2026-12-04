@@ -25,6 +25,7 @@ import { init as init_zoom } from './zoom.js';
 import { init as init_analysis } from './analysis.js';
 import { init as init_home } from './home.js';
 import { init as init_runlayer } from './runlayer.js';
+import { init as init_m3d } from './m3d.js';
 
 init_governor();
 init_plan();
@@ -56,3 +57,4 @@ init_zoom();
 init_analysis();
 init_home();
 init_runlayer();
+init_m3d();

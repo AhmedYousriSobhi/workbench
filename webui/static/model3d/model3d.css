@@ -385,3 +385,7 @@ body.toon .ltoast{background:var(--card,#fffdf8);color:var(--ink,#241c3a);border
 .lb .dt:empty,.lb.det .dt:empty{display:none!important}
 #score li.ghost{visibility:hidden}
 .brand{cursor:pointer}
+
+/* framed by the page's Topology tab (?embed): the page owns the brand and the Test run tab */
+.embed #app{grid-template-rows:52px 1fr 0;grid-template-areas:"top top top" "left stage right" "left stage right"}
+.embed .brand,.embed #dock{display:none}
