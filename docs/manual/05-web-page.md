@@ -84,7 +84,11 @@ Slurm node states and CPU load are not shown, because the page has no Docker acc
 
 ## Topology: the 3D view and the list
 
-The **Topology** tab is the cluster itself. It opens on the **3D** view when the browser can draw WebGL, and has a **List** view beside it. The switcher is in the scene's top bar (above the list in the List view); your choice is remembered.
+The **Topology** tab is the cluster itself. It opens on the **3D** view when the browser can draw WebGL.
+
+- Three layouts of the same cluster: **3D**, a flat **2D** map and a **List**.
+- The switcher (`3D | 2D | List`) is in the scene's top bar (in the map's bar, or above the list); your choice is remembered.
+- Only the parts your cluster has are drawn. Without Kubernetes there is no Kubernetes rack, `kubectl` or API server; Teleport and the jump host appear only when built.
 
 ![Topology, the 3D view: the cluster as a model with its health and traffic panels, the Test run dock and a timeline](img/web-topology-3d-light.png)
 
@@ -116,7 +120,19 @@ To give the scene room:
 
 Opened without the web UI (the file on its own), it says **SAMPLE** and runs on built-in sample data. Source: `webui/static/model3d/` (plain ES modules, three.js r160 vendored, no build step), route `/3d` in `webui/app.py`.
 
-**No WebGL.** The 3D view needs WebGL 2. Where the browser has none (some remote desktops and headless tools), the **3D** button is disabled, one line says why, and the tab shows the list.
+**No WebGL.** The 3D view needs WebGL 2. Where the browser has none (some remote desktops and headless tools), the **3D** button is disabled, one line says why, and the tab shows the 2D map.
+
+### The 2D map
+
+A flat map of the same cluster, for when 3D is hard to run or control. It needs no WebGL.
+
+- Zones (Access, Slurm control, CPU nodes, GPU nodes, Kubernetes, Management, Monitoring) are laid out from the parts that exist.
+- Each unit is a tile whose state is shown by a mark and a word, not colour alone.
+- Click a unit for its panel on the right: what it is and its state.
+- For a node the panel adds temperature, GPUs, the **Break it** and **Fix it** buttons (the same actions as the list) and **Open in the list**.
+- Escape closes the panel, and every tile is a button you can reach with the keyboard.
+
+![Topology, the 2D map with a GPU node selected and its panel](img/web-topology-2d-light.png)
 
 ### The list view
 

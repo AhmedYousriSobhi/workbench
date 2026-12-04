@@ -108,6 +108,10 @@ try:
         pg.evaluate(GOV); pg.evaluate(FLOW)  # a calm governor, whatever the host runs: no banner in the manual's images
         pg.wait_for_timeout(500)
         pg.screenshot(path=str(OUT / f"web-topology-list-{SCHEME}.png"))
+        pg.evaluate("document.getElementById('vw-2d').click()"); pg.wait_for_timeout(500)  # the 2D map, a unit selected
+        pg.evaluate("document.querySelector('#t2dmap .pi[data-kind=gpu]').dispatchEvent(new MouseEvent('click', {bubbles: true}))"); pg.wait_for_timeout(400)
+        pg.screenshot(path=str(OUT / f"web-topology-2d-{SCHEME}.png"))
+        pg.evaluate("document.getElementById('vw-list').click()"); pg.wait_for_timeout(300)
         gp = gl.new_page(viewport={"width": 1280, "height": 900}, color_scheme=SCHEME)  # the 3D view, in a browser with software WebGL
         gp.add_init_script("window.__WB_TEST = true; try { localStorage.setItem('workbench-m3d', 'on'); localStorage.setItem('workbench-theme', '" + SCHEMES[SCHEME] + "'); sessionStorage.setItem('workbench-tab', 'nodes'); } catch (e) {}")
         gp.route("**/api/cluster", lambda r: r.fulfill(json=cluster)); sample_routes(gp); gp.route("**/api/flow*", lambda r: r.abort())

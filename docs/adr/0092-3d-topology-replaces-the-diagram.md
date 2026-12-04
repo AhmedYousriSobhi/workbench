@@ -21,6 +21,8 @@ Research (2026-12-04): browsers cap active WebGL contexts at about 8 to 16 and F
 
 7. **Archive.** The old topology (the Circuit, the 2.5D classic diagram, the lens, zoom rail, pool, fleet, overview, packets and run layer modules with their tests and doc shots) is kept as the branch `archive/old-topology-diagram`, cut from `dev` at 55490c5 before any 3D work. It is a pointer for reference, not a branch to merge; it is never deleted when the code is removed from `dev`.
 
+8. **The 2D map and parts the cluster lacks (issue 1055).** The scene used to draw a fixed layout with sample nodes, so a cluster without Kubernetes still showed it. It is now built from the cluster description: racks, appliances, cables, zones and labels exist only for the pools, Teleport, jump host and Kubernetes that the cluster has, the services row moves up when Kubernetes is absent, and scenarios for absent parts are not offered. A third layout, the **2D map** (`3D | 2D | List`), is drawn as SVG from the same snapshot by a pure model (`webui/static/js/topomodel.js`, `topoplan.js`); it is interactive (a unit's panel, break and clear a node) and is the layout of a browser without WebGL, replacing the list as the fallback.
+
 ## Consequences
 
 SPEC W-4, W-12, W-17c, W-19 and W-20 were rewritten with phase 2 (W-20 is retired). The scene still polls Slurm stats and traffic itself. Software-GL machines draw it slowly; a real GPU is fine.
