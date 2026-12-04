@@ -73,6 +73,7 @@ Object.values(AC).forEach(a=>a.down=false);
 const HAS=(()=>{if(!LIVEDATA)return{cpu:true,gpu:true,k8s:true,teleport:true,jump:true};const sv=LIVEDATA.services||{},ks=NODES.map(n=>n.k);
  return{cpu:ks.includes('cpu'),gpu:ks.includes('gpu'),k8s:ks.includes('k8s')||'k8s-api' in sv,teleport:'teleport' in sv,jump:'jump' in sv}})();
 const POOLS=['cpu','gpu','k8s'].filter(k=>HAS[k]);
+const DZ=HAS.k8s?0:-3;  // without Kubernetes the services row moves up into the room its zone would have taken (issue 1055)
 const ACHAS=id=>id==='teleport'?HAS.teleport:id==='jump'?HAS.jump:id==='kubectl'||id==='apisrv'?HAS.k8s:true;
 const ST={tk:[],seq:101,feed:[],mem:9.4,run:null};
 const MODE={'503':'answering 503','429':'rate limiting (429)',slow:'slow answers',tls:'TLS certificate expired'};
@@ -175,10 +176,10 @@ function reg(id,group,o){group.traverse(m=>{if(m.isMesh){m.userData.id=id;PICK.p
   Object.assign(LANES[LANES.length-1],{m,e,cm})};
  const decal=(text,x,z,w,sub)=>{const mk=light=>canvasTex(1024,160,(g,W,H)=>{g.clearRect(0,0,W,H);g.font='800 92px "Inter", sans-serif';g.fillStyle=light?'rgba(36,28,58,.55)':'rgba(230,236,245,.16)';g.textBaseline='top';g.fillText(text,8,6);if(sub){g.font='600 38px "JetBrains Mono", monospace';g.fillStyle=light?'rgba(36,28,58,.4)':'rgba(230,236,245,.12)';g.fillText(sub,12,112)}});
   const m=flat(w,w*160/1024,new THREE.MeshBasicMaterial({map:mk(false),transparent:true,depthWrite:false,toneMapped:false}),.012);m.position.set(x,.012,z);m.raycast=()=>{};scene.add(m);DECALS.push({m,dark:m.material.map,light:null,mk})};
- decal('SLURM CLUSTER',-8.6,-10.05,6.4,'login · control · compute + GPU');if(HAS.k8s)decal('KUBERNETES',-8.4,5.4,4.6,'kubectl · API server · nodes');decal('SIMULATED',SVCX(1)-1.3,11.25,3.4,'mocks you can break');decal('MONITORING',SVCX(5)-1.3,11.25,3.6,'real Prometheus stack');
+ decal('SLURM CLUSTER',-8.6,-10.05,6.4,'login · control · compute + GPU');if(HAS.k8s)decal('KUBERNETES',-8.4,5.4,4.6,'kubectl · API server · nodes');decal('SIMULATED',SVCX(1)-1.3,11.25+DZ,3.4,'mocks you can break');decal('MONITORING',SVCX(5)-1.3,11.25+DZ,3.6,'real Prometheus stack');
  {const dv=canvasTex(512,32,(g,W,H)=>{for(let x=0;x<W;x+=64){g.fillStyle='#ffffff';g.fillRect(x,4,40,H-8)}});dv.wrapS=THREE.RepeatWrapping;dv.repeat.set(14,1);const dm=new THREE.MeshBasicMaterial({map:dv,transparent:true,opacity:.35,color:0x9aa3b5,depthWrite:false,toneMapped:false});
-  const d=flat(26.5,.16,dm,.014);d.position.set(-1.1,.014,1.9);scene.add(d);DIVM=dm}
- lane(-13.6,-10.4,12.2,1.4,HEX.control,.03);if(HAS.k8s)lane(-13.6,2.4,4.2,5.7,HEX.k8s,.05);lane(SVCX(0)-1.45,8.5,SVCX(0)+1.45,11.6,HEX.control,.03,1);lane(SVCX(1)-1.45,8.5,SVCX(4)+1.45,11.6,HEX.mgmt,.04,1);lane(SVCX(5)-1.45,8.5,SVCX(7)+1.45,11.6,HEX.mon,.04,1);lane(-20,-8.2,-14.6,5.2,HEX.accent,.045);
+  const d=flat(26.5,.16,dm,.014);d.position.set(-1.1,.014,1.9);d.visible=HAS.k8s;scene.add(d);DIVM=dm}
+ lane(-13.6,-10.4,12.2,1.4,HEX.control,.03);if(HAS.k8s)lane(-13.6,2.4,4.2,5.7,HEX.k8s,.05);lane(SVCX(0)-1.45,8.5+DZ,SVCX(0)+1.45,11.6+DZ,HEX.control,.03,1);lane(SVCX(1)-1.45,8.5+DZ,SVCX(4)+1.45,11.6+DZ,HEX.mgmt,.04,1);lane(SVCX(5)-1.45,8.5+DZ,SVCX(7)+1.45,11.6+DZ,HEX.mon,.04,1);lane(-20,-8.2,-14.6,5.2,HEX.accent,.045);
  /* low half-walls on the two far sides, with signage and a lit trim */
  const wall=(side)=>{const g=new THREE.Group();scene.add(g);const L=side==='z'?42:26,W=rbox(L,1.6,.36,MAT.wall,.08);W.position.y=.8;g.add(W);
   const trim=box(L-.6,.04,.05,glow(HEX.accent,1.3));trim.castShadow=false;trim.position.set(0,1.62,.16);g.add(trim);
@@ -294,7 +295,7 @@ if(HAS.gpu)rack('gpu',8.6,-7,...FIT('gpu',1.8),'GPU nodes','gpu');
 if(HAS.k8s)rack('k8s',1.8,4,...FIT('k8s',.8),'Kubernetes nodes','k8s');
 const APL=[['login',-10.6,-7,'term','access'],['teleport',-10.6,-3.5,'arch','access'],['jump',-10.6,0,'post','access'],['kubectl',-10.6,4,'laptop','k8s'],['ctld',-3.8,-7,'tower','control'],['dbd',-3.8,-3.2,'db','control'],['apisrv',-3.8,4,'hex','k8s']];
 APL.filter(([id])=>ACHAS(id)).forEach(([id,x,z,shape,pl])=>{const a=appliance(id,x,z,shape,HEX[pl]);reg(id,a.g,{kind:'acc',a:AC[id],anchor:new THREE.Vector3(x,a.topY+.3,z),fp:a.fp,...a,beacon:beacon(x,z,a.topY)})});
-SV.forEach((s,i)=>{const x=SVCX(i),z=10;const a=appliance(s.id,x,z,'svc',HEX[s.pl],s.tag);reg('s-'+s.id,a.g,{kind:'svc',s,anchor:new THREE.Vector3(x,a.topY+.3,z),fp:a.fp,...a,beacon:beacon(x,z,a.topY)})});
+SV.forEach((s,i)=>{const x=SVCX(i),z=10+DZ;const a=appliance(s.id,x,z,'svc',HEX[s.pl],s.tag);reg('s-'+s.id,a.g,{kind:'svc',s,anchor:new THREE.Vector3(x,a.topY+.3,z),fp:a.fp,...a,beacon:beacon(x,z,a.topY)})});
 /* clients: four desks with screens on a lit pad */
 {const g=new THREE.Group();g.position.set(-17.3,0,-1.5);scene.add(g);const pad=rbox(4.2,.14,12.6,MAT.dark,.08);pad.position.y=.07;g.add(pad);
  const edge=box(4,.025,.03,glow(HEX.accent,1.4));edge.castShadow=false;edge.position.set(0,.15,6.31);g.add(edge);
@@ -356,8 +357,8 @@ function cable(id,pl,pts){const path=roundedPath(pts),len=path.getLength(),seg=M
  ['tp-login','access',[[-10.6,-4],[-10.6,-6]]],['login-ctld','control',[[-9.3,-7],[-4.9,-7]]],['ctld-dbd','control',[[-3.8,-5.9],[-3.8,-4.3]]],['ctld-cpu','control',[[-2.7,-7.4],[2,-7.4]]],
  ['ctld-gpu','control',[[-3.8,-8.1],[-3.8,-9.6],[8.6,-9.6],[8.6,-8.4]]],['jump-cpu','access',[[-9.6,.35],[3.8,.35],[3.8,-5.6]]],['kube-api','k8s',[[-9.3,4],[-5,4]]],['api-k8s','k8s',[[-2.6,4],[.1,4]]]
 ].filter(([id])=>{const need={'c-tp':'teleport','tp-login':'teleport','c-jump':'jump','jump-cpu':'jump','c-kube':'k8s','kube-api':'k8s','api-k8s':'k8s','ctld-cpu':'cpu','ctld-gpu':'gpu'}[id];return!need||HAS[need]}).forEach(([id,pl,p])=>cable(id,pl,p));
-SV.forEach((s,i)=>cable('c-'+s.id,s.pl,[[-16.2+i*.14,4.95],[-16.2+i*.14,7.5+i*.1],[SVCX(i),7.5+i*.1],[SVCX(i),9]]));
-cable('prom-gpu','mon',[[SVCX(4)+1.4,10.3],[SVCX(5)-1.4,10.3]]);
+SV.forEach((s,i)=>cable('c-'+s.id,s.pl,[[-16.2+i*.14,4.95],[-16.2+i*.14,Math.max(5.2,7.5+DZ)+i*.1],[SVCX(i),Math.max(5.2,7.5+DZ)+i*.1],[SVCX(i),9+DZ]]));
+cable('prom-gpu','mon',[[SVCX(4)+1.4,10.3+DZ],[SVCX(5)-1.4,10.3+DZ]]);
 const PULSE=[],PGEO=new THREE.SphereGeometry(.13,14,10);
 function pulse(id,err=false,rev=false,dur=1100){const e=EDGE[id];if(!e||reduced)return;const c=err?HEX.bad:HEX[e.pl];
  const parts=[0,1,2].map(i=>{const m=new THREE.Mesh(PGEO,new THREE.MeshBasicMaterial({color:new THREE.Color(c).multiplyScalar(err?3:2.6-i*.7),toneMapped:false,transparent:i>0,opacity:1-i*.3}));m.scale.setScalar(1-i*.25);scene.add(m);return m});
@@ -373,7 +374,7 @@ function tickPulses(now){for(let i=PULSE.length-1;i>=0;i--){const p=PULSE[i],t=(
 const LBL=$('#labels'),LB=[];
 function label(id,html,anchor,cls='',side=false){const el=document.createElement('div');el.className='lb '+cls+(side?' side':'');el.innerHTML=`<div class="in">${html}</div>`;LBL.appendChild(el);const o={id,el,anchor,cls,side,anchorL:null};LB.push(o);return o}
 [['Clients',new THREE.Vector3(-17.3,2.9,-8)],['Access',new THREE.Vector3(-10.6,3.4,-8.6)],['Control',new THREE.Vector3(-3.8,3.6,-8.6)]].forEach(([t,v])=>label('g-'+t,`<b>${t}</b>`,v,'g'));
-const PLB={};POOLS.forEach(k=>PLB[k]=label('pool-'+k,'',OBJ['pool-'+k].anchor,'g'));const gSV=label('g-svc','',new THREE.Vector3(-.5,1.8,11.5),'g');
+const PLB={};POOLS.forEach(k=>PLB[k]=label('pool-'+k,'',OBJ['pool-'+k].anchor,'g'));const gSV=label('g-svc','',new THREE.Vector3(-.5,1.8,11.5+DZ),'g');
 LB.filter(L=>L.cls.includes('g')).forEach(L=>{L.el.addEventListener('pointerdown',e=>e.stopPropagation());L.el.addEventListener('click',e=>{e.stopPropagation();if(L.id.startsWith('pool-'))return select(L.id,true);fly({target:L.anchor.clone().setY(0),dist:HOMED/2.1},700)})});
 const IL={};
 for(const id in OBJ){const o=OBJ[id];if(o.kind==='pool')continue;const name=o.kind==='node'?o.n.id:o.kind==='svc'?o.s.n:o.kind==='acc'?o.a.n:o.name;IL[id]=label(id,`<div class=hd><i></i><span>${esc(name)}</span><small></small></div><div class=dt></div>`,o.anchor,'it',!!o.side);IL[id].anchorL=o.anchorL||null}
@@ -663,6 +664,7 @@ async function liveRun(){let r;try{r=await API('/api/scenarios/run')}catch(e){re
  <ul>${exp.map(x=>{const g=got[x.label],c=!g?(done?'no':'wait'):g.status==='pass'?'ok':'no';return`<li class="${c}"><i></i><span>${esc(x.label)}</span><em>${g?(g.t!=null?g.t+' s':'')+' '+esc(g.status):'…'}</em></li>`}).join('')}</ul>`;
  if(done){const b=$(`[data-sc="${r.name}"]`);if(b){b.classList.remove('run');b.classList.add(ok===false?'no':'ok')}}else setTimeout(liveRun,1000)}
 async function liveScenarios(){let list=[];try{list=await API('/api/scenarios')}catch(e){return}
+ list=list.filter(x=>!(!HAS.k8s&&/^k8s|^kube/.test(x.name))&&!(!HAS.teleport&&/teleport/.test(x.name)));  // a scenario for a part this cluster does not have is not offered (issue 1055)
  const grp=n=>/^k8s|^kube/.test(n)?['Kubernetes','k8s']:/^jira/.test(n)?['Jira','mgmt']:/^auth|login|teleport|munge|cert/.test(n)?['Access','access']:/slurm|drain|job|sched|queue|ctld|dbd|lab/.test(n)?['Slurm','control']:['Hardware','mgmt'];
  const G={};list.forEach(s=>{const [g,c]=grp(s.name);(G[g]=G[g]||{c,l:[]}).l.push(s)});
  $('#lines').innerHTML=Object.entries(G).map(([g,{c,l}])=>`<div class="ln" data-s="--c:var(--${c})"><b>${g}</b><span class="chips2">${l.map(s=>`<button class="sc" data-sc="${esc(s.name)}" title="${esc(s.description||'')}">${esc(s.name)}</button>`).join('')}</span></div>`).join('')}
