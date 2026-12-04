@@ -2,7 +2,9 @@ import { S } from './state.js';
 import { $, esc } from './util.js';
 import { nodeAction } from './node.js';
 import { kindOf } from './svg.js';
-import { WHAT, planOf, tally } from './topomodel.js';
+import { WHAT, planOf, styleOf, tally } from './topomodel.js';
+import { attentionItems } from './homemodel.js';
+import { LEVELS } from './governor.js';
 
 // The 2D map (issue 1055): the cluster flattened onto one sheet, drawn from the same snapshot as the 3D view and the list, so it needs no
 // WebGL. It is a layout choice, not a separate tool: click a unit for its facts, break and clear a node, or open it in the list.
@@ -10,25 +12,60 @@ const WORD = { ok: 'healthy', warn: 'needs attention', fault: 'faulted', down: '
 const GLYPH = { ok: '✓', warn: '▲', fault: '✗', down: '⏻', unknown: '?' };  // the same marks as the list (cluster.js STATE_ICON; not imported: the two modules import each other)
 let last = null;
 
-function tile(u) {
-  const sel = S.v2dSel === u.id, sub = u.kind === 'cpu' || u.kind === 'gpu' || u.kind === 'k8s' ? (u.label || WORD[u.state]) : (u.sub || WHAT[u.kind] ? (u.sub || '') || shortKind(u.kind) : '');
+const ICON = {  // 24x24 line icons: what the unit is, readable without its name
+  cpu: 'M7 7h10v10H7z M10 3v4 M14 3v4 M10 17v4 M14 17v4 M3 10h4 M3 14h4 M17 10h4 M17 14h4',
+  gpu: 'M3 8h16v9H3z M19 10h2v5h-2 M7 12.5a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M13 11h4 M13 14h4',
+  k8s: 'M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z M10 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
+  login: 'M3 5h18v14H3z M6.5 10l3 2.5-3 2.5 M12 15h5',
+  teleport: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M9 12l2 2 4-4',
+  jump: 'M4 12h14 M13 7l5 5-5 5 M4 5v14',
+  ctld: 'M8 21V9 M16 21V9 M6 21h12 M8 9l4-6 4 6 M8 14h8',
+  dbd: 'M5 6c0-1.7 3.1-3 7-3s7 1.3 7 3-3.1 3-7 3-7-1.3-7-3z M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6 M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3',
+  kubectl: 'M5 6h14v10H5z M2 19h20',
+  apisrv: 'M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z M9 12h6',
+  svc: 'M4 5h16v6H4z M4 13h16v6H4z M7.5 8h.01 M7.5 16h.01',
+};
+const icon = (k, x, y, sc) => `<path class="pic" transform="translate(${x} ${y}) scale(${sc})" d="${ICON[k] || ICON.svc}"/>`;
+const clip = (t, n) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
+
+function tile(u, style) {
+  const sel = S.v2dSel === u.id, isNode = u.kind === 'cpu' || u.kind === 'gpu' || u.kind === 'k8s';
+  const sub = isNode ? (u.label || WORD[u.state]) : (u.sub || shortKind(u.kind));
   const load = u.load != null && u.load > 0 ? `<rect class="pl" x="${u.x + 14}" y="${u.y + u.h - 8}" width="${Math.round((u.w - 24) * Math.min(100, u.load) / 100)}" height="3" rx="1.5"/>` : '';
-  return `<g class="pi${sel ? ' sel' : ''}" data-id="${esc(u.id)}" data-state="${u.state}" data-plane="${u.plane}" data-kind="${u.kind}" tabindex="0" role="button" aria-pressed="${sel}" aria-label="${esc(u.name)}: ${esc(WHAT[u.kind] || 'service')}, ${WORD[u.state]}">
-    <rect class="pr" x="${u.x}" y="${u.y}" width="${u.w}" height="${u.h}" rx="8"/><rect class="pb" x="${u.x}" y="${u.y + 6}" width="4" height="${u.h - 12}" rx="2"/>
-    <text class="pn" x="${u.x + 14}" y="${u.y + 20}">${esc(u.name.length > 13 ? u.name.slice(0, 12) + '…' : u.name)}</text>
-    <text class="ps" x="${u.x + 14}" y="${u.y + 35}"><tspan class="pg">${GLYPH[u.state] || '?'}</tspan> ${esc(sub.length > 15 ? sub.slice(0, 14) + '…' : sub)}</text>${load}</g>`;
+  const head = `<g class="pi st-${style}${sel ? ' sel' : ''}" data-id="${esc(u.id)}" data-state="${u.state}" data-plane="${u.plane}" data-kind="${u.kind}" tabindex="0" role="button" aria-pressed="${sel}" aria-label="${esc(u.name)}: ${esc(WHAT[u.kind] || 'service')}, ${WORD[u.state]}">`;
+  const box = `<rect class="pr" x="${u.x}" y="${u.y}" width="${u.w}" height="${u.h}" rx="8"/>`;
+  if (style === 'badge') {
+    return `${head}${box}<circle class="pc2" cx="${u.x + u.w / 2}" cy="${u.y + 31}" r="21"/>${icon(u.kind, u.x + u.w / 2 - 14, u.y + 17, 1.17)}
+      <text class="pn mid" x="${u.x + u.w / 2}" y="${u.y + 69}">${esc(clip(u.name, 11))}</text><text class="pg2" x="${u.x + u.w - 9}" y="${u.y + 16}">${GLYPH[u.state] || '?'}</text></g>`;
+  }
+  if (style === 'dense') {
+    return `${head}${box}<rect class="pb" x="${u.x}" y="${u.y + 5}" width="4" height="${u.h - 10}" rx="2"/>${icon(u.kind, u.x + 10, u.y + 6, .75)}
+      <text class="pn sm" x="${u.x + 31}" y="${u.y + 19}">${esc(clip(u.name, 9))}</text><text class="pg2" x="${u.x + u.w - 8}" y="${u.y + 19}">${GLYPH[u.state] || '?'}</text></g>`;
+  }
+  return `${head}${box}<rect class="pb" x="${u.x}" y="${u.y + 6}" width="4" height="${u.h - 12}" rx="2"/>${icon(u.kind, u.x + u.w - 25, u.y + 5, .7)}
+    <text class="pn" x="${u.x + 14}" y="${u.y + 20}">${esc(clip(u.name, 12))}</text>
+    <text class="ps" x="${u.x + 14}" y="${u.y + 35}"><tspan class="pg">${GLYPH[u.state] || '?'}</tspan> ${esc(clip(sub, 15))}</text>${load}</g>`;
 }
 function shortKind(k) { return ({ login: 'login', teleport: 'gateway', jump: 'bastion', ctld: 'controller', dbd: 'accounting', kubectl: 'client', apisrv: 'API', svc: 'service' })[k] || k; }
 
 export function paintMap2d() {
   if (!S.v2d || !$('t2dmap')) return;
-  const p = last = planOf(S.lastCl);
+  const style = styleOf(S.v2dStyle), p = last = planOf(S.lastCl, style);
   if (S.v2dSel && !p.units.some(u => u.id === S.v2dSel)) S.v2dSel = null;
   const map = $('t2dmap'); map.setAttribute('viewBox', `-8 -8 ${p.w + 16} ${p.h + 16}`);
-  map.innerHTML = p.zones.map(z => `<g class="pz" data-plane="${z.plane}"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="12"/><text x="${z.x + 14}" y="${z.y + 19}">${esc(z.title)} <tspan class="pc">${z.count}</tspan></text></g>`).join('') + p.units.map(tile).join('');
+  map.innerHTML = p.zones.map(z => `<g class="pz" data-plane="${z.plane}"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="12"/><text x="${z.x + 14}" y="${z.y + 19}">${esc(z.title)} <tspan class="pc">${z.count}</tspan></text></g>`).join('') + p.units.map(u => tile(u, style)).join('');
   const t = tally(p.units), bad = t.fault + t.down, warn = t.warn;
   $('t2dsum').textContent = `${p.units.length} units · ${bad ? bad + ' faulted or down · ' : ''}${warn ? warn + ' need attention · ' : ''}${t.ok} healthy`;
+  paintMapAttention();
   paintDetail();
+}
+
+// The Overview's "needs attention" list, embedded: what is wrong now, with the node one click away (it is selected on the map).
+function paintMapAttention() {
+  const items = attentionItems(S.lastGov, S.lastCl, LEVELS), box = $('t2dattn'), bad = items.some(i => i.kind === 'bad');
+  box.hidden = !items.length; box.dataset.state = bad ? 'bad' : 'warn';
+  box.innerHTML = items.slice(0, 4).map(i => `<li><span class="ic ${i.kind}" aria-hidden="true">${i.icon}</span><span>${esc(i.text)}</span>${i.node ? `<button type="button" class="linkbtn" data-sel="${esc(i.node)}">Show ${esc(i.node)}</button>` : ''}</li>`).join('')
+    + (items.length > 4 ? `<li class="dim small">and ${items.length - 4} more: see the Overview</li>` : '');
 }
 
 function paintDetail() {
@@ -51,7 +88,13 @@ function paintDetail() {
 function pick(el) { const g = el.closest('.pi'); if (!g) return; S.v2dSel = S.v2dSel === g.dataset.id ? null : g.dataset.id; paintMap2d(); if (S.v2dSel) $('t2dmap').querySelector(`.pi[data-id="${CSS.escape(S.v2dSel)}"]`)?.focus(); }
 
 export function init() {
-  const map = $('t2dmap');
+  const map = $('t2dmap'), sel = $('t2dstyle');
+  try { sel.value = styleOf(localStorage.getItem('workbench-2dstyle') || 'badge'); } catch (e) { sel.value = 'badge'; }
+  S.v2dStyle = sel.value;
+  sel.onchange = () => { S.v2dStyle = sel.value; try { localStorage.setItem('workbench-2dstyle', sel.value); } catch (e) { /* not remembered */ } paintMap2d(); };
+  $('t2d-run').onclick = () => import('./scenarios.js').then(m => m.scnOpen(true));
+  $('t2d-arch').onclick = () => $('planbtn').click();
+  $('t2dattn').addEventListener('click', e => { const b = e.target.closest('[data-sel]'); if (b) { S.v2dSel = 'n-' + b.dataset.sel; paintMap2d(); } });
   map.addEventListener('click', e => pick(e.target));
   map.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(e.target); } });
   $('t2dwrap').addEventListener('keydown', e => { if (e.key === 'Escape' && S.v2dSel) { e.stopPropagation(); S.v2dSel = null; paintMap2d(); } });

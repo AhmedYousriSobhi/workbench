@@ -2,6 +2,9 @@
 // Only parts the cluster really has are described (a cluster without Kubernetes, Teleport or the jump host has none of them), and the
 // arrangement is computed from what is there, so each architecture gets its own plan and no empty zone.
 export const TILE = { w: 104, h: 46, gap: 10, pad: 14, title: 26, zoneGap: 16, maxW: 1040 };
+// How a unit is drawn (the visitor picks one): cards say the most, badges say what a unit is at a glance, compact fits a large cluster.
+export const STYLES = { card: { w: 104, h: 46 }, badge: { w: 86, h: 84 }, dense: { w: 92, h: 30 } };
+export const styleOf = s => (s in STYLES ? s : 'card');
 
 const KINDS = { compute: 'cpu', gpu: 'gpu', 'real-gpu': 'gpu', k8s: 'k8s' };
 const MGMT = ['bmc-farm', 'bcm-mock', 'jira-mock', 'jira-real'], MON = ['gpu-exporter', 'dcgm-exporter', 'real-gpu'];
@@ -50,8 +53,8 @@ export function describeTopology(cl) {
 const cols = z => Math.max(1, Math.min(z.id === 'cpu' || z.id === 'k8s' ? 4 : z.id === 'gpu' ? 3 : z.id === 'mgmt' ? 3 : 2, z.items.length));
 
 // Zones flow left to right and wrap at maxW; a row is as tall as its tallest zone. Returns the box and every zone and unit with its position.
-export function layout(model) {
-  const { w, h, pad, gap, title, zoneGap, maxW } = { ...TILE, w: TILE.w, h: TILE.h };
+export function layout(model, style = 'card') {
+  const { w, h, pad, gap, title, zoneGap, maxW } = { ...TILE, ...STYLES[styleOf(style)] };
   const sized = model.zones.map(z => { const c = cols(z), r = Math.ceil(z.items.length / c); return { z, c, W: pad * 2 + c * w + (c - 1) * gap, H: title + pad * 2 + r * h + (r - 1) * gap }; });
   const rows = []; let cur = [], used = 0;
   for (const s of sized) { if (cur.length && used + s.W > maxW) { rows.push(cur); cur = []; used = 0; } cur.push(s); used += s.W + zoneGap; }
@@ -69,7 +72,7 @@ export function layout(model) {
   return { w: Math.max(width, 1), h: Math.max(y - zoneGap, 1), zones, units };
 }
 
-export function planOf(cl) { return layout(describeTopology(cl)); }
+export function planOf(cl, style) { return layout(describeTopology(cl), style); }
 
 // Counts of units by state, for the plan's own summary line.
 export function tally(units) { const t = { ok: 0, warn: 0, fault: 0, down: 0, unknown: 0 }; for (const u of units) t[u.state] = (t[u.state] || 0) + 1; return t; }

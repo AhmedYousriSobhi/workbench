@@ -80,8 +80,8 @@ export function init3() {
   });
   // start
   loadCluster(); runChip(); loadScenarios(); poll();
-  let savedTab = 'home'; try { savedTab = sessionStorage.getItem('workbench-tab') || 'home'; } catch (e) { /* default */ }
-  selectTab(TABS.includes(savedTab) && !$('tb-' + savedTab).hidden ? savedTab : 'home');
+  let savedTab = 'nodes'; try { savedTab = sessionStorage.getItem('workbench-tab') || 'nodes'; } catch (e) { /* default */ }  // the tool opens on the Topology dashboard (issue 1055); the Overview is a tab away
+  selectTab(TABS.includes(savedTab) && !$('tb-' + savedTab).hidden ? savedTab : 'nodes');
   // the live feed is only worth its CPU while the page is visible
   document.addEventListener('visibilitychange', () => { if (document.hidden) { closeGov(); pauseCluster(); } else { openGov(); resumeCluster(); } if (document.hidden || ($('tab-nodes').hidden && $('tab-traffic').hidden && $('tab-run').hidden)) closeFlow(); else openFlow(); if (document.hidden) stopAnalysis(); else startAnalysis(); });
 

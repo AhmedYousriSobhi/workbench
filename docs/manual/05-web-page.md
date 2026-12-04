@@ -56,7 +56,9 @@ On a phone, and under 1100 px, the list and Connections stack in one column. The
 
 ![The dashboard on a phone, panels stacked (one phone screen: the panels stack in one column)](img/web-phone-light.png)
 
-## Overview: where the page opens
+## Overview: the summary, one tab away
+
+The tool opens on **Topology** (a dashboard of the cluster itself), not on Overview. Overview stays in the left menu for the summary below, and the Topology dashboard carries its needs-attention list, **Run a test** and **Cluster architecture** buttons.
 
 Overview answers four questions without a click:
 - **Is everything up?** **Needs attention** is the same list as the top strip, or "All clear".
@@ -131,6 +133,9 @@ A flat map of the same cluster, for when 3D is hard to run or control. It needs 
 - Click a unit for its panel on the right: what it is and its state.
 - For a node the panel adds temperature, GPUs, the **Break it** and **Fix it** buttons (the same actions as the list) and **Open in the list**.
 - Escape closes the panel, and every tile is a button you can reach with the keyboard.
+- **Units** in the map's bar picks how a unit is drawn: **Badges** (an icon for what it is, the default), **Cards** (name and state words) or **Compact** (for a large cluster).
+- Items that need you are listed above the map, each with a **Show** button that selects the node on the map.
+- **Run a test** opens Test run, and **Cluster architecture** opens the sheet where you change what the cluster is made of. The 3D view's top bar has the same **Architecture** button.
 
 ![Topology, the 2D map with a GPU node selected and its panel](img/web-topology-2d-light.png)
 

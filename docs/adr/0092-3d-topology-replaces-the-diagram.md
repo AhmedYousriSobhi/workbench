@@ -23,6 +23,8 @@ Research (2026-12-04): browsers cap active WebGL contexts at about 8 to 16 and F
 
 8. **The 2D map and parts the cluster lacks (issue 1055).** The scene used to draw a fixed layout with sample nodes, so a cluster without Kubernetes still showed it. It is now built from the cluster description: racks, appliances, cables, zones and labels exist only for the pools, Teleport, jump host and Kubernetes that the cluster has, the services row moves up when Kubernetes is absent, and scenarios for absent parts are not offered. A third layout, the **2D map** (`3D | 2D | List`), is drawn as SVG from the same snapshot by a pure model (`webui/static/js/topomodel.js`, `topoplan.js`); it is interactive (a unit's panel, break and clear a node) and is the layout of a browser without WebGL, replacing the list as the fallback.
 
+9. **The dashboard lands first (issue 1055, owner decision 2026-12-04).** The tool opens on Topology rather than the Overview. The Overview tab stays (owner: removing it is not a good option); its needs-attention list, a Run a test button and the Cluster architecture sheet are embedded in the Topology dashboard (the 3D scene has the same Architecture button). The 2D map's units come in three styles (badges with an icon per kind, cards, compact), chosen by the visitor and remembered.
+
 ## Consequences
 
 SPEC W-4, W-12, W-17c, W-19 and W-20 were rewritten with phase 2 (W-20 is retired). The scene still polls Slurm stats and traffic itself. Software-GL machines draw it slowly; a real GPU is fine.

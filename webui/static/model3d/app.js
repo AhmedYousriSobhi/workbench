@@ -73,6 +73,7 @@ Object.values(AC).forEach(a=>a.down=false);
 const HAS=(()=>{if(!LIVEDATA)return{cpu:true,gpu:true,k8s:true,teleport:true,jump:true};const sv=LIVEDATA.services||{},ks=NODES.map(n=>n.k);
  return{cpu:ks.includes('cpu'),gpu:ks.includes('gpu'),k8s:ks.includes('k8s')||'k8s-api' in sv,teleport:'teleport' in sv,jump:'jump' in sv}})();
 const POOLS=['cpu','gpu','k8s'].filter(k=>HAS[k]);
+const GX=HAS.cpu?8.6:3.8;  // the GPU rack takes the CPU rack's place when there is none
 const DZ=HAS.k8s?0:-3;  // without Kubernetes the services row moves up into the room its zone would have taken (issue 1055)
 const ACHAS=id=>id==='teleport'?HAS.teleport:id==='jump'?HAS.jump:id==='kubectl'||id==='apisrv'?HAS.k8s:true;
 const ST={tk:[],seq:101,feed:[],mem:9.4,run:null};
@@ -291,7 +292,7 @@ function beacon(x,z,h){const g=new THREE.Group();g.position.set(x,h,z);
 
 const FIT=(k,u)=>{const l=NODES.filter(n=>n.k===k);return[l,Math.min(u,(6.4-.9)/Math.max(1,l.length))]};
 if(HAS.cpu)rack('cpu',3.8,-7,...FIT('cpu',.95),'CPU nodes','cpu');
-if(HAS.gpu)rack('gpu',8.6,-7,...FIT('gpu',1.8),'GPU nodes','gpu');
+if(HAS.gpu)rack('gpu',GX,-7,...FIT('gpu',1.8),'GPU nodes','gpu');
 if(HAS.k8s)rack('k8s',1.8,4,...FIT('k8s',.8),'Kubernetes nodes','k8s');
 const APL=[['login',-10.6,-7,'term','access'],['teleport',-10.6,-3.5,'arch','access'],['jump',-10.6,0,'post','access'],['kubectl',-10.6,4,'laptop','k8s'],['ctld',-3.8,-7,'tower','control'],['dbd',-3.8,-3.2,'db','control'],['apisrv',-3.8,4,'hex','k8s']];
 APL.filter(([id])=>ACHAS(id)).forEach(([id,x,z,shape,pl])=>{const a=appliance(id,x,z,shape,HEX[pl]);reg(id,a.g,{kind:'acc',a:AC[id],anchor:new THREE.Vector3(x,a.topY+.3,z),fp:a.fp,...a,beacon:beacon(x,z,a.topY)})});
@@ -355,8 +356,8 @@ function cable(id,pl,pts){const path=roundedPath(pts),len=path.getLength(),seg=M
  EDGE[id]={path:fpath,len,pl,m,base:.55,hot:0,gm,sleeve,rate:0,err:0}}
 [['c-login','access',[[-15.1,-7],[-11.9,-7]]],['c-tp','access',[[-15.1,-3.5],[-12,-3.5]]],['c-jump','access',[[-15.1,0],[-11.7,0]]],['c-kube','k8s',[[-15.1,4],[-11.9,4]]],
  ['tp-login','access',[[-10.6,-4],[-10.6,-6]]],['login-ctld','control',[[-9.3,-7],[-4.9,-7]]],['ctld-dbd','control',[[-3.8,-5.9],[-3.8,-4.3]]],['ctld-cpu','control',[[-2.7,-7.4],[2,-7.4]]],
- ['ctld-gpu','control',[[-3.8,-8.1],[-3.8,-9.6],[8.6,-9.6],[8.6,-8.4]]],['jump-cpu','access',[[-9.6,.35],[3.8,.35],[3.8,-5.6]]],['kube-api','k8s',[[-9.3,4],[-5,4]]],['api-k8s','k8s',[[-2.6,4],[.1,4]]]
-].filter(([id])=>{const need={'c-tp':'teleport','tp-login':'teleport','c-jump':'jump','jump-cpu':'jump','c-kube':'k8s','kube-api':'k8s','api-k8s':'k8s','ctld-cpu':'cpu','ctld-gpu':'gpu'}[id];return!need||HAS[need]}).forEach(([id,pl,p])=>cable(id,pl,p));
+ ['ctld-gpu','control',[[-3.8,-8.1],[-3.8,-9.6],[GX,-9.6],[GX,-8.4]]],['jump-cpu','access',[[-9.6,.35],[3.8,.35],[3.8,-5.6]]],['kube-api','k8s',[[-9.3,4],[-5,4]]],['api-k8s','k8s',[[-2.6,4],[.1,4]]]
+].filter(([id])=>{const need={'c-tp':'teleport','tp-login':'teleport','c-jump':'jump','jump-cpu':'jump','c-kube':'k8s','kube-api':'k8s','api-k8s':'k8s','ctld-cpu':'cpu','ctld-gpu':'gpu'}[id];return(!need||HAS[need])&&!(id==='jump-cpu'&&!HAS.cpu)}).forEach(([id,pl,p])=>cable(id,pl,p));
 SV.forEach((s,i)=>cable('c-'+s.id,s.pl,[[-16.2+i*.14,4.95],[-16.2+i*.14,Math.max(5.2,7.5+DZ)+i*.1],[SVCX(i),Math.max(5.2,7.5+DZ)+i*.1],[SVCX(i),9+DZ]]));
 cable('prom-gpu','mon',[[SVCX(4)+1.4,10.3+DZ],[SVCX(5)-1.4,10.3+DZ]]);
 const PULSE=[],PGEO=new THREE.SphereGeometry(.13,14,10);

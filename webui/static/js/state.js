@@ -31,7 +31,7 @@ export const S = {
   trLast: null,       // Test run: the last /api/scenarios/run state
   trRun: null,        // Test run: the last run seen ({name, startedAt, finishedAt, base, speed})
   flowLevel: 0,
-  m3d: false, v2d: false, v2dSel: null, m3dLive: false, webgl: false,  // m3d: the 3D topology is the view (issue 1052)
+  m3d: false, v2d: false, v2dSel: null, v2dStyle: 'badge', m3dLive: false, webgl: false,  // m3d: the 3D topology is the view (issue 1052)
   chipTimer: undefined,
   pollTimer: undefined,
   trSel: null,

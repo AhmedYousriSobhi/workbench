@@ -534,6 +534,17 @@ def check_map2d(browser, base_url: str, ui_token: str, scheme: str, shot: str | 
     pg.evaluate("document.querySelector('#t2dmap .pi').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
     pg.evaluate("document.getElementById('t2d-open') && document.getElementById('t2d-open').click()")
     pg.wait_for_timeout(500)
+    pg.evaluate("(() => { const s = document.getElementById('t2dstyle'); s.value = 'badge'; s.dispatchEvent(new Event('change')); })()")
+    pg.wait_for_timeout(200)
+    sty = pg.evaluate("({badge: document.querySelectorAll('#t2dmap .pi.st-badge').length, units: document.querySelectorAll('#t2dmap .pi').length, icons: document.querySelectorAll('#t2dmap .pi .pic').length})")
+    if not sty["units"] or sty["badge"] != sty["units"] or sty["icons"] < sty["units"]:
+        bad.append(f"2D map ({scheme}): the Badges style must draw every unit with its icon: {sty}")
+    pg.evaluate("(() => { const s = document.getElementById('t2dstyle'); s.value = 'card'; s.dispatchEvent(new Event('change')); })()")
+    pg.evaluate("document.getElementById('t2d-arch').click()")
+    pg.wait_for_timeout(500)
+    if not pg.evaluate("!!document.querySelector('dialog[open], .sheet:not([hidden])')"):
+        bad.append(f"2D map ({scheme}): the Cluster architecture button must open the architecture sheet")
+    pg.keyboard.press("Escape")
     pg.evaluate("document.getElementById('vw-list').click()")
     pg.wait_for_timeout(300)
     lst = pg.evaluate("({map: document.getElementById('t2dwrap').hidden, list: getComputedStyle(document.getElementById('nodesmain')).display, nav: document.querySelector('.shell').dataset.nav, seg: document.getElementById('viewseg').parentElement.className})")
@@ -545,6 +556,14 @@ def check_map2d(browser, base_url: str, ui_token: str, scheme: str, shot: str | 
         bad.append(f"2D map ({scheme}): the map must come back after the list")
     bad += [f"2D map ({scheme}): page error {e}" for e in errs]
     pg.close()
+    fresh = browser.new_page(viewport={"width": 1280, "height": 900}, color_scheme=scheme)  # a first visit: nothing stored but the layout choice
+    fresh.add_init_script("try { localStorage.setItem('workbench-m3d', '2d'); } catch (e) {}")
+    fresh.goto(login_url(base_url, ui_token))
+    fresh.wait_for_timeout(1500)
+    land = fresh.evaluate("({tab: document.getElementById('main').dataset.tab, map: !document.getElementById('t2dwrap').hidden})")
+    if land != {"tab": "nodes", "map": True}:
+        bad.append(f"2D map ({scheme}): the tool must open on the Topology dashboard: {land}")
+    fresh.close()
     return bad
 
 

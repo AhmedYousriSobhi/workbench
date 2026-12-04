@@ -16,8 +16,8 @@ let handle = null, tok = 0, up = false, viewHome = null, seat = 'list';
 
 function seatSwitcher(where) {  // the 3D | 2D | List switcher lives in the scene's top bar while 3D is the view, in the map's bar for 2D, in the view row otherwise
   const seg = $('viewseg');
-  if (where === '3d') { seg.slot = 'views'; $('m3dhost').append(seg, fullBtn()); }
-  else { seg.removeAttribute('slot'); $('m3dfs')?.remove(); (where === '2d' ? $('t2dbar') : viewHome).prepend(seg); }
+  if (where === '3d') { seg.slot = 'views'; $('m3dhost').append(seg, archBtn(), fullBtn()); }
+  else { seg.removeAttribute('slot'); $('m3dfs')?.remove(); $('m3darch')?.remove(); (where === '2d' ? $('t2dbar') : viewHome).prepend(seg); }
 }
 
 function fullBtn() {  // the scene alone: the browser's full screen on the box (Esc leaves it); it hides the page header and menu too
@@ -25,6 +25,13 @@ function fullBtn() {  // the scene alone: the browser's full screen on the box (
   b = document.createElement('button'); b.id = 'm3dfs'; b.type = 'button'; b.className = 'btn small'; b.slot = 'views';
   b.textContent = '⛶'; b.title = 'Full screen: the scene alone (Esc leaves)'; b.setAttribute('aria-label', 'Show the 3D view full screen');
   b.onclick = () => { const w = $('m3dwrap'); if (document.fullscreenElement) document.exitFullscreen(); else if (w.requestFullscreen) w.requestFullscreen().catch(() => {}); };
+  return b;
+}
+
+function archBtn() {  // the cluster architecture (what the cluster is made of), one click from the scene (issue 1055)
+  let b = $('m3darch'); if (b) return b;
+  b = document.createElement('button'); b.id = 'm3darch'; b.type = 'button'; b.className = 'btn small'; b.slot = 'views';
+  b.textContent = 'Architecture'; b.title = 'Choose the nodes, login nodes and parts of this cluster'; b.onclick = () => $('planbtn').click();
   return b;
 }
 

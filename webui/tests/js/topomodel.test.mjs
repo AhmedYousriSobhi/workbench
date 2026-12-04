@@ -50,3 +50,15 @@ test('describeTopology keeps the node name for opening it', () => {
   assert.equal(describeTopology(slurm).zones.find(z => z.id === 'cpu').items[0].node, 'cn001');
   assert.equal(layout(describeTopology(slurm)).units.find(u => u.id === 'n-gpu001').gpus, 8);
 });
+
+test('the unit style changes the tile size and never overlaps or leaves a zone (issue 1055)', async () => {
+  const { STYLES, styleOf } = await import('../../static/js/topomodel.js');
+  assert.equal(styleOf('nope'), 'card'); assert.equal(styleOf('badge'), 'badge');
+  const big = { ...slurm, nodes: Array.from({ length: 24 }, (_, i) => node('cn' + i, 'compute')) };
+  for (const st of Object.keys(STYLES)) {
+    const p = planOf(big, st);
+    assert.equal(p.units[0].w, STYLES[st].w);
+    for (const a of p.units) { assert.ok(a.x + a.w <= p.w && a.y + a.h <= p.h, st + a.id); for (const b of p.units) if (a !== b) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${st} ${a.id}/${b.id}`); }
+  }
+  assert.ok(planOf(big, 'dense').h < planOf(big, 'card').h);
+});
