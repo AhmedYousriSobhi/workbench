@@ -394,6 +394,6 @@ body.toon .ltoast,:host(.toon) .ltoast{background:var(--card,#fffdf8);color:var(
 
 :host(.native) .pill{display:none}
 ::slotted(#viewseg){margin:0 var(--sp2,8px);flex:none}
-::slotted(#m3dfs){flex:none}
+::slotted(#m3dfs),::slotted(#m3darch){flex:none}
 /* the page's own switcher and full-screen button sit in this dark bar: give them the scene's surfaces, whatever the page theme */
-::slotted(#viewseg),::slotted(#m3dfs){--panel:var(--rail2);--raised:var(--rail2);--hover:var(--rail2);--sel:color-mix(in srgb,var(--accent) 20%,transparent);--line-2:var(--line2);--line-strong:var(--line2);--accent-text:var(--accent);--focus:var(--accent);--select-ring:var(--accent);color:var(--fg)}
+::slotted(#viewseg),::slotted(#m3dfs),::slotted(#m3darch){--panel:var(--rail2);--raised:var(--rail2);--hover:var(--rail2);--sel:color-mix(in srgb,var(--accent) 20%,transparent);--line-2:var(--line2);--line-strong:var(--line2);--accent-text:var(--accent);--focus:var(--accent);--select-ring:var(--accent);color:var(--fg)}

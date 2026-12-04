@@ -90,7 +90,7 @@ def test_the_model_is_mountable_and_disposable_and_touches_no_global_document_st
     assert "RE.appendChild(" not in js and js.count("OV.appendChild(") == 4 and "MO.observe(ROOT," in js and "function loop(now){if(!RUN)return;" in js and "(RUN?null:document.createElement('div'))" in js  # overlays stay inside the shadow root
     for banned in ("document.body", "document.documentElement", "document.getElementById", "document.querySelector", "document.activeElement",
                    "setInterval(", "document.addEventListener"):
-        assert banned not in js.replace("window.setInterval(f,t)", "").replace(STANDALONE, "").replace("ROOT===document?document.body:ROOT", ""), banned  # the SI helper and the standalone start
+        assert banned not in js.replace("window.setInterval(()=>{if(document.hidden)return;f()},t)", "").replace(STANDALONE, "").replace("ROOT===document?document.body:ROOT", ""), banned  # the SI helper and the standalone start
     assert "window.addEventListener('keydown'" in js and js.count("onKey(") >= 5
     css = (M3D / "model3d.css").read_text()
     assert ":root,:host{" in css and "html,body,:host{" in css and ":host(.toon)" in css and ":host(.native)" in css
@@ -115,7 +115,7 @@ def test_the_scene_reads_the_pages_own_cluster_and_governor_data():
     assert "API('/api/status')" in js and "API('/api/slurm-stats')" in js  # standalone it polls everything itself
     glue = (STATIC / "js/m3d.js").read_text()
     assert "cluster: () => S.lastCl" in glue and "gov: () => S.lastGov" in glue and "mount(sh, host, FEED)" in glue
-    assert "S.m3dLive ? 2000 : 4000" in (STATIC / "js/cluster.js").read_text()
+    assert "S.m3dLive || S.v2d ? 2000 : 4000" in (STATIC / "js/cluster.js").read_text()
 
 
 def test_the_old_diagram_is_gone_and_what_stays_still_works():
@@ -150,3 +150,12 @@ def test_every_selector_in_the_page_stylesheets_is_well_formed():
         for pre in _preludes(css):
             assert pre.count("(") == pre.count(")") and pre.count("[") == pre.count("]"), f"{name}: {pre[:90]}"
             assert pre and not pre.endswith(","), f"{name}: {pre[:90]}"
+
+
+def test_the_scene_layout_follows_what_the_cluster_has():
+    """Issue 1055: the Kubernetes band, its cables and zone, and the services row move with the parts that exist; nothing is drawn for a part the cluster lacks."""
+    js = (M3D / "app.js").read_text()
+    assert "const KS=HAS.jump?0:-3.5,KZ=4+KS;" in js and "const DZ=HAS.k8s?KS:-3;" in js and "const GX=HAS.cpu?8.6:3.8;" in js
+    for part in ("rack('k8s',1.8,KZ,", "['kubectl',-10.6,KZ,", "['apisrv',-3.8,KZ,", "['kube-api','k8s',[[-9.3,KZ],[-5,KZ]]]", "lane(-13.6,2.4+KS,4.2,5.7+KS,", "const x=SVCX(i),z=10+DZ;"):
+        assert part in js, part
+    assert "if(HAS.cpu)rack('cpu'" in js and "if(HAS.gpu)rack('gpu',GX," in js and "APL.filter(([id])=>ACHAS(id))" in js

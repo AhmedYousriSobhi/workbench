@@ -26,7 +26,7 @@ The first run builds images, so it takes a while. Nothing here needs `sudo`.
 
 ### 3. Look at the page
 
-Open the link `start` printed. **Topology** opens on the 3D view: zoom from the fleet down to one node, and break something to watch the model react.
+Open the link `start` printed. The tool opens on **Topology**, in the 3D view: zoom from the fleet down to one node, and break something to watch the model react.
 
 ![The web page's Topology tab: the cluster as a 3D model, with health and traffic panels (sample data)](img/web-topology-3d-light.png)
 

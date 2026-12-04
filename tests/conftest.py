@@ -147,3 +147,15 @@ def _no_web_page_from_this_machine(request, monkeypatch, tmp_path_factory):
     from benchctl import pagefeed
 
     monkeypatch.setattr(pagefeed, "TOKEN", tmp_path_factory.mktemp("nopage") / "ui_token")
+
+
+@pytest.fixture(autouse=True)
+def _no_saved_nodes_from_this_machine(monkeypatch):
+    """The page lists the nodes of the workbench last built (issue 1055). A developer's own build must not change what a test sees; a test
+    that wants a saved selection patches webui.cluster.Cluster._saved itself."""
+    try:
+        from webui import cluster
+    except ImportError:
+        return
+    monkeypatch.setattr(cluster.Cluster, "_saved", lambda self: None)
+

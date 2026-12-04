@@ -92,8 +92,20 @@
   <div id="tab-nodes" role="tabpanel" aria-labelledby="tb-nodes" hidden>
     <div class="nodeswrap" id="nodeswrap">
   <section class="panel trafficpanel" id="trafficpanel" aria-label="Topology">
-    <div class="row viewrow"><div class="seg" id="viewseg" role="group" aria-label="Topology view"><button class="btn small" id="vw-3d" aria-pressed="false">3D</button><button class="btn small" id="vw-list" aria-pressed="true">List</button></div></div>
-    <div class="m3dwrap" id="m3dwrap" hidden><div id="m3dhost" role="region" aria-label="3D topology of the cluster"></div></div><p class="small dim m3dnote" id="m3dnote" role="status" hidden></p></section>
+    <div class="row viewrow"><div class="seg" id="viewseg" role="group" aria-label="Topology view"><button class="btn small" id="vw-3d" aria-pressed="false">3D</button><button class="btn small" id="vw-2d" aria-pressed="false" title="A flat map of the same cluster: no WebGL needed">2D</button><button class="btn small" id="vw-list" aria-pressed="true">List</button></div></div>
+    <div class="m3dwrap" id="m3dwrap" hidden><div id="m3dhost" role="region" aria-label="3D topology of the cluster"></div></div><div class="m3dwrap t2dwrap" id="t2dwrap" hidden><div class="t2dbar" id="t2dbar"><span class="dim small t2dsumw"><span id="t2dsum" role="status"></span> <span id="t2dbusy"></span></span><span class="grow"></span><label class="small dim">Units <select id="t2dstyle" aria-label="How units are drawn"><option value="card">Cards</option><option value="badge">Badges</option><option value="dense">Compact</option></select></label><button class="btn small" id="t2d-leg" type="button" aria-expanded="true" aria-controls="t2dlegend">Legend</button><button class="btn small" id="t2d-run" type="button">Run a test</button><button class="btn small" id="t2d-arch" type="button">Cluster architecture</button></div>
+      <ul class="attn t2dattn" id="t2dattn" aria-label="Needs attention" hidden></ul>
+      <div class="t2dlegrow"><span class="t2dchips" id="t2dplanes" role="group" aria-label="Connections shown" hidden></span><div class="t2dlegend" id="t2dlegend" role="group" aria-label="Legend: how the map draws connections">
+        <span class="lgi"><svg class="lgs" viewBox="0 0 36 10" aria-hidden="true"><path class="lg-m" d="M2 5h32"/></svg>Measured: a counter backs it</span>
+        <span class="lgi"><svg class="lgs" viewBox="0 0 36 10" aria-hidden="true"><path class="lg-d" d="M2 5h32"/></svg>Declared: how it is wired, never traffic</span>
+        <span class="lgi"><span class="lgpk" aria-hidden="true">Redfish ×3</span>Live requests</span>
+        <span class="lgi"><span class="lgpk err" aria-hidden="true">✗ REST</span>Failed answers</span>
+        <span class="lgi"><span class="lgcnt" aria-hidden="true">12</span>Count in the last 10 s</span>
+        <span class="lgi"><span class="lgring" aria-hidden="true">◆</span>Fault injected</span>
+        <span class="lgi lgpl" data-plane="access"><i aria-hidden="true"></i>Access</span><span class="lgi lgpl" data-plane="management"><i aria-hidden="true"></i>Management</span><span class="lgi lgpl" data-plane="monitoring"><i aria-hidden="true"></i>Monitoring</span>
+      </div></div>
+      <div class="t2dbody"><svg id="t2dmap" class="t2dsvg" role="group" aria-label="2D map of the cluster" preserveAspectRatio="xMidYMin meet"></svg><div id="t2dtip" class="t2dtip" role="tooltip" hidden></div><div id="t2ddetail" class="t2ddetail" role="group" aria-label="Selected unit or connection" hidden></div></div></div>
+    <p class="small dim m3dnote" id="m3dnote" role="status" hidden></p></section>
   <section class="inspector" id="inspector" aria-label="Connections and details">
     <div class="itabs" role="group" aria-label="Show"><button class="btn small" id="it-conn" aria-pressed="true">Connections</button><button class="btn small" id="it-time" aria-pressed="false">Timeline</button></div>
     <div id="ipane-conn" class="ipane">
@@ -213,6 +225,10 @@
     <div class="sheet-h"><div><h2 id="plan-h">Cluster architecture</h2><p class="dim small">Choose nodes, login nodes and parts. Review the changes and the memory cost, then apply.</p></div>
       <button class="btn small" id="plan-close" aria-label="Close the plan">✕ Close</button></div>
     <div class="sheet-b plan-grid">
+      <section class="pprev" aria-labelledby="pl-prev-h"><header class="pch"><h3 id="pl-prev-h">The cluster this builds</h3><span class="pbadge" id="pl-prev-sum"></span>
+          <span class="pvkey small" aria-hidden="true"><span class="pvk" data-diff="new">+ new</span><span class="pvk" data-diff="gone">− removed</span><span class="pvk" data-diff="same">unchanged</span></span>
+          <span class="presets" role="group" aria-label="Presets"><button type="button" class="btn small" data-preset="slurm">Slurm only</button><button type="button" class="btn small" data-preset="k8s">Slurm + Kubernetes</button><button type="button" class="btn small" data-preset="access">+ Teleport and jump host</button></span></header>
+        <svg id="pl-preview" class="t2dsvg pvsvg" role="img" aria-label="Preview of the cluster this plan builds: new units marked plus, removed units struck through" preserveAspectRatio="xMidYMid meet"></svg></section>
       <div class="plan-main">
         <section class="pcard" aria-labelledby="pc-slurm-h"><header class="pch"><h3 id="pc-slurm-h">Slurm cluster</h3><span class="pbadge" id="pc-slurm-sum"></span></header>
           <div class="prows"><div class="prow"><div class="plab"><label for="pl-cpu">CPU nodes</label><span class="small dim" id="pl-shape-cpu"></span></div><div class="stpin"><button type="button" class="btn small" data-step="pl-cpu" data-d="-1" aria-label="Fewer cpu nodes">−</button><input type="number" id="pl-cpu" min="0" max="64" value="4"><button type="button" class="btn small" data-step="pl-cpu" data-d="1" aria-label="More cpu nodes">+</button></div></div>
@@ -251,7 +267,7 @@
         <section class="fit" aria-label="Your cluster"><h3 class="psh">Your cluster</h3>
           <dl class="psum" id="pl-sum"></dl></section>
         <section class="fit" aria-label="Does it fit"><div class="fitnum"><b id="pl-need">–</b><span class="dim small" id="pl-free"></span></div>
-          <progress id="pl-bar" max="100" value="0" aria-label="Memory needed as a share of free memory"></progress>
+          <svg id="pl-meter" class="pmeter" viewBox="0 0 300 22" preserveAspectRatio="none" aria-hidden="true"></svg><progress id="pl-bar" class="srtable" max="100" value="0" aria-label="Memory needed as a share of free memory"></progress>
           <p id="pl-msg" role="status" class="small"></p><p id="pl-diff" class="small"></p>
           <div class="revjobs" id="pl-over" role="alert" hidden></div>
           <details class="budget" id="pl-budget"><summary class="small">Projected memory (read-only)</summary>

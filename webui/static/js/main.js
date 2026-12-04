@@ -16,6 +16,7 @@ import { init as init_wire } from './wire.js';
 import { init as init_analysis } from './analysis.js';
 import { init as init_home } from './home.js';
 import { init as init_m3d } from './m3d.js';
+import { init as init_topoplan } from './topoplan.js';
 
 init_governor();
 init_plan();
@@ -37,4 +38,5 @@ init3_shell();
 init_wire();
 init_analysis();
 init_home();
+init_topoplan();
 init_m3d();

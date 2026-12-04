@@ -108,6 +108,15 @@ try:
         pg.evaluate(GOV); pg.evaluate(FLOW)  # a calm governor, whatever the host runs: no banner in the manual's images
         pg.wait_for_timeout(500)
         pg.screenshot(path=str(OUT / f"web-topology-list-{SCHEME}.png"))
+        pg.evaluate("document.getElementById('vw-2d').click()"); pg.wait_for_timeout(500)  # the 2D map, a unit selected
+        pg.evaluate("document.querySelector('#t2dmap .pi[data-kind=gpu]').dispatchEvent(new MouseEvent('click', {bubbles: true}))"); pg.wait_for_timeout(400)
+        pg.screenshot(path=str(OUT / f"web-topology-2d-{SCHEME}.png"))
+        pg.evaluate("document.getElementById('t2d-x').click(); document.activeElement.blur()")  # the connections: lanes, live packets and counts (issue 1055)
+        pg.evaluate("""onFlow({level: 0, cursor: 120, totals: {}, errors: {}, reachable: {}, events: [{from: 'clients', to: 'bmc-farm', n: 12, err: 0}, {from: 'clients', to: 'gpu-exporter', n: 30},
+            {from: 'clients', to: 'jira-mock', n: 6, err: 2}, {from: 'clients', to: 'ssh:login', n: 2}, {from: 'jump', to: 'hop:login3', n: 1}, {from: 'clients', to: 'teleport', n: 3}]})""")
+        pg.wait_for_timeout(650)
+        pg.screenshot(path=str(OUT / f"web-topology-links-{SCHEME}.png"), animations="disabled")
+        pg.evaluate("document.getElementById('vw-list').click()"); pg.wait_for_timeout(300)
         gp = gl.new_page(viewport={"width": 1280, "height": 900}, color_scheme=SCHEME)  # the 3D view, in a browser with software WebGL
         gp.add_init_script("window.__WB_TEST = true; try { localStorage.setItem('workbench-m3d', 'on'); localStorage.setItem('workbench-theme', '" + SCHEMES[SCHEME] + "'); sessionStorage.setItem('workbench-tab', 'nodes'); } catch (e) {}")
         gp.route("**/api/cluster", lambda r: r.fulfill(json=cluster)); sample_routes(gp); gp.route("**/api/flow*", lambda r: r.abort())

@@ -56,7 +56,9 @@ On a phone, and under 1100 px, the list and Connections stack in one column. The
 
 ![The dashboard on a phone, panels stacked (one phone screen: the panels stack in one column)](img/web-phone-light.png)
 
-## Overview: where the page opens
+## Overview: the summary, one tab away
+
+The tool opens on **Topology** (a dashboard of the cluster itself), not on Overview. Overview stays in the left menu for the summary below, and the Topology dashboard carries its needs-attention list, **Run a test** and **Cluster architecture** buttons.
 
 Overview answers four questions without a click:
 - **Is everything up?** **Needs attention** is the same list as the top strip, or "All clear".
@@ -84,7 +86,14 @@ Slurm node states and CPU load are not shown, because the page has no Docker acc
 
 ## Topology: the 3D view and the list
 
-The **Topology** tab is the cluster itself. It opens on the **3D** view when the browser can draw WebGL, and has a **List** view beside it. The switcher is in the scene's top bar (above the list in the List view); your choice is remembered.
+The **Topology** tab is the cluster itself. It opens on the **3D** view when the browser can draw WebGL.
+
+- Three layouts of the same cluster: **3D**, a flat **2D** map and a **List**.
+- The switcher (`3D | 2D | List`) is in the scene's top bar (in the map's bar, or above the list); your choice is remembered.
+- The three layouts are one tool. A part you choose in one stays chosen in the others: switch from the map to 3D and the scene flies to it; choose a part in the scene and the map has it selected; a node chosen on the map opens in the list. The plane chips and a chosen link carry into 3D too.
+- Going from the map to 3D, the map tilts back into the scene while it builds; going back, the map lands flat. With reduced motion set, nothing moves.
+- The scene uses the map's words for links: a lit cable core is measured, a dashed, dim one is declared and never carries traffic. Its top bar counts them (`━ 10 measured · ┅ 12 declared · 3 busy`), and key logins and Teleport connections the counters see pulse their cables.
+- Only the parts your cluster has are drawn. Without Kubernetes there is no Kubernetes rack, `kubectl` or API server; Teleport and the jump host appear only when built.
 
 ![Topology, the 3D view: the cluster as a model with its health and traffic panels, the Test run dock and a timeline](img/web-topology-3d-light.png)
 
@@ -116,7 +125,40 @@ To give the scene room:
 
 Opened without the web UI (the file on its own), it says **SAMPLE** and runs on built-in sample data. Source: `webui/static/model3d/` (plain ES modules, three.js r160 vendored, no build step), route `/3d` in `webui/app.py`.
 
-**No WebGL.** The 3D view needs WebGL 2. Where the browser has none (some remote desktops and headless tools), the **3D** button is disabled, one line says why, and the tab shows the list.
+**No WebGL.** The 3D view needs WebGL 2. Where the browser has none (some remote desktops and headless tools), the **3D** button is disabled, one line says why, and the tab shows the 2D map.
+
+### The 2D map
+
+A flat map of the same cluster, for when 3D is hard to run or control. It needs no WebGL.
+
+- The map reads left to right the way a request travels: Clients, Gateways (Teleport, jump host), Login nodes, the controllers (Slurm, then Kubernetes), then the node zones. The services (Management, Monitoring) sit in a band underneath.
+- Only the parts that exist are drawn. Under 700 px wide the zones stack in one column.
+- Each unit is a tile whose state is shown by a mark and a word, not colour alone.
+- Click a unit for its panel on the right: what it is and its state.
+- For a node the panel adds temperature, GPUs, the **Break it** and **Fix it** buttons (the same actions as the list) and **Open in the list**.
+- Escape closes the panel, and every tile is a button you can reach with the keyboard.
+- **Units** in the map's bar picks how a unit is drawn: **Badges** (an icon for what it is, the default), **Cards** (name and state words) or **Compact** (for a large cluster).
+- Items that need you are listed above the map, each with a **Show** button that selects the node on the map.
+- **Run a test** opens Test run, and **Cluster architecture** opens the sheet where you change what the cluster is made of. The 3D view's top bar has the same **Architecture** button.
+
+![Topology, the 2D map with a GPU node selected and its panel](img/web-topology-2d-light.png)
+
+#### Connections and traffic
+
+Every connection of the cluster runs in its own lane between the zones, so lines never cross a unit or sit on top of each other. The colour is the plane (Access, Management, Monitoring), named in the legend, and the arrow points the way requests go.
+
+- **Solid** means something counts it: a mock's request counter, a login node's or the jump host's key logins, Teleport's connections.
+- **Dashed** means declared wiring: how the parts are joined. Nothing counts it, so it never shows traffic.
+- The clients reach the services on one trunk per plane, under the map, that branches down to each service.
+- A request rides its line as a small labelled packet (`Redfish ×3`, `ssh`, `ssh -J`). A failed answer is a red packet marked ✗.
+- A line that carried requests in the last 10 seconds thickens, its core flows, and a badge on it gives the count (errors as `2✗`). Errors or an answer slower than 1.5 s turn it red.
+- A fault you inject rings the unit it lands on.
+- Hover a line to see what it is: its two ends, what it carries, the plane, measured or declared, and its count. Click it for the same as a card with buttons to its two ends.
+- Select a unit to light its whole way: every link from the clients to it and every link from it onwards. The rest steps back. Its panel lists its links; hover or focus one to find it on the map.
+- The chips above the map (**All links**, **Access**, **Management**, **Monitoring**) show one plane and step the others back. **Legend** hides or shows the key.
+- With reduced motion set, packets and flowing cores stay still; the counts and colours still update.
+
+![Topology, the 2D map: connections in lanes, measured and declared, live packets and counts](img/web-topology-links-light.png)
 
 ### The list view
 
@@ -325,6 +367,12 @@ It is the same text as `benchctl describe node NAME`, minus the Docker and Slurm
 
 **▦ Cluster architecture** opens a wide sheet with one card per concern. A summary beside it stays in view (on a phone it stacks under the cards).
 
+**See it before you build it.** The top of the sheet draws the cluster your choices would build, with the same zones and icons as the 2D map, and redraws as you change anything.
+- A unit Apply adds is marked **+** with a bold ring; a unit it removes is struck through and faded; the rest is as it runs now. The badge counts them.
+- Hover or focus a line of **Review changes** to light the units it is about.
+- Presets fill the form in one press: **Slurm only**, **Slurm + Kubernetes**, **+ Teleport and jump host**. They change nothing until you review and apply.
+- The memory meter fills with what the plan needs out of the free memory; the dashed mark is the 1 GB that must stay free. It turns red when the plan does not fit.
+
 | Card | What you set |
 |---|---|
 | **Slurm cluster** | steppers for CPU nodes, GPU nodes and GPUs per node, each with what one node is (for example 8 CPUs, 4 GB; H200) |
@@ -356,6 +404,8 @@ It is the same text as `benchctl describe node NAME`, minus the Docker and Slurm
 2. If a node to be removed is `allocated` or `mixed` in Slurm, the sheet says jobs will stop. **Apply** stays disabled until you tick **I understand**.
 3. Press **Apply to the running workbench**, then press it again to confirm. The governor rebuilds the workbench: new nodes start and unwanted nodes are removed.
 4. Watch the **Progress** list. It shows the governor's stages (Build images, each start stage, Restart slurmctld) as waiting, running, done with seconds, or failed. The sheet names the job, for example `Job #7: nodes (1 of 3 stages done)`.
+5. When the build is done the sheet shows a tick, closes by itself after a moment and a line says **Cluster built**. On a failure it stays open with the reason.
+6. The Topology tab follows: the 2D map redraws at once, and the 3D scene is built again from the new cluster.
 
 **Good to know**
 - Slurm's states are read once with `sinfo` when the sheet opens. If they cannot be read, the sheet says so. It does not guess, and it does not list job ids.

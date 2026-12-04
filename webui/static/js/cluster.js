@@ -5,6 +5,8 @@ import { kindOf } from './svg.js';
 import { clusterFacts } from './overview.js';
 import { paintHealth } from './governor.js';
 import { showNode } from './node.js';
+import { paintMap2d } from './topoplan.js';
+import { checkTopology } from './m3d.js';
 import { paintTraffic } from './traffic.js';
 
 
@@ -39,6 +41,7 @@ export function renderCluster(c) {
     $('cnt-' + kind).textContent = `${rows.filter(n => n.state === 'ok').length} of ${rows.length} healthy`;
   }
   document.querySelectorAll('.node').forEach(b => b.onclick = () => { const n = c.nodes.find(x => x.name === b.dataset.node); if (n) showNode(b.dataset.node); });  // a Kubernetes node opens its panel too: it has a BMC (power, temperature) and a BCM entry, no Slurm or SSH (#385)
+  paintMap2d();
   if (S.openNode) { const n = c.nodes.find(x => x.name === S.openNode); if (n) { $('nodestate').className = 'pill ' + n.state; $('nodestate').textContent = `${STATE_ICON[n.state]} ${n.label}`; } }
 }
 let paused = false;
@@ -50,5 +53,6 @@ export async function loadCluster() {
     const text = await (await fetch('/api/cluster')).text();
     if (text !== S.lastCluster) { S.lastCluster = text; renderCluster(JSON.parse(text)); paintTraffic(); }  // the Traffic view follows node faults (issue 414)
   } catch (e) { /* keep the last view; the next poll retries */ }
-  if (!document.hidden) S.clusterTimer = setTimeout(loadCluster, S.m3dLive ? 2000 : 4000);  // a hidden page does not poll (W-11, U2); showing it polls at once
+  checkTopology();  // on every answer, not only a changed one: a new shape must be seen twice before the scene is built again
+  if (!document.hidden) S.clusterTimer = setTimeout(loadCluster, S.m3dLive || S.v2d ? 2000 : 4000);  // a hidden page does not poll (W-11, U2); showing it polls at once
 }

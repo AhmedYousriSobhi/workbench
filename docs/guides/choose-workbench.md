@@ -124,7 +124,7 @@ you chose, not the numbers in `sim.yaml`.
 
 1. Change the counts and parts.
 2. Press **Apply to the running workbench**. It asks the governor to rebuild the workbench to the plan: new nodes start, nodes you no longer want are removed, and Slurm's node list is reloaded.
-3. Watch the progress in the Topology tab and *Governor activity* (in the Governor panel).
+3. Watch the progress in the sheet and *Governor activity* (in the Governor panel). The sheet closes by itself when the build is done, and the Topology tab shows the new nodes.
 
 Apply needs the governor started by `./scripts/benchctl start` (it has the repository path) and calm memory (L0-L1); otherwise the page says why in one line. You can always copy the command shown and run it in a terminal instead.
 
