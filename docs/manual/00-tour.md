@@ -26,17 +26,15 @@ The first run builds images, so it takes a while. Nothing here needs `sudo`.
 
 ### 3. Look at the page
 
-Open the link `start` printed. The circuit is the default view: every way into the cluster is a labelled line, dots are requests and the colour of a line says which plane it belongs to.
+Open the link `start` printed. **Topology** opens on the 3D view: zoom from the fleet down to one node, and break something to watch the model react.
 
-![The web page's circuit view: the cluster as boxes joined by labelled lines, with the node list beside it (sample data)](img/web-circuit-light.png)
+![The web page's Topology tab: the cluster as a 3D model, with health and traffic panels (sample data)](img/web-topology-3d-light.png)
 
 *Deeper: [The web page](05-web-page.md).*
 
-### 4. Zoom and layers
+### 4. Zoom in the 3D view
 
-Zoom out to the Fleet (one card per cluster), in to the Cluster, in to a Pool (one card per node). Layers show one plane at a time: Access, Management or Monitoring.
-
-![Animation: a pointer zooms out to the Fleet, clicks the cluster to zoom in, picks the Access, Management and Monitoring layers one at a time, opens a pool and zooms back out](img/circuit-zoom-light.gif)
+Scroll to zoom through five levels: the Fleet, the Overview of the Slurm and Kubernetes areas, one Area, the Detail of a rack, and Inside one part. Press Ctrl K to search for a node, a service or a scenario. **List** in the scene's top bar gives the same parts as a table.
 
 *Deeper: [The web page](05-web-page.md).*
 

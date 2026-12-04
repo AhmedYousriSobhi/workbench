@@ -4,7 +4,6 @@ import { selectTab } from './shell.js';
 import { setChip } from './governor.js';
 import { eyeBase, firstSentence, groupCounts, scenarioGroup } from './testrunmodel.js';
 import { paintRunEye, paintPreview } from './testrun.js';
-import { paintRun } from './runlayer.js';
 
 export function scnOpen(on) { if (on) selectTab('run'); }  // the Scenarios drawer became the Test run workspace (issue 509)
 export async function runChip() {
@@ -55,7 +54,6 @@ export async function play(name) {
   S.trRun = { name, startedAt: new Date().toISOString(), finishedAt: null, speed: +$('speed').value, base: eyeBase(S.flowSnap), end: null };  // counters at Play: the report shows the difference
   poll();
 }
-export async function stopRun() { await fetch('/api/scenarios/stop', { method: 'POST', headers: H }); }
 export async function poll() {
   clearTimeout(S.pollTimer);
   const s = await (await fetch('/api/scenarios/run')).json();
@@ -69,7 +67,6 @@ export async function poll() {
   S.trLast = s;
   paintPreview(s);
   paintRunEye();
-  paintRun();
   if (s.running) S.pollTimer = setTimeout(poll, 1000);
 }
 

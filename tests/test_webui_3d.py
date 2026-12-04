@@ -75,6 +75,7 @@ def test_the_topology_tab_mounts_it_with_a_view_button_and_a_note_for_no_webgl()
     assert "<iframe" not in html
     js = (STATIC / "js/m3d.js").read_text()
     assert "attachShadow" in js and "mount(sh, host, FEED)" in js and "dispose()" in js and "m3dnote" in js
+    assert "if (my !== tok) return; throw e;" in js and "delete $('m3dwrap').dataset.busy" in js  # leaving while it builds is not a failure
     assert "requestFullscreen" in js and "slot" in js  # the switcher and the full-screen button sit in the scene's top bar
     assert "init_m3d();" in (STATIC / "js/main.js").read_text()
 
@@ -86,7 +87,7 @@ def test_the_model_is_mountable_and_disposable_and_touches_no_global_document_st
     """One mount() serves the standalone page and the shadow root in the page; nothing may reach past its root."""
     js = (M3D / "app.js").read_text()
     assert "export async function mount(ROOT,RE,FEED)" in js and "dispose(){RUN=false" in js and "forceContextLoss" in js
-    assert "RE.appendChild(" not in js and js.count("OV.appendChild(") == 4 and "MO.observe(ROOT," in js and "function loop(now){if(!RUN)return;" in js  # overlays stay inside the shadow root
+    assert "RE.appendChild(" not in js and js.count("OV.appendChild(") == 4 and "MO.observe(ROOT," in js and "function loop(now){if(!RUN)return;" in js and "(RUN?null:document.createElement('div'))" in js  # overlays stay inside the shadow root
     for banned in ("document.body", "document.documentElement", "document.getElementById", "document.querySelector", "document.activeElement",
                    "setInterval(", "document.addEventListener"):
         assert banned not in js.replace("window.setInterval(f,t)", "").replace(STANDALONE, "").replace("ROOT===document?document.body:ROOT", ""), banned  # the SI helper and the standalone start
@@ -115,3 +116,37 @@ def test_the_scene_reads_the_pages_own_cluster_and_governor_data():
     glue = (STATIC / "js/m3d.js").read_text()
     assert "cluster: () => S.lastCl" in glue and "gov: () => S.lastGov" in glue and "mount(sh, host, FEED)" in glue
     assert "S.m3dLive ? 2000 : 4000" in (STATIC / "js/cluster.js").read_text()
+
+
+def test_the_old_diagram_is_gone_and_what_stays_still_works():
+    """ADR 0092: the Circuit, the 2.5D diagram and everything that only drew them are deleted (kept in the branch archive/old-topology-diagram)."""
+    js = STATIC / "js"
+    for gone in ("diagram", "diagramroute", "circuit", "circuitlayout", "cvlive", "packets", "fleet", "fleetlayout", "pool", "poollayout", "zoom", "lens",
+                 "runlayer", "runlayermodel", "focus", "blast", "nodegroups"):
+        assert not (js / f"{gone}.js").exists(), gone
+    html = (STATIC / "index.html").read_text()
+    for gone in ('id="flow"', 'id="zoomrail"', 'id="ckey"', 'id="lens"', 'id="runsheet"', 'id="crumb"', 'id="subseg"', 'id="ipane-run"'):
+        assert gone not in html, gone
+    for text in (STATIC / "js").glob("*.js"):
+        src = text.read_text()
+        for name in ("diagram.js", "circuit.js", "zoom.js", "runlayer.js", "focus.js", "blast.js", "lens.js"):
+            assert f"./{name}'" not in src, (text.name, name)
+    # what stays: the Kubernetes and Teleport rows moved to Traffic & Communication's part inspector
+    traffic = (js / "traffic.js").read_text()
+    assert "apiUserRows" in traffic and "kubeRows" in traffic and "/api/teleport-kube" in traffic
+
+
+def _preludes(css: str):
+    """The text before every `{` outside comments and strings: rule selectors and at-rule heads."""
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+    return [m.group(1).strip() for m in re.finditer(r"(?:^|[};{])([^{};]+)\{", css)]
+
+
+def test_every_selector_in_the_page_stylesheets_is_well_formed():
+    """A pruned selector once left `:is(:hover{`, and the browser dropped every rule after it; no selector may have unbalanced () or []."""
+    for name in ("app.css", "canvas.css", "model3d/model3d.css"):
+        css = (STATIC / name).read_text()
+        assert css.count("{") == css.count("}") and css.count("/*") == css.count("*/"), name
+        for pre in _preludes(css):
+            assert pre.count("(") == pre.count(")") and pre.count("[") == pre.count("]"), f"{name}: {pre[:90]}"
+            assert pre and not pre.endswith(","), f"{name}: {pre[:90]}"

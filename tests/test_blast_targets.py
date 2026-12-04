@@ -4,7 +4,6 @@ Before Play the page marks, for each step, the parts whose clients may see a cha
 reviewed entry per target kind, joined with what the step implies (`scenario.side_effects`). A target kind the engine accepts with no
 entry fails here, and so does a part id the Circuit view does not draw.
 """
-import re
 from pathlib import Path
 
 import yaml
@@ -27,12 +26,6 @@ def test_every_target_kind_has_a_declared_entry_with_words():
     for name, entry in blast.TARGETS.items():
         assert entry["caption"].endswith(".") and len(entry["caption"]) > 30, name
     assert set(blast.AUTH_PARTS) == set(__import__("benchctl.authfaults", fromlist=["KEYS"]).KEYS)  # every auth fault names its parts
-
-
-def test_every_part_is_one_the_circuit_view_draws():
-    drawn = set(re.findall(r"'([a-z0-9-]+)'", (ROOT / "webui/static/js/circuitlayout.js").read_text()))
-    named = {p for e in blast.TARGETS.values() for p in e["parts"]} | {p for ps in blast.AUTH_PARTS.values() for p in ps}
-    assert named <= drawn, f"not drawn by the Circuit view: {sorted(named - drawn)}"
 
 
 def test_every_shipped_step_says_whose_clients_may_see_a_change():

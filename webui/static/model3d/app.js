@@ -22,7 +22,7 @@ const SI=(f,t)=>{const i=window.setInterval(f,t);TIMERS.push(i);return i};
 const OV=ROOT===document?document.body:ROOT;  // where overlays (search, help, pickers) go: the body, or inside the shadow root
 const ACTIVE=()=>RE.isConnected&&RE.getClientRects().length>0;  // a hidden tab takes no keys
 const onKey=(f,c)=>window.addEventListener('keydown',e=>{if(ACTIVE())f(e)},{capture:!!c,signal:KEYS.signal});
-const $=(s,r=ROOT)=>r.querySelector(s),$$=(s,r=ROOT)=>[...r.querySelectorAll(s)];
+const $=(s,r=ROOT)=>r.querySelector(s)||(RUN?null:document.createElement('div')),$$=(s,r=ROOT)=>[...r.querySelectorAll(s)];  // after dispose() a late reply finds a throwaway element, not null
 /* the page CSP allows no inline style attributes, so markup carries data-s and this applies it through the CSSOM (which the CSP allows) */
 const applyS=el=>{if(el.nodeType!==1)return;if(el.hasAttribute('data-s'))el.style.cssText=el.getAttribute('data-s');el.querySelectorAll('[data-s]').forEach(e=>{e.style.cssText=e.getAttribute('data-s')})};
 const MO=new MutationObserver(ms=>{for(const m of ms){if(m.type==='attributes')applyS(m.target);else m.addedNodes.forEach(applyS)}});MO.observe(ROOT,{subtree:true,childList:true,attributes:true,attributeFilter:['data-s']});

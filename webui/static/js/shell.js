@@ -1,9 +1,6 @@
 import { S } from './state.js';
 import { $ } from './util.js';
-import { buildFlow } from './diagram.js';
-import { syncZoom } from './zoom.js';
 import { startAnalysis, stopAnalysis, leaveTraffic } from './analysis.js';
-import { clusterList, curLevel, enterCluster, paintLevelUi, setLevel } from './overview.js';
 import { dockWide, paintReach } from './inspector.js';
 import { paintConnections } from './connections.js';
 import { paintLab } from './lab.js';
@@ -23,33 +20,9 @@ export function setMenu(open, refocus) {
   else if (refocus) $('menubtn').focus();
 }
 
-// the node list beside the diagram folds away, so the diagram can have the whole width (remembered when storage allows)
-export function setTree(open, remember = true) {
-  $('nodeswrap').classList.toggle('treeoff', !open);
-  if (remember) try { localStorage.setItem('workbench-tree', open ? 'open' : 'closed'); } catch (e) { /* not remembered */ }
-}
-export function setSub(v, remember = true) {  // All | Topology (diagram, list folded) | Nodes (list, diagram hidden)
-  $('nodeswrap').classList.toggle('subnodes', v === 'nodes'); setTree(v === 'all' || v === 'nodes', false);
-  document.querySelectorAll('#subseg [data-sub]').forEach(b => b.setAttribute('aria-pressed', b.dataset.sub === v));
-  if (remember) try { localStorage.setItem('workbench-sub', v); } catch (e) { /* not remembered */ }
-  if (v !== 'nodes') requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
-}
-
-export function setView(iso, remember) {  // 2.5D game style or the flat baseline (#320)
-  $('trafficpanel').dataset.view = iso ? 'iso' : 'flat'; paintViewSeg();
-  if (remember) try { localStorage.setItem('workbench-view', iso ? 'iso' : 'flat'); } catch (e) { /* not remembered */ }
-}
-export function setCircuit(on) {  // the Cluster level of the zoom (redesign step 3) or the diagram that was here before it
-  if (S.circuit === on) return; S.circuit = on; S.groupOpen = null; S.groupPage = 0;  // a node group opened in the classic diagram does not survive a view switch (issue 335)
-  if (on) { S.treeWas = !$('nodeswrap').classList.contains('treeoff'); setTree(false, false); } else if (S.treeWas) setTree(true, false);  // the circuit wants the width the node list uses
-  try { sessionStorage.setItem('workbench-circuit', on ? '1' : '0'); } catch (e) { /* not remembered */ }  // the classic diagram lasts for this visit only (#730)
-  $('nodeswrap').classList.toggle('circuit', on);
-  if (curLevel() !== 'overview') buildFlow(); paintViewSeg();
-}
-export function paintViewSeg() {  // the view switcher (#324): one control for the style (2.5D, flat) and the level (diagram, overview)
-  const ov = curLevel() === 'overview', iso = $('trafficpanel').dataset.view === 'iso', cv = !ov && S.circuit;
-  for (const [id, on] of [['vw-3d', !!S.m3d], ['vw-iso', !cv && !S.m3d], ['vw-cv', cv && !S.m3d]]) $(id).setAttribute('aria-pressed', on);
-  $('trafficpanel').toggleAttribute('data-circuit', cv); $('cvstack').hidden = !cv || !!S.pool; $('cvcap').hidden = !cv || !!S.pool; $('cvlive').hidden = !cv || !!S.pool;
+// The Topology tab shows the 3D view or the list (nodes and services, the node panel); the switcher's buttons are wired in m3d.js (ADR 0092).
+export function paintViewSeg() {
+  for (const [id, on] of [['vw-3d', !!S.m3d], ['vw-list', !S.m3d]]) $(id).setAttribute('aria-pressed', on);
 }
 
 // theme: dark first (Midnight) until a choice is remembered; Auto follows the system; storage may be refused
@@ -65,7 +38,6 @@ export const TABS = ['home', 'run', 'nodes', 'traffic', 'conn', 'lab'];  // 'lab
 export function selectTab(t, focus) {
   TABS.forEach(k => { const on = k === t; $('tab-' + k).hidden = !on; $('tb-' + k).setAttribute('aria-selected', on); $('tb-' + k).tabIndex = on ? 0 : -1; });
   $('main').dataset.tab = t; document.querySelector('.shell').dataset.tab = t;  // the left tiles show on Overview only (B2, #861)
-  $('subseg').hidden = t !== 'nodes';  // the view choice belongs to Infrastructure
   if (focus) $('tb-' + t).focus();
   if ((t === 'run' || t === 'nodes' || t === 'traffic') && !document.hidden) openFlow(); else closeFlow();  // the run's Client's eye reads the same counters
   if (t === 'conn') paintConnections();
@@ -75,7 +47,7 @@ export function selectTab(t, focus) {
   if (t === 'traffic') paintTraffic();
   if (!document.hidden) startAnalysis(); else stopAnalysis();  // sampled from page load, so a rate exists when Traffic opens (it needs two readings)
   if (t !== 'traffic') leaveTraffic();
-  syncZoom(); syncM3d();
+  syncM3d();
   try { sessionStorage.setItem('workbench-tab', t); } catch (e) { /* not remembered */ }
 }
 
@@ -94,19 +66,6 @@ export function init() {
 }
 
 export function init2() {
-  document.querySelectorAll('#subseg [data-sub]').forEach(b => b.onclick = () => setSub(b.dataset.sub));
-  const toDiagram = () => curLevel() === 'overview' ? enterCluster(clusterList()[0]) : 0;
-  $('vw-iso').onclick = () => { setCircuit(false); setView(true, true); toDiagram(); };
-  $('vw-cv').onclick = () => { setCircuit(true); toDiagram(); };
-  let viewPref = null; try { viewPref = localStorage.getItem('workbench-view'); } catch (e) { /* default */ }
-  setView(viewPref === 'iso', false);  // flat is the default everywhere (#525); only a remembered choice of 2.5D changes it
-  try { localStorage.removeItem('workbench-circuit'); } catch (e) { /* nothing to clear */ }  // an older version remembered the classic diagram for good (#730)
-  try { S.circuit = sessionStorage.getItem('workbench-circuit') !== '0'; } catch (e) { S.circuit = true; }  // the circuit is the default: it has the zoom levels the classic diagram lacks; the classic diagram is a choice for this visit
-  $('nodeswrap').classList.toggle('circuit', S.circuit);
-  paintLevelUi();
-  let treePref = null; try { treePref = localStorage.getItem('workbench-tree'); } catch (e) { /* default */ }
-  if (treePref === 'closed') setTree(false, false);
-  try { const sp = localStorage.getItem('workbench-sub'); if (sp === 'topo' || sp === 'nodes') setSub(sp, false); } catch (e) { /* default */ }  // the list sits beside or under the diagram; folding it away is remembered
   if (dockWide()) paintReach();
   $('theme').onclick = () => setTheme(THEMES[(THEMES.indexOf($('theme').dataset.t || 'auto') + 1) % THEMES.length]);
   let savedTheme = 'midnight'; try { savedTheme = localStorage.getItem('workbench-theme') || 'midnight'; } catch (e) { /* default */ }

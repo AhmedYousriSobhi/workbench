@@ -6,8 +6,8 @@ import { M3D_NOTE, canDraw3d, frameWanted, navMode, prefOf, want3d } from './m3d
 
 // The 3D topology is the Topology tab's default view. It is mounted in a shadow root (the page's CSS, ids and shortcuts and the model's never
 // meet) while it is wanted and disposed when not, so the page holds one WebGL context at most. The Circuit and the classic diagram stay behind
-// the other two buttons until they are deleted (ADR 0092, issue 1054).
-const BASE = '/static/model3d/', FAIL_NOTE = 'The 3D view could not start in this browser. Showing the Circuit.';
+// the list (nodes, services, the node panel) behind the other button, and in its place without WebGL (ADR 0092, issue 1054).
+const BASE = '/static/model3d/', FAIL_NOTE = 'The 3D view could not start in this browser. Showing the list.';
 // One data layer: the scene reads the page's own cluster snapshot and governor status instead of polling them again (it still polls Slurm
 // stats and traffic, which the page reads only on demand). The page polls the cluster every 2 s while the scene is mounted (4 s otherwise).
 const FEED = { cluster: () => S.lastCl, gov: () => S.lastGov, refresh: () => loadCluster() };
@@ -38,13 +38,15 @@ async function start() {
   const app = new DOMParser().parseFromString(html, 'text/html').getElementById('app');
   sh.append(document.importNode(app, true));
   const slot = document.createElement('slot'); slot.name = 'views'; sh.querySelector('#crumb').after(slot);
-  const { mount } = await import(BASE + 'app.js'), h = await mount(sh, host, FEED);
+  let h;
+  try { h = await (await import(BASE + 'app.js')).mount(sh, host, FEED); }
+  catch (e) { if (my !== tok) return; throw e; }  // left while it was building: the half-made mount fails on its own cleared markup, which is not a failure to start
   if (my !== tok) { h.dispose(); return; }  // the view was left while it was starting
   handle = h; S.m3dLive = true; delete $('m3dwrap').dataset.busy;
 }
 
 function stop() {
-  tok++; S.m3dLive = false;
+  tok++; S.m3dLive = false; delete $('m3dwrap').dataset.busy;
   if (handle) { handle.dispose(); handle = null; }
   const sh = $('m3dhost').shadowRoot; if (sh) sh.replaceChildren();
 }
@@ -63,7 +65,8 @@ export function syncM3d() {
   if (want && !up) { up = true; start().catch(failed); } else if (!want && up) { up = false; stop(); }
 }
 
-function failed() {  // WebGL refused after all (the probe passed but the context could not be made): one line, back to the Circuit
+function failed(e) {  // WebGL refused after all (the probe passed but the context could not be made): one line, back to the Circuit
+  console.error('The 3D view could not start:', e && e.stack || e);
   up = false; stop(); S.webgl = false; $('vw-3d').disabled = true; $('vw-3d').title = FAIL_NOTE;
   $('m3dnote').textContent = FAIL_NOTE; $('m3dnote').hidden = false; setM3d(false, false);
 }
@@ -79,8 +82,8 @@ export function setM3d(on, remember = true) {
 
 export function init() {
   S.webgl = canDraw3d(); viewHome = $('viewseg').parentElement;
-  let stored = null, visit = null; try { stored = localStorage.getItem('workbench-m3d'); visit = sessionStorage.getItem('workbench-circuit'); } catch (e) { /* default */ }
-  const pref = prefOf(stored, visit), b = $('vw-3d');
+  let stored = null; try { stored = localStorage.getItem('workbench-m3d'); } catch (e) { /* default */ }
+  const pref = prefOf(stored), b = $('vw-3d');
   if (!S.webgl) { b.disabled = true; b.title = M3D_NOTE; $('m3dnote').textContent = M3D_NOTE; $('m3dnote').hidden = false; }
   b.onclick = () => setM3d(true);
   try { navPref = localStorage.getItem('workbench-nav'); } catch (e) { /* auto */ }
@@ -89,7 +92,7 @@ export function init() {
     try { localStorage.setItem('workbench-nav', navPref); } catch (e) { /* not remembered */ }
     paintNav(); window.dispatchEvent(new Event('resize'));
   };
-  for (const id of ['vw-cv', 'vw-iso']) $(id).addEventListener('click', () => setM3d(false));
+  $('vw-list').onclick = () => setM3d(false);
   document.addEventListener('visibilitychange', syncM3d);
   setM3d(want3d(S.webgl, pref), false);
 }

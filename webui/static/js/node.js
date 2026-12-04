@@ -2,9 +2,8 @@ import { S } from './state.js';
 import { $, H, enc, esc, toast } from './util.js';
 import { STATE_ICON, loadCluster } from './cluster.js';
 import { kindOf } from './svg.js';
-import { dockWide, hidePop, paintInspector } from './inspector.js';
+import { dockWide, paintInspector } from './inspector.js';
 import { bindCopy, connections } from './connections.js';
-import { setTree } from './shell.js';
 import { nodeSummary } from './nodemodel.js';
 
 export function paintNodeActions(name) {
@@ -39,10 +38,9 @@ export function paintNodeSum(name, body) {  // body is kept from the last read, 
   $('nodesum').innerHTML = nodeSummary(row, S.nodeBody, slurm, S.nodeTickets && S.nodeTickets.node === name ? S.nodeTickets.tickets : undefined).map(r => `<dt>${esc(r.k)}</dt><dd>${r.code ? `<code>${esc(r.v)}</code>` : esc(r.v)}</dd>`).join('');
 }
 export async function showNode(name) {
-  setTree(true);  // the panel lives in the node column: open it if it was folded away
   S.openNode = name; S.openerEl = document.activeElement; paintNodeActions(name); $('nodeactmsg').textContent = '';
   if (!dockWide()) { $('tree').hidden = true; $('treenote').hidden = true; }  // narrow: the panel takes the list's place; wide: the list stays and the panel is in the Inspector
-  hidePop(false); $('nodepane').hidden = false; paintInspector(); $('nodetitle').textContent = name; $('node-back').focus();
+  $('nodepane').hidden = false; paintInspector(); $('nodetitle').textContent = name; $('node-back').focus();
   document.querySelectorAll('.node').forEach(b => b.classList.toggle('sel', b.dataset.node === name));
   const r = await fetch(`/api/nodes/${enc(name)}`), body = r.ok ? await r.json() : null;
   $('nodetitle').textContent = name;

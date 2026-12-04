@@ -3,13 +3,11 @@
 `scenario.touches(step)` turns a planned step into the diagram ids it acts on. A step that lands nowhere must say why, and must be
 listed in UNMAPPED below. That list may only shrink: a new unmapped step fails, and so does an entry that now maps to a part.
 """
-import re
 from pathlib import Path
 
 import yaml
 
-from benchctl import k8s, scenario
-from benchctl.nodes import node_names
+from benchctl import scenario
 
 ROOT = Path(__file__).resolve().parent.parent
 SIM = yaml.safe_load((ROOT / "sim.yaml").read_text())
@@ -40,15 +38,6 @@ def test_every_step_lands_on_a_part_or_is_listed_with_its_reason():
     assert not new, f"steps with no part on the diagram (map them in scenario.touches, or list them in UNMAPPED with the reason): {new}"
     assert not gone, f"these steps now land on a part: remove them from UNMAPPED: {gone}"
     assert all(unmapped[k] == why for k, why in UNMAPPED.items()), "the stated reason changed: update UNMAPPED"
-
-
-def test_every_id_is_a_node_or_a_part_the_circuit_view_draws():
-    layout = (ROOT / "webui/static/js/circuitlayout.js").read_text()
-    drawn = set(re.findall(r"'([a-z0-9-]+)'", layout))  # part and service ids are quoted in circuitSpec
-    nodes = {n for n, _ in node_names(WITH_TOPOLOGY)} | {n for n, _ in k8s.node_list(WITH_TOPOLOGY)}
-    for name, step in planned():
-        for i in scenario.touches(step, WITH_TOPOLOGY)["ids"]:
-            assert i in nodes or i in drawn, f"{name} step {step.n}: {i!r} is neither a node nor a part of the Circuit view"
 
 
 def test_expansions_keep_the_number_of_the_step_that_made_them():

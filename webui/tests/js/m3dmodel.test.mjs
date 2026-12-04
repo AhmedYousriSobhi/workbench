@@ -23,13 +23,12 @@ test('canDraw3d is false when the context is refused or the call throws', () => 
   assert.equal(canDraw3d({ createElement: () => { throw new Error('x'); } }), false);
 });
 
-test('a diagram chosen for this visit counts as off, a remembered 3D choice wins', async () => {
+test('only a remembered on or off counts as a choice', async () => {
   const { prefOf } = await import('../../static/js/m3dmodel.js');
-  assert.equal(prefOf(null, null), null);
-  assert.equal(prefOf(null, '1'), 'off');
-  assert.equal(prefOf(null, '0'), 'off');
-  assert.equal(prefOf('on', '0'), 'on');
-  assert.equal(prefOf('off', null), 'off');
+  assert.equal(prefOf(null), null);
+  assert.equal(prefOf('junk'), null);
+  assert.equal(prefOf('on'), 'on');
+  assert.equal(prefOf('off'), 'off');
 });
 
 test('the navigation is an icon rail only while the 3D Topology view shows, and a pinned choice wins', async () => {

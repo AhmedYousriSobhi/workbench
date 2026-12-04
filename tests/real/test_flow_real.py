@@ -1,4 +1,4 @@
-"""Workload dots (#74) against the live stack: counters in the real mocks drive real dots in a real browser."""
+"""The live request feed (#74) against the live stack: counters in the real mocks drive the feed and the page's Timeline in a real browser."""
 import json
 import os
 import time
@@ -53,7 +53,8 @@ def test_client_requests_and_fault_buttons_appear_as_events(ui):  # noqa: F811
     assert first["events"] == []
 
 
-def test_dots_move_in_a_real_browser_and_pause(ui, tmp_path):  # noqa: F811
+def test_real_requests_and_faults_reach_the_timeline_in_a_real_browser(ui, tmp_path):  # noqa: F811
+    """Counters in the real mocks drive the page's Timeline (the animated dots went with the old diagram, ADR 0092); a hidden page closes the feed."""
     pytest.importorskip("playwright")
     from playwright.sync_api import sync_playwright
     base, _h, token = ui
@@ -64,36 +65,24 @@ def test_dots_move_in_a_real_browser_and_pause(ui, tmp_path):  # noqa: F811
         page = browser.new_page(viewport={"width": 1100, "height": 900}, bypass_csp=True)
         errors = []
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-        page.add_init_script("window.__WB_TEST = true; try { sessionStorage.setItem('workbench-circuit', '0'); sessionStorage.getItem('workbench-tab') || sessionStorage.setItem('workbench-tab', 'nodes'); } catch (e) {}")  # the module globals (flowEs below) and the classic diagram and list: the circuit is the default view
+        page.add_init_script("window.__WB_TEST = true; try { localStorage.setItem('workbench-m3d', 'off'); sessionStorage.setItem('workbench-tab', 'nodes'); } catch (e) {}")
         page.goto(login_url(base, token))
-        page.wait_for_selector("#fb-jira-mock.up")  # block turns green once the feed reports it reachable
-        shot = {"done": False}
+        page.wait_for_selector(".node[data-node=cn001]")
+        page.click("#it-time")  # the Timeline pane: what the page was told, newest first
 
-        def traffic_until_dot():
+        def timeline_has(text):
             hit_jira(4)
-            if page.locator("#dots circle.pk").count() and not shot["done"]:
-                page.screenshot(path=str(out / "traffic-dots.png"))
-                shot["done"] = True
-            return shot["done"]
-        assert wait_for(traffic_until_dot, timeout=15), "no dot appeared after real requests"
-        assert int(page.text_content("#fc-jira-mock").split()[0].replace(",", "")) >= 4
-        assert "req/min" in page.text_content("#fs-jira-mock")
-        # a fault button draws a diamond
+            return text in page.text_content("#timeline-feed").lower()
+        assert wait_for(lambda: timeline_has("requests to"), timeout=15), "no request reached the Timeline"
+        page.screenshot(path=str(out / "timeline-requests.png"))
+        # a fault button lands in the Timeline as a fault
+        page.click("#it-conn")
         page.click(".node[data-node=cn001]")
         page.click("#nodeacts-fault .btn[data-action=fan-fail]")
-        page.wait_for_selector("#dots rect.pk", timeout=8000)
+        page.click("#it-time")
+        assert wait_for(lambda: "fault" in page.text_content("#timeline-feed").lower(), timeout=10), "the fault did not reach the Timeline"
+        page.click("#it-conn")
         page.click("#nodeacts-fix .btn[data-action=clear]")
-        page.keyboard.press("Escape")
-        # pause: counters keep counting, no new dots
-        page.click("#flowpause")
-        assert page.get_attribute("#flowpause", "aria-pressed") == "true"
-        page.wait_for_timeout(1500)
-        for _ in range(3):
-            hit_jira(5)
-            page.wait_for_timeout(1000)
-        assert page.locator("#dots circle.pk").count() == 0
-        assert "paused by you" in page.inner_text("#flowstate")
-        # leaving the tab closes the feed
         # a hidden page closes the live feed
         page.evaluate("Object.defineProperty(document, 'hidden', {value: true, configurable: true}); document.dispatchEvent(new Event('visibilitychange'))")
         page.wait_for_timeout(500)

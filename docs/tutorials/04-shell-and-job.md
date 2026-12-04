@@ -42,7 +42,7 @@ Terminal only: steps 1 to 3 and 6. Shells, commands on a node and the job load n
    squeue -u alice
    ```
 
-   **On the web page:** `gpu001`'s node panel (**Topology** → click `gpu001` → **Actions and details**) has a *Workload* card with fixed sizes only: **Run 1 GPU, 5 min**, **Run All 8 GPUs, 5 min** and **Run All GPUs, 30 min**. None holds 4 GPUs for 10 minutes.
+   **On the web page:** `gpu001`'s node panel (**Topology** → **List** → click `gpu001`) has a *Workload* card with fixed sizes only: **Run 1 GPU, 5 min**, **Run All 8 GPUs, 5 min** and **Run All GPUs, 30 min**. None holds 4 GPUs for 10 minutes.
 
 5. See the job and the node. Run it again after about 20 seconds: `GPUs:` changes from `busy none` to `busy [0, 1, 2, 3]`.
 
