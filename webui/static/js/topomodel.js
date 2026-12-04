@@ -12,7 +12,7 @@ const KINDS = { compute: 'cpu', gpu: 'gpu', 'real-gpu': 'gpu', k8s: 'k8s' };
 const MGMT = ['bmc-farm', 'bcm-mock', 'jira-mock', 'jira-real'], MON = ['gpu-exporter', 'dcgm-exporter', 'real-gpu'];
 export const SERVICE_NAME = {
   'bmc-farm': 'BMC farm', 'bcm-mock': 'BCM', 'jira-mock': 'Jira (mock)', 'jira-real': 'Jira (real)', 'gpu-exporter': 'GPU exporter',
-  'dcgm-exporter': 'DCGM exporter', 'real-gpu': 'Real GPU', teleport: 'Teleport', jump: 'Jump host', controller: 'Controller', 'k8s-api': 'kube-apiserver',
+  'dcgm-exporter': 'DCGM exporter', 'real-gpu': 'Real GPU', teleport: 'Teleport', jump: 'Jump host', controller: 'Controller', 'k8s-api': 'kube-apiserver', objectstore: 'Object store',
 };
 export const WHAT = {  // one line on what each kind of unit is, shown when it is selected
   cpu: 'Slurm CPU node', gpu: 'Slurm GPU node', k8s: 'Kubernetes node (KWOK)', login: 'Login node', teleport: 'Teleport proxy: certificate SSH gateway',
@@ -32,7 +32,7 @@ export function describeTopology(cl) {
   const logins = (c.logins && c.logins.length ? c.logins : [{ name: 'login' }]).map(l => unit('a-' + l.name, 'login', l.name, 'up' in l ? (l.up ? 'ok' : 'down') : 'unknown', { sub: l.mode || '' }));
   const gate = [...('teleport' in sv ? [unit('a-teleport', 'teleport', 'Teleport', sv.teleport ? 'ok' : 'fault')] : []),
     ...('jump' in sv ? [unit('a-jump', 'jump', 'Jump host', sv.jump ? 'ok' : 'fault')] : [])];
-  const control = [unit('a-ctld', 'ctld', 'slurmctld', 'controller' in sv ? (sv.controller ? 'ok' : 'fault') : 'unknown'), unit('a-dbd', 'dbd', 'slurmdbd', 'unknown')];
+  const control = [unit('a-ctld', 'ctld', 'slurmctld', 'controller' in sv ? (sv.controller ? 'ok' : 'fault') : 'unknown'), ...(c.accounting === false ? [] : [unit('a-dbd', 'dbd', 'slurmdbd', 'unknown')])];  // accounting false: the architecture preview without slurmdbd
   const kctl = hasK8s ? [unit('a-kubectl', 'kubectl', 'kubectl', 'unknown'), unit('a-apisrv', 'apisrv', 'kube-apiserver', 'k8s-api' in sv ? (sv['k8s-api'] ? 'ok' : 'fault') : 'unknown')] : [];
   const svc = names => names.filter(k => k in sv).map(k => unit('s-' + k, 'svc', SERVICE_NAME[k] || k, sv[k] ? 'ok' : 'fault'));
   const known = new Set([...MGMT, ...MON, 'teleport', 'jump', 'controller', 'k8s-api']);

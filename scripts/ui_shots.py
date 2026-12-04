@@ -574,6 +574,16 @@ def check_map2d(browser, base_url: str, ui_token: str, scheme: str, shot: str | 
     pg.wait_for_timeout(500)
     if not pg.evaluate("!!document.querySelector('dialog[open], .sheet:not([hidden])')"):
         bad.append(f"2D map ({scheme}): the Cluster architecture button must open the architecture sheet")
+    for _ in range(20):  # the sheet draws its preview once the options are read
+        if pg.evaluate("document.querySelectorAll('#pl-preview .pi').length > 0"):
+            break
+        pg.wait_for_timeout(250)
+    pg.evaluate("document.querySelector('[data-step=pl-cpu][data-d=\"1\"]').click()")
+    pg.wait_for_timeout(300)
+    pv = pg.evaluate("({units: document.querySelectorAll('#pl-preview .pi').length, added: document.querySelectorAll('#pl-preview .pi[data-diff=new]').length, plus: document.querySelectorAll('#pl-preview .pvplus').length, meter: document.querySelectorAll('#pl-meter rect').length})")
+    if not pv["units"] or not pv["added"] or pv["plus"] != pv["added"] or pv["meter"] < 1:
+        bad.append(f"2D map ({scheme}): the architecture sheet must preview the cluster, mark a node it adds with a + and show the memory meter: {pv}")
+    pg.evaluate("document.querySelector('[data-step=pl-cpu][data-d=\"-1\"]').click()")
     pg.keyboard.press("Escape")
     pg.evaluate("document.getElementById('vw-list').click()")
     pg.wait_for_timeout(300)

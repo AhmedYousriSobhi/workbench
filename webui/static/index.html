@@ -225,6 +225,10 @@
     <div class="sheet-h"><div><h2 id="plan-h">Cluster architecture</h2><p class="dim small">Choose nodes, login nodes and parts. Review the changes and the memory cost, then apply.</p></div>
       <button class="btn small" id="plan-close" aria-label="Close the plan">✕ Close</button></div>
     <div class="sheet-b plan-grid">
+      <section class="pprev" aria-labelledby="pl-prev-h"><header class="pch"><h3 id="pl-prev-h">The cluster this builds</h3><span class="pbadge" id="pl-prev-sum"></span>
+          <span class="pvkey small" aria-hidden="true"><span class="pvk" data-diff="new">+ new</span><span class="pvk" data-diff="gone">− removed</span><span class="pvk" data-diff="same">unchanged</span></span>
+          <span class="presets" role="group" aria-label="Presets"><button type="button" class="btn small" data-preset="slurm">Slurm only</button><button type="button" class="btn small" data-preset="k8s">Slurm + Kubernetes</button><button type="button" class="btn small" data-preset="access">+ Teleport and jump host</button></span></header>
+        <svg id="pl-preview" class="t2dsvg pvsvg" role="img" aria-label="Preview of the cluster this plan builds: new units marked plus, removed units struck through" preserveAspectRatio="xMidYMid meet"></svg></section>
       <div class="plan-main">
         <section class="pcard" aria-labelledby="pc-slurm-h"><header class="pch"><h3 id="pc-slurm-h">Slurm cluster</h3><span class="pbadge" id="pc-slurm-sum"></span></header>
           <div class="prows"><div class="prow"><div class="plab"><label for="pl-cpu">CPU nodes</label><span class="small dim" id="pl-shape-cpu"></span></div><div class="stpin"><button type="button" class="btn small" data-step="pl-cpu" data-d="-1" aria-label="Fewer cpu nodes">−</button><input type="number" id="pl-cpu" min="0" max="64" value="4"><button type="button" class="btn small" data-step="pl-cpu" data-d="1" aria-label="More cpu nodes">+</button></div></div>
@@ -263,7 +267,7 @@
         <section class="fit" aria-label="Your cluster"><h3 class="psh">Your cluster</h3>
           <dl class="psum" id="pl-sum"></dl></section>
         <section class="fit" aria-label="Does it fit"><div class="fitnum"><b id="pl-need">–</b><span class="dim small" id="pl-free"></span></div>
-          <progress id="pl-bar" max="100" value="0" aria-label="Memory needed as a share of free memory"></progress>
+          <svg id="pl-meter" class="pmeter" viewBox="0 0 300 22" preserveAspectRatio="none" aria-hidden="true"></svg><progress id="pl-bar" class="srtable" max="100" value="0" aria-label="Memory needed as a share of free memory"></progress>
           <p id="pl-msg" role="status" class="small"></p><p id="pl-diff" class="small"></p>
           <div class="revjobs" id="pl-over" role="alert" hidden></div>
           <details class="budget" id="pl-budget"><summary class="small">Projected memory (read-only)</summary>

@@ -367,6 +367,12 @@ It is the same text as `benchctl describe node NAME`, minus the Docker and Slurm
 
 **▦ Cluster architecture** opens a wide sheet with one card per concern. A summary beside it stays in view (on a phone it stacks under the cards).
 
+**See it before you build it.** The top of the sheet draws the cluster your choices would build, with the same zones and icons as the 2D map, and redraws as you change anything.
+- A unit Apply adds is marked **+** with a bold ring; a unit it removes is struck through and faded; the rest is as it runs now. The badge counts them.
+- Hover or focus a line of **Review changes** to light the units it is about.
+- Presets fill the form in one press: **Slurm only**, **Slurm + Kubernetes**, **+ Teleport and jump host**. They change nothing until you review and apply.
+- The memory meter fills with what the plan needs out of the free memory; the dashed mark is the 1 GB that must stay free. It turns red when the plan does not fit.
+
 | Card | What you set |
 |---|---|
 | **Slurm cluster** | steppers for CPU nodes, GPU nodes and GPUs per node, each with what one node is (for example 8 CPUs, 4 GB; H200) |

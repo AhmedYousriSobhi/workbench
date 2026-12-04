@@ -351,3 +351,16 @@
   @keyframes t2dfade { from { opacity:0; } } @keyframes t2dflat { from { opacity:.2; transform:perspective(1200px) rotateX(40deg) scale(.9); } }
 }
 .m3dlinks { align-self:center; padding:0 var(--sp2); color:var(--fg-2); white-space:nowrap; font-variant-numeric:tabular-nums; }
+/* The Cluster architecture sheet (issue 1055): a live preview of the cluster the form describes, drawn by the 2D map's own model. New units carry a
+   + and a bold accent ring, removed ones are struck through and faded, the rest as now; a line of Review changes lights its units. */
+.sheet-b.plan-grid .pprev { grid-column:1 / -1; border:1px solid var(--line); border-radius:14px; padding:var(--sp3) var(--sp4); background:var(--panel); display:flex; flex-direction:column; gap:var(--sp2); }
+.pprev .pch h3 { margin:0; font-size:1rem; } .pprev .presets { margin-left:auto; }
+.pvkey { display:inline-flex; gap:var(--sp3); color:var(--fg-2); } .pvk[data-diff=new] { color:var(--accent-text); font-weight:700; } .pvk[data-diff=gone] { text-decoration:line-through; }
+.pvsvg { width:100%; height:auto; max-height:300px; min-height:150px; }
+.pvsvg .pi { cursor:default; } .pvsvg .pi[data-diff=new] .pr { stroke:var(--accent-text); stroke-width:2.5; stroke-dasharray:none; }
+.pvsvg .pi[data-diff=new] text.pg2 { display:none; } .pvsvg .pvplus { fill:var(--accent-text); font-size:16px; font-weight:800; text-anchor:end; }
+.pvsvg .pi[data-diff=gone] { opacity:.45; } .pvsvg .pi[data-diff=gone] text.pn { text-decoration:line-through; } .pvsvg .pi[data-diff=gone] .pr { stroke-dasharray:4 3; }
+.pvsvg[data-hl="1"] .pi:not([data-hl="1"]) { opacity:.25; } .pvsvg .pi[data-hl="1"] .pr { stroke:var(--select-ring); stroke-width:3; }
+.revlines li[tabindex="0"] { cursor:default; border-radius:6px; } .revlines li[tabindex="0"]:hover, .revlines li[tabindex="0"]:focus-visible { background:var(--hover); outline:2px solid var(--focus); outline-offset:1px; }
+.pmeter { width:100%; height:22px; margin:var(--sp2) 0; display:block; } .pmeter .mtrack { fill:var(--line); } .pmeter .mneed { fill:var(--accent); } .pmeter .mneed.over { fill:var(--bad); } .pmeter .mfloor { stroke:var(--fg-2); stroke-width:2; stroke-dasharray:3 2; }
+@media (prefers-reduced-motion: no-preference) { .pvsvg .pi { transition:opacity .2s; } .pmeter rect { transition:width .3s; } }
