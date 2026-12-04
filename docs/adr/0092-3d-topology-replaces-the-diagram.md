@@ -19,6 +19,8 @@ Research (2026-12-04): browsers cap active WebGL contexts at about 8 to 16 and F
 
 6. **One data layer (issue 1054).** Native, the scene takes the cluster snapshot (`S.lastCl`) and the governor status (`S.lastGov`) from the page instead of polling `/api/cluster` and `/api/status` again; the page polls the cluster every 2 s while the scene is mounted (4 s otherwise) and refreshes at once after a node action. The scene still polls Slurm stats and traffic, which the page reads only on demand. Standalone, `/3d` polls everything itself. Measured: in 12 s the page made 5 `/api/cluster` calls and none to `/api/status`.
 
+7. **Archive.** The old topology (the Circuit, the 2.5D classic diagram, the lens, zoom rail, pool, fleet, overview, packets and run layer modules with their tests and doc shots) is kept as the branch `archive/old-topology-diagram`, cut from `dev` at 55490c5 before any 3D work. It is a pointer for reference, not a branch to merge; it is never deleted when the code is removed from `dev`.
+
 ## Consequences
 
 SPEC W-4, W-12 and W-17c to W-17h describe the diagram that phase 2 removes; they gain a note now and are rewritten with phase 2. The scene still polls Slurm stats and traffic itself. Software-GL machines draw it slowly; a real GPU is fine.
