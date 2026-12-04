@@ -135,6 +135,7 @@ A flat map of the same cluster, for when 3D is hard to run or control. It needs 
 - Escape closes the panel, and every tile is a button you can reach with the keyboard.
 - **Units** in the map's bar picks how a unit is drawn: **Badges** (an icon for what it is, the default), **Cards** (name and state words) or **Compact** (for a large cluster).
 - Items that need you are listed above the map, each with a **Show** button that selects the node on the map.
+- Lines join the units: a solid line is a connection something counts (a mock's request counter, a login node's key logins), a dashed one is declared wiring. A line that carried requests in the last 10 seconds lights up and its dashes move. Select a unit to bring its lines forward and list them in its panel.
 - **Run a test** opens Test run, and **Cluster architecture** opens the sheet where you change what the cluster is made of. The 3D view's top bar has the same **Architecture** button.
 
 ![Topology, the 2D map with a GPU node selected and its panel](img/web-topology-2d-light.png)
@@ -377,6 +378,8 @@ It is the same text as `benchctl describe node NAME`, minus the Docker and Slurm
 2. If a node to be removed is `allocated` or `mixed` in Slurm, the sheet says jobs will stop. **Apply** stays disabled until you tick **I understand**.
 3. Press **Apply to the running workbench**, then press it again to confirm. The governor rebuilds the workbench: new nodes start and unwanted nodes are removed.
 4. Watch the **Progress** list. It shows the governor's stages (Build images, each start stage, Restart slurmctld) as waiting, running, done with seconds, or failed. The sheet names the job, for example `Job #7: nodes (1 of 3 stages done)`.
+5. When the build is done the sheet shows a tick, closes by itself after a moment and a line says **Cluster built**. On a failure it stays open with the reason.
+6. The Topology tab follows: the 2D map redraws at once, and the 3D scene is built again from the new cluster.
 
 **Good to know**
 - Slurm's states are read once with `sinfo` when the sheet opens. If they cannot be read, the sheet says so. It does not guess, and it does not list job ids.

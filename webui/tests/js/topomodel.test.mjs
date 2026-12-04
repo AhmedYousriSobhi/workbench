@@ -10,7 +10,7 @@ const zones = cl => planOf(cl).zones.map(z => z.id);
 test('a Slurm-only cluster has no Kubernetes, Teleport or jump host', () => {
   assert.ok(!zones(slurm).includes('k8s') && !zones(slurm).includes('kctl'));
   assert.ok(!ids(slurm).includes('a-teleport') && !ids(slurm).includes('a-jump') && !ids(slurm).includes('a-kubectl'));
-  assert.deepEqual(zones(slurm), ['access', 'control', 'cpu', 'gpu', 'mgmt', 'mon']);
+  assert.deepEqual(zones(slurm), ['clients', 'access', 'control', 'cpu', 'gpu', 'mgmt', 'mon']);
 });
 test('Kubernetes appears with its nodes, or with only its API server', () => {
   const withNodes = { ...slurm, nodes: [...slurm.nodes, node('kcn001', 'k8s')] };
@@ -27,7 +27,7 @@ test('Teleport, the jump host and several login nodes join the access zone only 
 test('no snapshot is an empty plan that still has a size', () => {
   const p = planOf(null);
   assert.ok(p.w >= 1 && p.h >= 1);
-  assert.deepEqual(p.units.map(u => u.kind).sort(), ['ctld', 'dbd', 'login']);
+  assert.deepEqual(p.units.map(u => u.kind).sort(), ['clients', 'ctld', 'dbd', 'login']);
 });
 test('every unit sits inside its zone and no two units overlap', () => {
   const big = { ...slurm, nodes: [...Array.from({ length: 30 }, (_, i) => node('cn' + i, 'compute')), ...Array.from({ length: 12 }, (_, i) => node('k' + i, 'k8s'))],
@@ -61,4 +61,32 @@ test('the unit style changes the tile size and never overlaps or leaves a zone (
     for (const a of p.units) { assert.ok(a.x + a.w <= p.w && a.y + a.h <= p.h, st + a.id); for (const b of p.units) if (a !== b) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${st} ${a.id}/${b.id}`); }
   }
   assert.ok(planOf(big, 'dense').h < planOf(big, 'card').h);
+});
+
+test('the topology signature changes with the nodes, parts and login nodes, and is empty without nodes (issue 1055)', async () => {
+  const { topoSig } = await import('../../static/js/topomodel.js');
+  const a = topoSig(slurm), more = topoSig({ ...slurm, nodes: [...slurm.nodes, node('cn003', 'compute')] });
+  assert.notEqual(a, more);
+  assert.notEqual(a, topoSig({ ...slurm, services: { ...slurm.services, teleport: true } }));
+  assert.notEqual(a, topoSig({ ...slurm, logins: [{ name: 'login', mode: 'both' }] }));
+  assert.equal(a, topoSig({ ...slurm, nodes: [...slurm.nodes].reverse() }));  // order does not matter
+  assert.equal(topoSig({ nodes: [], services: {} }), ''); assert.equal(topoSig(null), '');
+});
+
+test('connections: the graph edges are drawn between the units that stand for their ends, and only for parts that exist (issue 1055)', async () => {
+  const { edgesOf } = await import('../../static/js/topomodel.js');
+  const cl = { ...slurm, services: { ...slurm.services, teleport: true }, logins: [{ name: 'login', mode: 'both', up: true }] };
+  const graph = { edges: [
+    { id: 'a', from: 'clients', to: 'bmc-farm', plane: 'management', kind: 'api', measured: true },
+    { id: 'b', from: 'clients', to: 'teleport', plane: 'access', kind: 'api', measured: false },
+    { id: 'c', from: 'login', to: 'nodes', plane: 'access', kind: 'jump', measured: false },
+    { id: 'd', from: 'faults', to: 'bmc-farm', plane: 'faults', kind: 'inj', measured: true },
+    { id: 'e', from: 'clients', to: 'k8s-api', plane: 'management', kind: 'api', measured: false },
+  ] };
+  const p = planOf(cl), es = edgesOf(graph, p);
+  assert.deepEqual(es.map(e => e.id).sort(), ['a', 'b', 'c']);  // the fault injector is not a connection, and k8s-api is not in this cluster
+  assert.equal(es.find(e => e.id === 'a').measured, true); assert.equal(es.find(e => e.id === 'b').measured, false);
+  assert.equal(es.find(e => e.id === 'a').b, 's-bmc-farm'); assert.equal(es.find(e => e.id === 'c').b, 'z-cpu');
+  for (const e of es) for (const v of [e.x1, e.y1, e.x2, e.y2]) assert.ok(Number.isFinite(v));
+  assert.deepEqual(edgesOf(null, p), []);
 });

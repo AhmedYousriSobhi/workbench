@@ -173,10 +173,34 @@ def classify(n: dict) -> tuple[str, str]:
 
 
 class Cluster:
+    # The nodes are those of the workbench last built (the saved selection), read each time: `sim.yaml` is read once when the page starts, so a
+    # cluster applied from the page (8 CPU nodes, say) must not be hidden behind the count the file had then (issue 1055).
+    def _saved(self):
+        from benchctl import workbench
+
+        try:
+            return workbench.current(self.sim)
+        except (workbench.SpecError, OSError, ValueError):
+            return None
+
+    @property
+    def nodes(self) -> list[tuple[str, str]]:
+        spec = self._saved()
+        if spec is None:
+            return node_names(self.sim)
+        from benchctl import real_gpu
+
+        sim = {**self.sim, "gpu": {**self.sim.get("gpu", {}), "nodes": spec.gpu_nodes},
+               "real_gpu": {"enabled": "real-gpu" in spec.parts, "node": real_gpu.NODE}}
+        return node_names(sim, compute_override=spec.cpu_nodes)
+
+    @property
+    def gpus(self) -> int:
+        spec = self._saved()
+        return spec.gpus_per_node if spec is not None else self.sim.get("gpu", {}).get("gpus_per_node", 0)
+
     def __init__(self, sim: dict, fetch=http_json, poster=scenario.post, kube=None):
         self.sim = sim
-        self.nodes = node_names(sim)
-        self.gpus = sim.get("gpu", {}).get("gpus_per_node", 0)
         self.fetch, self.poster, self.kube = fetch, poster, kube  # `kube(do)`: the governor plays a Kubernetes step (the page has no Docker, issue 386)
         self.probe = port_open  # replaced in tests
 

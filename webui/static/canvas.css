@@ -291,3 +291,12 @@
 .t2dattn li { display:flex; align-items:center; gap:var(--sp2); } .t2dattn .ic { font-weight:700; } .t2dattn .ic.bad { color:var(--bad); } .t2dattn .ic.warn { color:var(--warn-text); }
 #t2dmap .pi .pic { fill:none; stroke:var(--sc); stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; } #t2dmap .pi[data-state=unknown] .pic { stroke:var(--dim); }
 #t2dmap .pi text.mid { text-anchor:middle; } #t2dmap .pi text.sm { font-size:12px; } #t2dmap .pi text.pg2 { fill:var(--sc); font-size:12px; font-weight:700; text-anchor:end; } #t2dmap .pi .pc2 { fill:none; stroke:var(--sc); stroke-width:2; stroke-opacity:.55; }
+/* the 2D map's connections: solid = measured, dashed = declared wiring; a line that carried requests lights up and its dashes move */
+#t2dmap .pe { --c:var(--line-2); stroke:var(--c); stroke-width:1.7; stroke-opacity:.78; stroke-linecap:round; fill:none; }
+#t2dmap .pe[data-plane=access] { --c:var(--plane-access); } #t2dmap .pe[data-plane=management] { --c:var(--plane-management); } #t2dmap .pe[data-plane=monitoring] { --c:var(--plane-monitoring); } #t2dmap .pe[data-plane=control] { --c:var(--plane-control); }
+#t2dmap .pe[data-measured=false] { stroke-dasharray:5 5; } #t2dmap .pe[data-measured=true][data-kind=ssh] { stroke-width:1.8; }
+#t2dmap .pe[data-hot="1"] { stroke-opacity:.9; stroke-width:2.2; } #t2dmap .pe[data-hot="2"] { stroke-opacity:1; stroke-width:3; } #t2dmap .pe[data-hot="3"] { stroke-opacity:1; stroke-width:4; }
+#t2dmap .pe:not([data-hot="0"]):not([data-hot]) { } #t2dmap .pe[data-hot="1"], #t2dmap .pe[data-hot="2"], #t2dmap .pe[data-hot="3"] { stroke-dasharray:3 6; }
+#t2dmap[data-sel="1"] .pe { stroke-opacity:.12; } #t2dmap[data-sel="1"] .pe[data-on="1"] { stroke-opacity:1; stroke-width:2.6; }
+@media (prefers-reduced-motion: no-preference) { #t2dmap .pe[data-hot="1"], #t2dmap .pe[data-hot="2"], #t2dmap .pe[data-hot="3"] { animation:t2dflow 1s linear infinite; } @keyframes t2dflow { to { stroke-dashoffset:-9; } } }
+.t2dlinks { list-style:none; margin:0; padding:0; font-size:.875rem; display:grid; gap:var(--sp1); } .t2dlinks .lk { display:inline-block; width:1.4em; color:var(--dim); } .t2dlinks .lk.m { color:var(--accent-text); }

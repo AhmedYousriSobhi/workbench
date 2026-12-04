@@ -15,7 +15,7 @@ export const SERVICE_NAME = {
 export const WHAT = {  // one line on what each kind of unit is, shown when it is selected
   cpu: 'Slurm CPU node', gpu: 'Slurm GPU node', k8s: 'Kubernetes node (KWOK)', login: 'Login node', teleport: 'Teleport proxy: certificate SSH gateway',
   jump: 'Jump host: a bastion in front of the cluster', ctld: 'slurmctld: the Slurm controller', dbd: 'slurmdbd: accounting', kubectl: 'kubectl, run from the login node',
-  apisrv: 'kube-apiserver: the Kubernetes API', svc: 'Service',
+  apisrv: 'kube-apiserver: the Kubernetes API', svc: 'Service', clients: 'Your client: what asks the cluster questions',
 };
 
 const stateOfNode = n => (['ok', 'warn', 'fault', 'down', 'unknown'].includes(n.state) ? n.state : 'unknown');
@@ -37,6 +37,7 @@ export function describeTopology(cl) {
   const other = Object.keys(sv).filter(k => !known.has(k));
   return {
     zones: [
+      { id: 'clients', title: 'Clients', plane: 'access', items: [unit('c-clients', 'clients', 'Clients', 'unknown', { sub: 'your client' })] },
       { id: 'access', title: 'Access', plane: 'access', items: access },
       { id: 'control', title: 'Slurm control', plane: 'control', items: control },
       { id: 'cpu', title: 'CPU nodes', plane: 'data', items: by.cpu },
@@ -70,6 +71,44 @@ export function layout(model, style = 'card') {
     width = Math.max(width, x - zoneGap); y += rh + zoneGap;
   }
   return { w: Math.max(width, 1), h: Math.max(y - zoneGap, 1), zones, units };
+}
+
+// What the cluster is made of, as one string: the 3D scene is built once from it, so it is rebuilt when this changes (nodes added or removed,
+// a part built or dropped). Empty while the cluster has no nodes (the stack is down or being rebuilt), which never triggers a rebuild.
+export function topoSig(cl) {
+  const c = cl || {}, nodes = c.nodes || [];
+  if (!nodes.length) return '';
+  return [nodes.map(n => `${n.name}:${n.kind}`).sort().join(','), Object.keys(c.services || {}).sort().join(','), (c.logins || []).map(l => `${l.name}:${l.mode}`).join(',')].join('|');
+}
+
+// The connections drawn between units (issue 1055), from the page's own graph (webui/graph.py): an edge is `measured` only when something counts it,
+// every other one is declared wiring. A graph entity is mapped to the unit that stands for it; the node groups map to their zone. Lines run from
+// box edge to box edge, so each ends at the tile (or zone) it joins.
+const PLANE_C = { access: 'access', management: 'management', telemetry: 'monitoring', tickets: 'management', faults: 'control' };
+function unitFor(id, plan) {
+  const direct = { clients: 'c-clients', controller: 'a-ctld', 'k8s-api': 'a-apisrv', teleport: 'a-teleport', jump: 'a-jump' }[id];
+  const u = plan.units.find(x => x.id === (direct || 'a-' + id) || x.id === 's-' + id);
+  if (u) return u;
+  const z = plan.zones.find(x => x.id === (id === 'nodes' ? 'cpu' : id === 'k8s-nodes' ? 'k8s' : '')) || (id === 'nodes' ? plan.zones.find(x => x.id === 'gpu') : null);
+  return z ? { id: 'z-' + z.id, x: z.x, y: z.y, w: z.w, h: z.h } : null;
+}
+function onBox(b, tx, ty) {  // where the line from the centre of box b toward (tx, ty) leaves it
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2, dx = tx - cx, dy = ty - cy;
+  if (!dx && !dy) return [cx, cy];
+  const k = Math.min(dx ? (b.w / 2) / Math.abs(dx) : Infinity, dy ? (b.h / 2) / Math.abs(dy) : Infinity);
+  return [cx + dx * k, cy + dy * k];
+}
+export function edgesOf(graph, plan) {
+  const seen = new Set(), out = [];
+  for (const e of (graph && graph.edges) || []) {
+    const a = unitFor(e.from, plan), b = unitFor(e.to, plan);
+    if (!a || !b || a.id === b.id || e.plane === 'faults') continue;
+    const key = a.id + '>' + b.id + ':' + e.kind;
+    if (seen.has(key)) continue; seen.add(key);
+    const [x1, y1] = onBox(a, b.x + b.w / 2, b.y + b.h / 2), [x2, y2] = onBox(b, a.x + a.w / 2, a.y + a.h / 2);
+    out.push({ id: e.id, from: e.from, to: e.to, a: a.id, b: b.id, kind: e.kind, plane: PLANE_C[e.plane] || 'control', measured: !!e.measured, x1, y1, x2, y2 });
+  }
+  return out;
 }
 
 export function planOf(cl, style) { return layout(describeTopology(cl), style); }

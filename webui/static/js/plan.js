@@ -1,5 +1,5 @@
 import { S } from './state.js';
-import { $, H, esc, setHTML, setText } from './util.js';
+import { $, H, esc, setHTML, setText, toast } from './util.js';
 import { KIND_NAME, KIND_TEXT } from './geometry.js';
 import { kindOf } from './svg.js';
 import { nodeList } from './inspector.js';
@@ -207,6 +207,7 @@ export function init3() {
         clearInterval(timer); S.applying = false; syncApply(); readStates();
         $('pl-apply-msg').textContent = o.kind === 'done' ? '✓ ' + o.text : o.kind === 'failed' ? '✗ ' + o.text : '▲ The governor no longer reports this change: check Governor activity.';
         S.connCache = null; S.lastCluster = ''; loadCluster();  // new parts or nodes: Connections and node panels read again (U4)
+        if (o.kind === 'done') setTimeout(() => { if (!S.applying && $('plandlg').open) $('plandlg').close(); toast('Cluster built: ' + o.text); }, 1500);  // the tick shows for a moment, then the sheet gets out of the way (it stays open on a failure)
       } else if (++tick % 3 === 0) { S.lastCluster = ''; loadCluster(); }
     }, 1500);
   };

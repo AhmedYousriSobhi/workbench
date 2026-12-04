@@ -263,3 +263,20 @@ def test_alerts_read_only_the_monitoring_core_over_localhost():
     calls: list[str] = []
     cluster.Cluster(SIM, fetch=make_fetch(calls=calls)).snapshot()
     assert "http://127.0.0.1:9090/-/ready" in calls and f"http://127.0.0.1:9093{cluster.ALERTS_ACTIVE}" in calls
+
+
+def test_the_page_lists_the_nodes_of_the_workbench_last_built_not_those_sim_yaml_had_at_start(monkeypatch):
+    """Issue 1055: applying 8 CPU nodes from the page changes the saved selection; the node list follows it without restarting the page."""
+    from benchctl import workbench
+
+    base = workbench.defaults(SIM)
+    saved = workbench.from_dict({"cpu_nodes": 8, "gpu_nodes": 1, "gpus_per_node": 4}, base)
+    c = cluster.Cluster(SIM, fetch=make_fetch())
+    assert c.nodes == cluster.node_names(SIM)  # nothing saved: sim.yaml's own count
+    monkeypatch.setattr(cluster.Cluster, "_saved", lambda self: saved)
+    names = [n for n, k in c.nodes if k == "compute"]
+    assert names == [f"{SIM['compute']['prefix']}{i:03d}" for i in range(1, 9)]
+    assert len([1 for _, k in c.nodes if k == "gpu"]) == 1 and c.gpus == 4
+    assert not any(k == "real-gpu" for _, k in c.nodes)
+    monkeypatch.setattr(cluster.Cluster, "_saved", lambda self: workbench.from_dict({"cpu_nodes": 2, "parts": ["real-gpu"]}, base))
+    assert [k for _, k in c.nodes].count("real-gpu") == 1

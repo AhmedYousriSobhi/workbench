@@ -90,7 +90,7 @@ def test_the_model_is_mountable_and_disposable_and_touches_no_global_document_st
     assert "RE.appendChild(" not in js and js.count("OV.appendChild(") == 4 and "MO.observe(ROOT," in js and "function loop(now){if(!RUN)return;" in js and "(RUN?null:document.createElement('div'))" in js  # overlays stay inside the shadow root
     for banned in ("document.body", "document.documentElement", "document.getElementById", "document.querySelector", "document.activeElement",
                    "setInterval(", "document.addEventListener"):
-        assert banned not in js.replace("window.setInterval(f,t)", "").replace(STANDALONE, "").replace("ROOT===document?document.body:ROOT", ""), banned  # the SI helper and the standalone start
+        assert banned not in js.replace("window.setInterval(()=>{if(document.hidden)return;f()},t)", "").replace(STANDALONE, "").replace("ROOT===document?document.body:ROOT", ""), banned  # the SI helper and the standalone start
     assert "window.addEventListener('keydown'" in js and js.count("onKey(") >= 5
     css = (M3D / "model3d.css").read_text()
     assert ":root,:host{" in css and "html,body,:host{" in css and ":host(.toon)" in css and ":host(.native)" in css

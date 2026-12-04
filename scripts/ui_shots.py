@@ -478,6 +478,25 @@ def check_3d(browser, base_url: str, ui_token: str, scheme: str) -> list[str]:
     press("vw-3d")
     if not wait_mounted(pg, mounted):
         bad.append(f"3D view ({scheme}): the scene did not mount again after List")
+    # a hidden page (another app in front) must not rebuild the scene: the same canvas is still there when it comes back (issue 1055)
+    pg.evaluate("document.getElementById('m3dhost').shadowRoot.querySelector('canvas').__keep = 1")
+    pg.evaluate("Object.defineProperty(document, 'hidden', {value: true, configurable: true}); document.dispatchEvent(new Event('visibilitychange'))")
+    pg.wait_for_timeout(600)
+    pg.evaluate("Object.defineProperty(document, 'hidden', {value: false, configurable: true}); document.dispatchEvent(new Event('visibilitychange'))")
+    pg.wait_for_timeout(600)
+    if not pg.evaluate("(() => { const c = document.getElementById('m3dhost').shadowRoot.querySelector('canvas'); return !!c && c.__keep === 1; })()"):
+        bad.append(f"3D view ({scheme}): hiding the page and coming back must keep the scene, not rebuild it")
+    # applying nodes changes what the cluster is made of: the scene is built again from the new cluster (issue 1055)
+    grown = json.loads(snap); grown["nodes"].append({**grown["nodes"][0], "name": "cn099", "kind": "compute"})
+    pg.unroute("**/api/cluster")
+    pg.route("**/api/cluster", lambda r: r.fulfill(body=json.dumps(grown), content_type="application/json"))
+    for _ in range(40):
+        pg.wait_for_timeout(1500)
+        if pg.evaluate("(() => { const c = document.getElementById('m3dhost').shadowRoot.querySelector('canvas'); return !!c && c.__keep !== 1 && !document.getElementById('m3dwrap').dataset.busy; })()"):
+            break
+    pg.wait_for_timeout(1500)
+    if "cn099" not in pg.evaluate("document.getElementById('m3dhost').shadowRoot.textContent"):
+        bad.append(f"3D view ({scheme}): a node added to the cluster must appear in the scene (the scene is rebuilt)")
     press("tb-home")
     pg.wait_for_timeout(600)
     if pg.evaluate("document.getElementById('m3dhost').shadowRoot.childElementCount"):
@@ -510,6 +529,12 @@ def check_map2d(browser, base_url: str, ui_token: str, scheme: str, shot: str | 
         bad.append(f"2D map ({scheme}): the switcher belongs in the map's bar and the menu is an icon rail: {st}")
     if st["w"] < 600 or st["h"] < 150:
         bad.append(f"2D map ({scheme}): the map is too small to read: {st}")
+    if st["nodes"] and pg.evaluate("document.querySelectorAll('#t2dmap .pe').length") == 0:
+        bad.append(f"2D map ({scheme}): the connections of the cluster must be drawn")
+    pg.evaluate("trHist.push({t: Date.now(), from: 'clients', to: 'bmc-farm', n: 30}); paintMapTraffic()")
+    hot = pg.evaluate("(document.querySelector('#t2dmap .pe[data-from=clients][data-to=bmc-farm]') || {dataset: {}}).dataset.hot")
+    if hot != "3":
+        bad.append(f"2D map ({scheme}): requests to a service must light its connection (hot {hot!r})")
     if not st["k8s"] and any("Kubernetes" in z for z in st["zones"]):
         bad.append(f"2D map ({scheme}): the cluster has no Kubernetes but the map draws it: {st['zones']}")
     if not st["teleport"] and any(z.startswith("Teleport") for z in st["zones"]):

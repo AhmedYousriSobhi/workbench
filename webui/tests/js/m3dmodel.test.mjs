@@ -10,11 +10,11 @@ test('3D is the default when WebGL works, and an explicit off keeps the Circuit'
 test('without WebGL the view never turns on, whatever was remembered', () => {
   for (const pref of [null, 'on', 'off']) assert.equal(want3d(false, pref), false);
 });
-test('the frame is held only while 3D is the view, the Topology tab shows and the page is visible', () => {
-  assert.equal(frameWanted(true, 'nodes', false), true);
-  assert.equal(frameWanted(false, 'nodes', false), false);
-  assert.equal(frameWanted(true, 'traffic', false), false);
-  assert.equal(frameWanted(true, 'nodes', true), false);
+test('the scene is mounted only while 3D is the view and the Topology tab shows; a hidden page keeps it (no rebuild on return)', () => {
+  assert.equal(frameWanted(true, 'nodes'), true);
+  assert.equal(frameWanted(false, 'nodes'), false);
+  assert.equal(frameWanted(true, 'traffic'), false);
+  assert.equal(frameWanted(true, 'nodes', true), true);
 });
 test('canDraw3d is false when the context is refused or the call throws', () => {
   const doc = got => ({ createElement: () => ({ getContext: () => got }) });

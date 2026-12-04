@@ -4,6 +4,7 @@ import { paintViewSeg } from './shell.js';
 import { loadCluster } from './cluster.js';
 import { M3D_NOTE, canDraw3d, frameWanted, navMode, prefOf, viewOf } from './m3dmodel.js';
 import { paintMap2d } from './topoplan.js';
+import { topoSig } from './topomodel.js';
 
 // The 3D topology is the Topology tab's default view. It is mounted in a shadow root (the page's CSS, ids and shortcuts and the model's never
 // meet) while it is wanted and disposed when not, so the page holds one WebGL context at most. The Circuit and the classic diagram stay behind
@@ -12,7 +13,7 @@ const BASE = '/static/model3d/', FAIL_NOTE = 'The 3D view could not start in thi
 // One data layer: the scene reads the page's own cluster snapshot and governor status instead of polling them again (it still polls Slurm
 // stats and traffic, which the page reads only on demand). The page polls the cluster every 2 s while the scene is mounted (4 s otherwise).
 const FEED = { cluster: () => S.lastCl, gov: () => S.lastGov, refresh: () => loadCluster() };
-let handle = null, tok = 0, up = false, viewHome = null, seat = 'list';
+let handle = null, tok = 0, up = false, viewHome = null, seat = 'list', mountSig = '', pendingSig = '', pendingN = 0;
 
 function seatSwitcher(where) {  // the 3D | 2D | List switcher lives in the scene's top bar while 3D is the view, in the map's bar for 2D, in the view row otherwise
   const seg = $('viewseg');
@@ -47,7 +48,7 @@ async function start() {
   const app = new DOMParser().parseFromString(html, 'text/html').getElementById('app');
   sh.append(document.importNode(app, true));
   const slot = document.createElement('slot'); slot.name = 'views'; sh.querySelector('#crumb').after(slot);
-  let h;
+  let h; mountSig = topoSig(S.lastCl);
   try { h = await (await import(BASE + 'app.js')).mount(sh, host, FEED); }
   catch (e) { if (my !== tok) return; throw e; }  // left while it was building: the half-made mount fails on its own cleared markup, which is not a failure to start
   if (my !== tok) { h.dispose(); return; }  // the view was left while it was starting
@@ -68,9 +69,20 @@ export function paintNav() {  // the navigation shrinks to icons while the 3D vi
   t.querySelector('.ic').textContent = mode === 'rail' ? '»' : '«'; t.querySelector('.navtxt').textContent = mode === 'rail' ? 'Keep menu open' : 'Shrink menu';
 }
 
+// The scene is built once from the cluster it finds, so when the cluster changes shape (nodes applied or removed, a part built or dropped) it is
+// built again: after the same new shape has been seen twice in a row (a rebuild reports nodes one after another), and never from an empty snapshot.
+export function checkTopology() {
+  if (!up || !S.m3dLive) return;
+  const sig = topoSig(S.lastCl);
+  if (!sig || sig === mountSig) { pendingSig = ''; pendingN = 0; return; }
+  pendingN = sig === pendingSig ? pendingN + 1 : 1; pendingSig = sig;
+  if (pendingN < 2) return;
+  pendingSig = ''; pendingN = 0; up = false; stop(); up = true; start().catch(failed);
+}
+
 export function syncM3d() {
   paintNav();  // mount while wanted, dispose otherwise (frees the WebGL context)
-  const want = frameWanted(S.m3d, $('main').dataset.tab, document.hidden);
+  const want = frameWanted(S.m3d, $('main').dataset.tab);
   if (want && !up) { up = true; start().catch(failed); } else if (!want && up) { up = false; stop(); }
 }
 

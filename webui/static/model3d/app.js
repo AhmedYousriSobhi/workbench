@@ -18,7 +18,7 @@ import {BokehPass} from './vendor/jsm/postprocessing/BokehPass.js';
    WebGL context back; the page mounts the view only while it is shown (ADR 0092). */
 export async function mount(ROOT,RE,FEED){  // FEED (the page's own data, optional): {cluster(), gov(), refresh()}; without it the view polls the API itself
 let RUN=true;const TIMERS=[],KEYS=new AbortController();
-const SI=(f,t)=>{const i=window.setInterval(f,t);TIMERS.push(i);return i};
+const SI=(f,t)=>{const i=window.setInterval(()=>{if(document.hidden)return;f()},t);TIMERS.push(i);return i};  // a hidden page runs none of the scene's timers; the frames stop on their own
 const OV=ROOT===document?document.body:ROOT;  // where overlays (search, help, pickers) go: the body, or inside the shadow root
 const ACTIVE=()=>RE.isConnected&&RE.getClientRects().length>0;  // a hidden tab takes no keys
 const onKey=(f,c)=>window.addEventListener('keydown',e=>{if(ACTIVE())f(e)},{capture:!!c,signal:KEYS.signal});
@@ -983,7 +983,10 @@ try{const tight=RE.classList.contains('native')&&RE.clientWidth<1500;  // inside
  for(const [k,c] of [['l','lc'],['r','rc']]){const v=localStorage.getItem('wb-rail-'+k);if(v==='1'||(v===null&&tight))$('#app').classList.add(c)}}catch(e){}
 renderHUD();$('#load').remove();
 const ease=t=>t<.5?4*t*t*t:1-(-2*t+2)**3/2;
-function loop(now){if(!RUN)return;tickZoom();tickFleet();if(spin&&!anim&&!drag){cam.yaw+=.0025;cam.base=cam.yaw;placeCamera();updOrbit()}if(anim){const t=Math.min(1,(now-anim.t0)/anim.dur),k=ease(t);cam.target.lerpVectors(anim.from.t,anim.to.t,k);cam.dist=anim.from.d+(anim.to.d-anim.from.d)*k;cam.yaw=anim.from.y+(anim.to.y-anim.from.y)*k;cam.pitch=anim.from.p+(anim.to.p-anim.from.p)*k;if(t>=1)anim=null;placeCamera()}
+let lastFrame=0;
+function loop(now){if(!RUN)return;
+ if(now-lastInput>2500&&!anim&&!drag&&now-lastFrame<32){requestAnimationFrame(loop);return}lastFrame=now;  // untouched for 2.5 s: 30 frames a second is plenty, and it halves what the GPU does while you only watch (issue 1055)
+ tickZoom();tickFleet();if(spin&&!anim&&!drag){cam.yaw+=.0025;cam.base=cam.yaw;placeCamera();updOrbit()}if(anim){const t=Math.min(1,(now-anim.t0)/anim.dur),k=ease(t);cam.target.lerpVectors(anim.from.t,anim.to.t,k);cam.dist=anim.from.d+(anim.to.d-anim.from.d)*k;cam.yaw=anim.from.y+(anim.to.y-anim.from.y)*k;cam.pitch=anim.from.p+(anim.to.p-anim.from.p)*k;if(t>=1)anim=null;placeCamera()}
  updOrbit();
  
  const zr=HOMED/cam.dist;bokeh.enabled=false;if(bokeh.enabled){bokeh.uniforms.focus.value=cam.dist;bokeh.uniforms.aperture.value=Math.min(.000035,(zr-2.2)*.00001)}
@@ -996,7 +999,7 @@ function loop(now){if(!RUN)return;tickZoom();tickFleet();if(spin&&!anim&&!drag){
   if(toon&&o.kind!=='node'){const S=spring(id),tgt=id===hov?1.06:1;S.v+=(tgt-S.x)*.18;S.v*=.78;S.x+=S.v;g.scale.set(1/Math.sqrt(S.x),S.x,1/Math.sqrt(S.x))}else if(g.scale.y!==1)g.scale.set(1,1,1)}}
  placeBubbles(now);tickPulses(now);tickArcs(now);visuals(now);placeLabels();composer.render();if(RUN)requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
-window.__wb={select,play,nodeAct,rotate,home,cam,OBJ,fly,V:THREE.Vector3,H:()=>HOMED};
+window.__wb={select,play,nodeAct,rotate,home,cam,OBJ,fly,V:THREE.Vector3,H:()=>HOMED,stats:()=>{const i=renderer.info;return{geometries:i.memory.geometries,textures:i.memory.textures,programs:(i.programs||[]).length,pixelRatio:renderer.getPixelRatio(),width:renderer.domElement.width,height:renderer.domElement.height,objects:scene.children.length}}};
 
 return {dispose(){RUN=false;TIMERS.forEach(clearInterval);KEYS.abort();MO.disconnect();RO.disconnect();try{renderer.dispose();renderer.forceContextLoss()}catch(e){/* already gone */}}};
 }
