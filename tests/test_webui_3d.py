@@ -150,3 +150,12 @@ def test_every_selector_in_the_page_stylesheets_is_well_formed():
         for pre in _preludes(css):
             assert pre.count("(") == pre.count(")") and pre.count("[") == pre.count("]"), f"{name}: {pre[:90]}"
             assert pre and not pre.endswith(","), f"{name}: {pre[:90]}"
+
+
+def test_the_scene_layout_follows_what_the_cluster_has():
+    """Issue 1055: the Kubernetes band, its cables and zone, and the services row move with the parts that exist; nothing is drawn for a part the cluster lacks."""
+    js = (M3D / "app.js").read_text()
+    assert "const KS=HAS.jump?0:-3.5,KZ=4+KS;" in js and "const DZ=HAS.k8s?KS:-3;" in js and "const GX=HAS.cpu?8.6:3.8;" in js
+    for part in ("rack('k8s',1.8,KZ,", "['kubectl',-10.6,KZ,", "['apisrv',-3.8,KZ,", "['kube-api','k8s',[[-9.3,KZ],[-5,KZ]]]", "lane(-13.6,2.4+KS,4.2,5.7+KS,", "const x=SVCX(i),z=10+DZ;"):
+        assert part in js, part
+    assert "if(HAS.cpu)rack('cpu'" in js and "if(HAS.gpu)rack('gpu',GX," in js and "APL.filter(([id])=>ACHAS(id))" in js
