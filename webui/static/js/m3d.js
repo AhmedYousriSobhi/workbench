@@ -2,7 +2,8 @@ import { S } from './state.js';
 import { $ } from './util.js';
 import { paintViewSeg } from './shell.js';
 import { loadCluster } from './cluster.js';
-import { M3D_NOTE, canDraw3d, frameWanted, navMode, prefOf, want3d } from './m3dmodel.js';
+import { M3D_NOTE, canDraw3d, frameWanted, navMode, prefOf, viewOf } from './m3dmodel.js';
+import { paintMap2d } from './topoplan.js';
 
 // The 3D topology is the Topology tab's default view. It is mounted in a shadow root (the page's CSS, ids and shortcuts and the model's never
 // meet) while it is wanted and disposed when not, so the page holds one WebGL context at most. The Circuit and the classic diagram stay behind
@@ -11,11 +12,12 @@ const BASE = '/static/model3d/', FAIL_NOTE = 'The 3D view could not start in thi
 // One data layer: the scene reads the page's own cluster snapshot and governor status instead of polling them again (it still polls Slurm
 // stats and traffic, which the page reads only on demand). The page polls the cluster every 2 s while the scene is mounted (4 s otherwise).
 const FEED = { cluster: () => S.lastCl, gov: () => S.lastGov, refresh: () => loadCluster() };
-let handle = null, tok = 0, up = false, viewHome = null;
+let handle = null, tok = 0, up = false, viewHome = null, seat = 'list';
 
-function seatSwitcher(on) {  // the 3D/Circuit/classic switcher lives in the scene's top bar while 3D is the view, in the view row otherwise
+function seatSwitcher(where) {  // the 3D | 2D | List switcher lives in the scene's top bar while 3D is the view, in the map's bar for 2D, in the view row otherwise
   const seg = $('viewseg');
-  if (on) { seg.slot = 'views'; $('m3dhost').append(seg, fullBtn()); } else { seg.removeAttribute('slot'); viewHome.prepend(seg); $('m3dfs')?.remove(); }
+  if (where === '3d') { seg.slot = 'views'; $('m3dhost').append(seg, fullBtn()); }
+  else { seg.removeAttribute('slot'); $('m3dfs')?.remove(); (where === '2d' ? $('t2dbar') : viewHome).prepend(seg); }
 }
 
 function fullBtn() {  // the scene alone: the browser's full screen on the box (Esc leaves it); it hides the page header and menu too
@@ -53,7 +55,7 @@ function stop() {
 
 let navPref = null;
 export function paintNav() {  // the navigation shrinks to icons while the 3D view needs the width (it opens over the page on hover or focus)
-  const mode = navMode(navPref, $('main').dataset.tab, S.m3d), t = $('navtoggle');
+  const mode = navMode(navPref, $('main').dataset.tab, S.m3d || S.v2d), t = $('navtoggle');
   document.querySelector('.shell').dataset.nav = mode;
   t.setAttribute('aria-pressed', mode === 'rail'); t.title = mode === 'rail' ? 'Keep the menu open' : 'Shrink the menu to icons';
   t.querySelector('.ic').textContent = mode === 'rail' ? '»' : '«'; t.querySelector('.navtxt').textContent = mode === 'rail' ? 'Keep menu open' : 'Shrink menu';
@@ -68,15 +70,18 @@ export function syncM3d() {
 function failed(e) {  // WebGL refused after all (the probe passed but the context could not be made): one line, back to the Circuit
   console.error('The 3D view could not start:', e && e.stack || e);
   up = false; stop(); S.webgl = false; $('vw-3d').disabled = true; $('vw-3d').title = FAIL_NOTE;
-  $('m3dnote').textContent = FAIL_NOTE; $('m3dnote').hidden = false; setM3d(false, false);
+  $('m3dnote').textContent = FAIL_NOTE; $('m3dnote').hidden = false; setView('2d', false);
 }
 
-export function setM3d(on, remember = true) {
-  const was = S.m3d; S.m3d = !!on && S.webgl;
-  if (S.m3d !== !!was) seatSwitcher(S.m3d);
-  $('trafficpanel').toggleAttribute('data-m3d', S.m3d); $('m3dwrap').hidden = !S.m3d;
-  if (remember && S.webgl) try { localStorage.setItem('workbench-m3d', S.m3d ? 'on' : 'off'); } catch (e) { /* not remembered */ }
-  paintViewSeg(); syncM3d();
+export function setM3d(on, remember = true) { setView(on ? '3d' : 'list', remember); }  // kept for the callers that only know "3D or the list"
+
+export function setView(v, remember = true) {
+  S.m3d = v === '3d' && S.webgl; S.v2d = v === '2d';
+  const now = S.m3d ? '3d' : S.v2d ? '2d' : 'list';
+  if (now !== seat) { seat = now; seatSwitcher(now); }
+  $('trafficpanel').toggleAttribute('data-m3d', S.m3d || S.v2d); $('m3dwrap').hidden = !S.m3d; $('t2dwrap').hidden = !S.v2d;
+  if (remember) try { localStorage.setItem('workbench-m3d', now === '3d' ? 'on' : now === '2d' ? '2d' : 'off'); } catch (e) { /* not remembered */ }
+  paintViewSeg(); syncM3d(); paintMap2d();
   window.dispatchEvent(new Event('resize'));
 }
 
@@ -85,7 +90,8 @@ export function init() {
   let stored = null; try { stored = localStorage.getItem('workbench-m3d'); } catch (e) { /* default */ }
   const pref = prefOf(stored), b = $('vw-3d');
   if (!S.webgl) { b.disabled = true; b.title = M3D_NOTE; $('m3dnote').textContent = M3D_NOTE; $('m3dnote').hidden = false; }
-  b.onclick = () => setM3d(true);
+  b.onclick = () => setView('3d');
+  $('vw-2d').onclick = () => setView('2d');
   try { navPref = localStorage.getItem('workbench-nav'); } catch (e) { /* auto */ }
   $('navtoggle').onclick = () => {
     navPref = document.querySelector('.shell').dataset.nav === 'rail' ? 'open' : 'rail';
@@ -94,5 +100,5 @@ export function init() {
   };
   $('vw-list').onclick = () => setM3d(false);
   document.addEventListener('visibilitychange', syncM3d);
-  setM3d(want3d(S.webgl, pref), false);
+  setView(viewOf(S.webgl, pref), false);
 }

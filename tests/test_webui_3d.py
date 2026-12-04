@@ -115,7 +115,7 @@ def test_the_scene_reads_the_pages_own_cluster_and_governor_data():
     assert "API('/api/status')" in js and "API('/api/slurm-stats')" in js  # standalone it polls everything itself
     glue = (STATIC / "js/m3d.js").read_text()
     assert "cluster: () => S.lastCl" in glue and "gov: () => S.lastGov" in glue and "mount(sh, host, FEED)" in glue
-    assert "S.m3dLive ? 2000 : 4000" in (STATIC / "js/cluster.js").read_text()
+    assert "S.m3dLive || S.v2d ? 2000 : 4000" in (STATIC / "js/cluster.js").read_text()
 
 
 def test_the_old_diagram_is_gone_and_what_stays_still_works():

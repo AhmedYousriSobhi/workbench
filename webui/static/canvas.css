@@ -266,3 +266,23 @@
   #nodeswrap:not(:has(#trafficpanel[data-m3d])).solo { grid-template-areas:"views views" "side side"; }
 }
 #nodeswrap:not(:has(#trafficpanel[data-m3d])) #trafficpanel { padding:0; background:none; border:0; box-shadow:none; }
+
+/* The 2D map (issue 1055): the cluster flattened onto one sheet, the same data as the 3D view; zones carry the plane's colour, units the state's. */
+.t2dwrap { height:auto; min-height:560px; display:flex; flex-direction:column; background:var(--bg); }
+.t2dbar { display:flex; align-items:center; gap:var(--sp3); padding:var(--sp2) var(--sp3); border-bottom:1px solid var(--line); flex-wrap:wrap; }
+.t2dbody { position:relative; flex:1; display:flex; align-items:flex-start; gap:var(--sp3); padding:var(--sp3); min-height:0; }
+#t2dmap { flex:1; min-width:0; width:100%; max-height:calc(100vh - 190px); }
+.t2ddetail { flex:0 0 min(300px,34%); background:var(--panel); border:1px solid var(--line); border-radius:var(--r2, 10px); padding:var(--sp3) var(--sp4); max-height:calc(100vh - 190px); overflow-y:auto; }
+.t2ddetail .pd-h { display:flex; align-items:center; justify-content:space-between; gap:var(--sp2); } .t2ddetail h3 { margin:0; font-size:1rem; overflow-wrap:anywhere; } .t2ddetail h4 { margin:var(--sp3) 0 var(--sp1); font-size:.8125rem; color:var(--dim); }
+.t2ddetail dl { display:grid; grid-template-columns:auto 1fr; gap:var(--sp1) var(--sp3); margin:var(--sp2) 0; font-size:.875rem; } .t2ddetail dt { color:var(--dim); } .t2ddetail dd { margin:0; overflow-wrap:anywhere; }
+.t2ddetail .actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--sp2); } .t2ddetail .actions .btn { min-height:40px; }
+#t2dmap .pz { --c:var(--line); } #t2dmap .pz[data-plane=access] { --c:var(--plane-access); } #t2dmap .pz[data-plane=control] { --c:var(--plane-control); } #t2dmap .pz[data-plane=k8s] { --c:var(--plane-k8s); }
+#t2dmap .pz[data-plane=data] { --c:var(--plane-data); } #t2dmap .pz[data-plane=monitoring] { --c:var(--plane-monitoring); } #t2dmap .pz[data-plane=management] { --c:var(--plane-management); }
+#t2dmap .pz rect { fill:var(--raised); fill-opacity:.55; stroke:var(--c); stroke-opacity:.7; stroke-width:1.2; } #t2dmap .pz text { fill:var(--fg-2); font-size:12.5px; font-weight:650; } #t2dmap .pz .pc { fill:var(--dim); font-weight:500; }
+#t2dmap .pi { --sc:var(--line-2); cursor:pointer; outline:none; } #t2dmap .pi[data-state=ok] { --sc:var(--ok); } #t2dmap .pi[data-state=warn] { --sc:var(--warn); } #t2dmap .pi[data-state=fault], #t2dmap .pi[data-state=down] { --sc:var(--bad); }
+#t2dmap .pi .pr { fill:var(--panel); stroke:var(--line-2); stroke-width:1; } #t2dmap .pi:hover .pr { stroke:var(--sc); } #t2dmap .pi:focus-visible .pr, #t2dmap .pi.sel .pr { stroke:var(--select-ring); stroke-width:3; }
+#t2dmap .pi .pb { fill:var(--sc); } #t2dmap .pi[data-state=unknown] .pb { fill:var(--line-2); } #t2dmap .pi text.pn { fill:var(--fg); font-size:12.5px; font-weight:650; } #t2dmap .pi text.ps { fill:var(--dim); font-size:10.5px; } #t2dmap .pi .pg { fill:var(--sc); font-weight:700; } #t2dmap .pi .pl { fill:var(--sc); }
+@media (max-width:860px) { .t2dbody { flex-direction:column; } .t2ddetail { flex-basis:auto; width:100%; max-height:none; } #t2dmap { max-height:none; } }
+@media (prefers-reduced-motion: no-preference) { #t2dmap .pi .pr { transition:stroke .15s; } }
+.t2ddetail .actions .btn { height:auto; white-space:normal; overflow-wrap:anywhere; padding-block:var(--sp2); line-height:1.25; min-width:0; }
+#t2dmap .pi text.pn { font-size:13.5px; } #t2dmap .pi text.ps { font-size:11.5px; } #t2dmap .pz text { font-size:13.5px; }

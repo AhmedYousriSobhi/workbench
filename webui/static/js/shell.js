@@ -22,7 +22,7 @@ export function setMenu(open, refocus) {
 
 // The Topology tab shows the 3D view or the list (nodes and services, the node panel); the switcher's buttons are wired in m3d.js (ADR 0092).
 export function paintViewSeg() {
-  for (const [id, on] of [['vw-3d', !!S.m3d], ['vw-list', !S.m3d]]) $(id).setAttribute('aria-pressed', on);
+  for (const [id, on] of [['vw-3d', !!S.m3d], ['vw-2d', !!S.v2d], ['vw-list', !S.m3d && !S.v2d]]) $(id).setAttribute('aria-pressed', on);
 }
 
 // theme: dark first (Midnight) until a choice is remembered; Auto follows the system; storage may be refused

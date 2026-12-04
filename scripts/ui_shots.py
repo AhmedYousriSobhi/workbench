@@ -487,6 +487,67 @@ def check_3d(browser, base_url: str, ui_token: str, scheme: str) -> list[str]:
     return bad
 
 
+def check_map2d(browser, base_url: str, ui_token: str, scheme: str, shot: str | None = None) -> list[str]:
+    """The 2D map (issue 1055): a layout choice over the same data, no WebGL needed. It draws the units of the cluster and no part the cluster lacks,
+    a click opens the unit's panel (with fault buttons for a node), Escape closes it, and the list stays one click away."""
+    bad, errs = [], []
+    pg = browser.new_page(viewport={"width": 1280, "height": 900}, color_scheme=scheme)
+    pg.on("pageerror", lambda e: errs.append(str(e.stack)[:420]))
+    pg.add_init_script("window.__WB_TEST = true; try { sessionStorage.setItem('workbench-tab', 'nodes'); localStorage.setItem('workbench-m3d', '2d'); } catch (e) {}")
+    pg.goto(login_url(base_url, ui_token))
+    for _ in range(60):
+        if pg.evaluate("document.querySelectorAll('#t2dmap .pi[data-kind=cpu], #t2dmap .pi[data-kind=gpu]').length") > 0:  # the first snapshot may still be on its way
+            break
+        pg.wait_for_timeout(250)
+    st = pg.evaluate("""() => { const c = JSON.parse(lastCluster || '{}'), sv = c.services || {}, ks = (c.nodes || []).map(n => n.kind || ''),
+        zones = [...document.querySelectorAll('#t2dmap .pz text')].map(t => t.textContent.trim()), box = document.getElementById('t2dmap').getBoundingClientRect();
+        return {units: document.querySelectorAll('#t2dmap .pi').length, nodes: (c.nodes || []).length, zones, w: box.width, h: box.height, pressed: document.getElementById('vw-2d').getAttribute('aria-pressed'),
+        seg: document.getElementById('viewseg').parentElement.id, nav: document.querySelector('.shell').dataset.nav, k8s: ks.some(k => /k8s/.test(k)) || 'k8s-api' in sv, teleport: 'teleport' in sv,
+        wrap: !document.getElementById('t2dwrap').hidden, m3d: document.getElementById('m3dwrap').hidden, list: getComputedStyle(document.getElementById('nodesmain')).display} }""")
+    if st["units"] < st["nodes"] + 2 or not st["wrap"] or not st["m3d"]:
+        bad.append(f"2D map ({scheme}): it should draw every node plus the access and control units: {st}")
+    if st["pressed"] != "true" or st["seg"] != "t2dbar" or st["nav"] != "rail":
+        bad.append(f"2D map ({scheme}): the switcher belongs in the map's bar and the menu is an icon rail: {st}")
+    if st["w"] < 600 or st["h"] < 150:
+        bad.append(f"2D map ({scheme}): the map is too small to read: {st}")
+    if not st["k8s"] and any("Kubernetes" in z for z in st["zones"]):
+        bad.append(f"2D map ({scheme}): the cluster has no Kubernetes but the map draws it: {st['zones']}")
+    if not st["teleport"] and any(z.startswith("Teleport") for z in st["zones"]):
+        bad.append(f"2D map ({scheme}): Teleport is not built but drawn")
+    if not pg.evaluate("!!document.querySelector('#t2dmap .pi[data-kind=cpu], #t2dmap .pi[data-kind=gpu]')"):
+        pg.close()
+        return bad + [f"2D map ({scheme}): no node was drawn: {st}"]
+    pg.evaluate("document.querySelector('#t2dmap .pi[data-kind=cpu], #t2dmap .pi[data-kind=gpu]').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
+    pg.wait_for_timeout(300)
+    d = pg.evaluate("""() => ({open: !document.getElementById('t2ddetail').hidden, acts: document.querySelectorAll('#t2ddetail [data-act]').length, sel: document.querySelectorAll('#t2dmap .pi.sel').length,
+        opener: !!document.getElementById('t2d-open')})""")
+    if not d["open"] or d["sel"] != 1 or not d["opener"]:
+        bad.append(f"2D map ({scheme}): clicking a node must open its panel: {d}")
+    if d["open"] and d["acts"] < 2:
+        bad.append(f"2D map ({scheme}): a node's panel needs its fault and fix buttons: {d}")
+    if shot:
+        pg.screenshot(path=shot)
+    pg.evaluate("document.getElementById('t2dwrap').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))")
+    pg.wait_for_timeout(200)
+    if pg.evaluate("!document.getElementById('t2ddetail').hidden"):
+        bad.append(f"2D map ({scheme}): Escape must close the panel")
+    pg.evaluate("document.querySelector('#t2dmap .pi').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
+    pg.evaluate("document.getElementById('t2d-open') && document.getElementById('t2d-open').click()")
+    pg.wait_for_timeout(500)
+    pg.evaluate("document.getElementById('vw-list').click()")
+    pg.wait_for_timeout(300)
+    lst = pg.evaluate("({map: document.getElementById('t2dwrap').hidden, list: getComputedStyle(document.getElementById('nodesmain')).display, nav: document.querySelector('.shell').dataset.nav, seg: document.getElementById('viewseg').parentElement.className})")
+    if not lst["map"] or lst["list"] == "none" or lst["nav"] != "open":
+        bad.append(f"2D map ({scheme}): List must hide the map and show the list: {lst}")
+    pg.evaluate("document.getElementById('vw-2d').click()")
+    pg.wait_for_timeout(300)
+    if pg.evaluate("document.getElementById('t2dwrap').hidden || document.querySelectorAll('#t2dmap .pi').length === 0"):
+        bad.append(f"2D map ({scheme}): the map must come back after the list")
+    bad += [f"2D map ({scheme}): page error {e}" for e in errs]
+    pg.close()
+    return bad
+
+
 def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -528,6 +589,9 @@ def capture(out: Path) -> dict:
             for scheme in ("light", "dark"):
                 result["a11y"].extend(check_3d(gl, base_url, ui_token, scheme))
             gl.close()
+            for scheme in ("light", "dark"):
+                result["a11y"].extend(check_map2d(browser, base_url, ui_token, scheme, str(out / f"map2d-desktop-{scheme}.png")))
+                result["shots"].append(str(out / f"map2d-desktop-{scheme}.png"))
             for scheme in ("light", "dark"):
                 for vp, (w, h) in VIEWPORTS.items():
                     page = browser.new_page(viewport={"width": w, "height": h}, color_scheme=scheme, bypass_csp=True)

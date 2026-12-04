@@ -40,3 +40,12 @@ test('the navigation is an icon rail only while the 3D Topology view shows, and 
   assert.equal(navMode('rail', 'home', false), 'rail');
   assert.equal(navMode('junk', 'nodes', true), 'rail');
 });
+
+test('the view in force: 3D by default, the 2D map without WebGL or by choice, the list when chosen (issue 1055)', async () => {
+  const { viewOf, prefOf } = await import('../../static/js/m3dmodel.js');
+  assert.equal(viewOf(true, null), '3d'); assert.equal(viewOf(true, 'on'), '3d');
+  assert.equal(viewOf(true, '2d'), '2d'); assert.equal(viewOf(true, 'off'), 'list');
+  for (const pref of [null, 'on', '2d']) assert.equal(viewOf(false, pref), '2d');  // no WebGL: the flat map, not the list
+  assert.equal(viewOf(false, 'off'), 'list');
+  assert.equal(prefOf('2d'), '2d');
+});
