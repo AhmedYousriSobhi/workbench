@@ -46,7 +46,7 @@ Terminal only: steps 1 to 4. Slurm's own commands run in the controller's contai
    ./scripts/benchctl set node cn001 on
    ```
 
-   **On the web page:** **Topology** → click `cn001` → **Actions and details** → **Power off**, then **Power on** under *Recover*. The page asks the governor to freeze the node, as `set node off` does; if it cannot, it says so and names that command.
+   **On the web page:** **Topology** → **List** → click `cn001` → **Power off**, then **Power on** under *Recover*. The page asks the governor to freeze the node, as `set node off` does; if it cannot, it says so and names that command.
 
 ## You should see
 

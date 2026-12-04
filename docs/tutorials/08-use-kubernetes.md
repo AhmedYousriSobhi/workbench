@@ -52,7 +52,7 @@
    ./scripts/benchctl get kube-audit | jq -r '.[].user' | sort | uniq -c | sort -rn
    ```
 
-   **On the web page:** **Topology** → click *kube-apiserver* in the Circuit view. Its pop-up gives *Requests per user* (a rate a minute, nodes and pods only) and the last few requests.
+   **On the web page:** **Traffic & Communication** → click *k8s-api* in the map. The inspector gives *Requests per user* (a rate a minute, nodes and pods only) and the last few requests.
 
 ## You should see
 

@@ -20,7 +20,7 @@ The Test run tab and the Topology tab are two tab panels of one tablist, so the 
 
 ![Test run tab while node-down runs](../manual/img/web-scenario-running-light.png)
 
-![The Circuit view: no run marks on it](../manual/img/web-circuit-light.png)
+*(The screenshot of the Circuit view that was here was retired with the diagram, ADR 0092; the old page is kept in the branch `archive/old-topology-diagram`.)*
 
 ### How a run reaches the page
 

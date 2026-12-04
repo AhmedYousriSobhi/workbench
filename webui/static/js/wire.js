@@ -77,14 +77,6 @@ export function updateWire(g, o) {
 }
 
 // A part that needs attention breathes amber and always says why in words (never colour or motion alone).
-export function markAttention(el, text) {
-  el.classList.add('breathe');
-  let t = el.querySelector(':scope > .attn-text');
-  if (!t) { t = document.createElement('span'); t.className = 'attn-text'; el.append(t); }
-  t.textContent = `▲ ${text}`;
-  return el;
-}
-export function clearAttention(el) { el.classList.remove('breathe'); el.querySelector(':scope > .attn-text')?.remove(); return el; }
 
 // Every wire animation stops while the tab is hidden (W-11): canvas.css pauses them when <html> has data-tab-hidden.
 // Reduced motion is handled in the stylesheet by a media query, so it needs no code here.

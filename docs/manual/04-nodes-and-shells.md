@@ -210,9 +210,7 @@ The Teleport web UI is at `https://10.141.255.30:3080` (same login).
 - The proxy has its own private address and the name `teleport.workbench.test`. The name resolves inside the cluster.
 - On this machine, add it once. It needs your sudo, and workbench never runs it for you: `echo '10.141.255.30 teleport.workbench.test' | sudo tee -a /etc/hosts`
 - `127.0.0.1:3080` stays as a fallback.
-- The page lists the address and the command in **Connections** (the Teleport row), and shows Teleport's traffic in the Infrastructure architecture.
-
-![The Infrastructure architecture with Teleport: a dot travels from the clients to the Teleport box for each SSH connection](img/web-infrastructure-light.png)
+- The page lists the address and the command in **Connections** (the Teleport row), and counts Teleport's connections in **Traffic & Communication**.
 
 **What survives a rebuild.**
 

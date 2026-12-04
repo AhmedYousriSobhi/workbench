@@ -5,7 +5,6 @@ import { kindOf } from './svg.js';
 import { clusterFacts } from './overview.js';
 import { paintHealth } from './governor.js';
 import { showNode } from './node.js';
-import { paintBlocks, paintTiles } from './diagram.js';
 import { paintTraffic } from './traffic.js';
 
 
@@ -28,13 +27,12 @@ export function paintKpis() {  // stack down: no cards, one notice (W-10); the c
 export function renderCluster(c) {
   if (S.activeCluster && c.clusters) { const m = c.clusters.find(x => x.name === S.activeCluster); if (m) c = { ...c, ...m }; }  // several clusters (#327): the list and Connections follow the cluster entered
   paintHealth(c);
-  if ($('flow').firstChild) paintTiles();
   setTimeout(paintKpis);
   const stackUp = Object.values(c.services).some(Boolean);
   $('nodeswrap').classList.toggle('solo', !stackUp);
   for (const id of ['nodesmain']) $(id).hidden = !stackUp;  // one message when down, not five
   const svcs = Object.entries(c.services), sc = servicesCount(c.services);
-  $('services').innerHTML = svcs.map(svcRow).join(''); $('cnt-svc').textContent = `${sc.words} answering`; paintBlocks();
+  $('services').innerHTML = svcs.map(svcRow).join(''); $('cnt-svc').textContent = `${sc.words} answering`;
   for (const kind of ['compute', 'gpu', 'k8s']) {
     const rows = c.nodes.filter(n => kindOf(n) === kind);
     $('nodes-' + kind).innerHTML = rows.map(n => node(n)).join(''); paintDyn($('nodes-' + kind)); $('br-' + kind).hidden = !rows.length;
@@ -52,5 +50,5 @@ export async function loadCluster() {
     const text = await (await fetch('/api/cluster')).text();
     if (text !== S.lastCluster) { S.lastCluster = text; renderCluster(JSON.parse(text)); paintTraffic(); }  // the Traffic view follows node faults (issue 414)
   } catch (e) { /* keep the last view; the next poll retries */ }
-  if (!document.hidden) S.clusterTimer = setTimeout(loadCluster, 4000);  // a hidden page does not poll (W-11, U2); showing it polls at once
+  if (!document.hidden) S.clusterTimer = setTimeout(loadCluster, S.m3dLive ? 2000 : 4000);  // a hidden page does not poll (W-11, U2); showing it polls at once
 }

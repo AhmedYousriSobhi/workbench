@@ -1,8 +1,8 @@
 import { S } from './state.js';
 import { clusterNow } from './inspector.js';
 import { $, esc, paintDyn } from './util.js';
-import { paintBlocks } from './diagram.js';
 import { sv } from './svg.js';
+import { kubeRows } from './telekubemodel.js';
 
 export const trRate = {};  // service -> {t, n, rate}: requests per second from the counter, re-sampled every 3 s
 export function rateOf(svc, n) {
@@ -203,14 +203,38 @@ export function rateChart(hist) {
   const max = Math.max(...hist, 1), pts = hist.map((v, i) => `${(i / (hist.length - 1)) * 240},${46 - (v / max) * 42}`).join(' ');
   return `<svg viewBox="0 0 240 50" width="100%" height="50" role="img" aria-label="Requests per second, newest on the right, peak ${+max.toFixed(1)}"><polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="1.8"/></svg><div class="dim small">Peak ${+max.toFixed(1)}/s over the last ${hist.length * 3} s</div>`;
 }
+// The Kubernetes API's per-user requests (issue 384, ADR 0087), from the governor's audit read; "nodes and pods only" is the policy's scope.
+const apiUserRows = id => {
+  if (id !== 'k8s-api' || !S.flowSnap?.reachable['k8s-api']) return [];
+  const k = S.flowSnap.kube;
+  if (!k || !k.measured) return [['Requests per user', `not measured${k?.note ? ': ' + esc(k.note) : ''}`]];
+  const users = k.users.length ? k.users.map(u => `${esc(u.user)}: ${u.per_min} req/min`).join('<br>') : 'none in the last minute';
+  const last = k.recent.slice(0, 5).map(e => `${esc(e.verb)} ${esc(e.resource)}${e.object ? ' ' + esc(e.object) : ''} by ${esc(e.user)}: ${e.code == null ? 'no code' : e.code}`).join('<br>');
+  return [[`Requests per user (${esc(k.scope)})`, users], ...(last ? [['Last requests', last]] : [])];
+};
+// Teleport's Kubernetes counters and its last kube.request calls (issue 755, ADR 0084): read at most every 3 s while the part is open.
+let kubeAt = 0, kubeData = null;
+function extraRows(id) {
+  if (id === 'k8s-api') return apiUserRows(id);
+  if (id !== 'teleport') return [];
+  if (Date.now() - kubeAt > 3000) {
+    kubeAt = Date.now();
+    fetch('/api/teleport-kube').then(r => r.json()).then(d => { kubeData = d; if ($('tr-insp').dataset.part === 'teleport') addRows(kubeRows(d)); }).catch(() => { /* the details still open */ });
+  }
+  return kubeData ? kubeRows(kubeData) : [];
+}
+function addRows(rows) { const dl = $('tr-insp').querySelector('dl'); if (dl) for (const [k, v] of rows) dl.insertAdjacentHTML('beforeend', `<dt>${esc(k)}</dt><dd>${v}</dd>`); }
 export function paintTrPart(id, links) {  // a clicked part: what it is, whether it answers, and the links it has (each opens that link)
+  $('tr-insp').dataset.part = id;
   const up = S.flowSnap?.reachable[id], mine = links.filter(l => l.from === id || l.to === id), li = l => `<li><button class="linkbtn" data-link="${esc(l.id)}">${l.from === id ? `→ ${esc(l.to)}` : `← ${esc(l.from)}`}</button> <span class="dim small">${esc(l.protocol)}${l.port == null ? '' : ' :' + l.port}</span></li>`;
   $('tr-insp').innerHTML = `<h3>${esc(id)} <button class="btn small" id="tr-close" aria-label="Close the inspector">✕</button></h3><p class="small">${esc(PART_INFO[id] || '')}</p><dl><dt>State</dt><dd>${up === undefined ? '–' : up ? '✓ answers' : '✗ not reachable'}</dd>${(ph => ph && (ph.out || ph.warn) ? `<dt>Nodes</dt><dd>${ph.total - ph.out} of ${ph.total} in service<br>${Object.entries(ph.why).map(([n, w]) => `${esc(n)}: ${esc(w)}`).join('<br>')}</dd>` : ph ? `<dt>Nodes</dt><dd>${ph.total} of ${ph.total} in service</dd>` : '')(partHealth(id))}</dl><p class="row small"><span class="dim">Order in its group</span><button class="btn small" data-mv="-1" aria-label="Move ${esc(id)} up in its group">▲ Up</button><button class="btn small" data-mv="1" aria-label="Move ${esc(id)} down in its group">▼ Down</button></p>`
     + (mine.length ? `<p class="small dim">Links of this part (click one for its details)</p><ul class="trlinks">${mine.map(li).join('')}</ul>` : '<p class="small dim">No documented link in this cluster.</p>');
+  addRows(extraRows(id));
 }
 export function paintTrInspector(cur) {
   const box = $('tr-insp');
-  if (!cur) { box.innerHTML = '<h3>Traffic flow inspector</h3><p class="dim small">Select a link or a part in the diagram, or a link in the table, to see its details here.</p>'; return; }
+  delete box.dataset.part;
+  if (!cur) { box.innerHTML = '<h3>Traffic flow inspector</h3><p class="dim small">Select a link or a part in the map, or a link in the table, to see its details here.</p>'; return; }
   const v = trView(cur), row = (k, val) => `<dt>${k}</dt><dd>${val}</dd>`;
   box.innerHTML = `<h3>Traffic flow inspector <button class="btn small" id="tr-close" aria-label="Close the inspector">✕</button></h3><dl>`
     + row('Source', esc(cur.from)) + row('Destination', esc(cur.to)) + row('Protocol', esc(cur.protocol)) + row('Port', cur.port)
@@ -259,14 +283,14 @@ export async function paintSlurmStats() {
   // every visible tab: the circuit, the classic diagram and the Overview zoom read these facts (issue 567), not only the Traffic view
   if (document.hidden || Date.now() - S.slurmAt < 5000) return;
   S.slurmAt = Date.now();
-  fetch('/api/monitoring').then(r => r.json()).then(j => { S.monLinks = j.links; paintTraffic(); paintBlocks(); }).catch(() => { S.monLinks = []; });
+  fetch('/api/monitoring').then(r => r.json()).then(j => { S.monLinks = j.links; paintTraffic(); }).catch(() => { S.monLinks = []; });
   let s = null;
   try { s = (await (await fetch('/api/slurm-stats')).json()).stats; } catch (e) { /* the governor or the stack is down: show nothing */ }
   S.slurmNodes = s && s.node_states ? s.node_states : null;
   S.slurmReasons = S.slurmNodes ? s.node_reasons || {} : null; S.slurmJobs = S.slurmNodes ? s.node_jobs || {} : null;  // the node panel's Reason and Jobs rows
   window.dispatchEvent(new Event('wb-slurm'));
   S.dbdLink = s && s.dbd != null ? { id: 'slurmctld>slurmdbd:6819', from: 'slurmctld', to: 'slurmdbd', protocol: 'TCP (Slurm RPC)', port: 6819, plane: 'data', what: 'accounting records; seen by a sacctmgr query (answers or not, no counter)', real: true, measured: false, probe: s.dbd, service: null } : null;
-  paintTraffic(); paintBlocks();
+  paintTraffic();
   const box = $('tr-slurm');
   box.hidden = !s;
   if (s) box.innerHTML = `<b>slurmctld (sdiag)</b>: ${s.rpcs.toLocaleString()} requests served since it started${s.threads == null ? '' : `, ${s.threads} threads now`}. Busiest: `

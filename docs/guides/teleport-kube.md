@@ -71,7 +71,7 @@ Written and unit-tested; the live run is owner-run, so the exact messages are no
 
 ## In the page
 
-With the `teleport` and `k8s` parts built, click the Teleport box in the Infrastructure architecture:
+With the `teleport` and `k8s` parts built, open **Traffic & Communication** and click *teleport* in the map:
 
 - The details show Teleport's Kubernetes request, exec-session and port-forward counters. A counter Teleport does not publish reads `not measured`, never 0.
 - They also list the last ten `kube.request` calls: user, verb, resource and the code with a word (ok, refused, error).

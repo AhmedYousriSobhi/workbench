@@ -22,7 +22,7 @@
    ./scripts/benchctl scenario run node-down --dry-run
    ```
 
-   **On the web page:** in **Test run**, click `node-down`. Its steps show before anything starts, and **Show on the diagram** marks where each one will act.
+   **On the web page:** in **Test run**, click `node-down`. Its steps show before anything starts.
 
 3. Run it. It takes about 40 s and picks `cn002`; it ends with `scenario passed`. Do steps 4 and 5 in a second terminal while it runs.
 
@@ -41,7 +41,7 @@
 
    With the Slurm tools on the login node, `sinfo -R` lists the drain reason and `scontrol show node cn002` the state.
 
-   **On the web page:** **Topology** → click `cn002` → **Actions and details**. The node panel shows its state and Slurm's *Reason*. **Watch on the diagram** in Test run draws the run's steps on the diagram.
+   **On the web page:** **Topology** → **List** → click `cn002`. The node panel shows its state and Slurm's *Reason*; **Test run** shows the run's steps and result.
 
 5. Wait for it to be back, from a script if you like.
 

@@ -1,10 +1,10 @@
 """Documentation images with sample data: the page's own cluster, flow and connection calls are answered locally, so no
 cluster is needed. Writes the manual's screenshots (the wiki and the in-page help use the same files) and the README's
-two animated tours into docs/manual/img (a pointer, clicks and slides over the real page: scripts/demo_tour.py).
+the 3D view into docs/manual/img.
 
     .venv/bin/python scripts/doc_shots.py          # needs `pip install -e '.[browser]'` and `playwright install chromium`
 
-Every image comes as a pair, `NAME-light.png` and `NAME-dark.png` (the GIFs as `architecture-demo-light.gif`, `circuit-zoom-light.gif` and their `-dark` twins): pages
+Every image comes as a pair, `NAME-light.png` and `NAME-dark.png` : pages
 use the light one (GitHub's default), the README shows both in a `<picture>`. Dark is the page's default theme (Midnight). With no
 argument it runs both schemes in turn; `doc_shots.py light` or `dark` runs one. Re-run it after a change to the page's look, then
 commit the images."""
@@ -12,10 +12,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-from demo_tour import GOV, readme_tour, zoom_tour  # scripts/, next to this file
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent; OUT = ROOT / "docs/manual/img"
+GOV = "closeGov(); render({ok: true, level: 0, mem_available: 9.4 * 2 ** 30, psi_some: 0.3, violations: [], audit: [], lab: null, dry_run: false})"  # a calm governor, whatever the host runs
+GL_ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]  # software WebGL for the 3D image
 SCHEMES = {"light": "light", "dark": "midnight"}  # file suffix: the page theme it shows
 if len(sys.argv) < 2:
     for _scheme in SCHEMES:
@@ -44,14 +45,11 @@ MON = monitoring.links(lambda url: {"data": {"activeTargets": _TARGETS}} if "/ap
 SLURM = {"rpcs": 18342, "threads": 3, "top": [{"type": "REQUEST_NODE_INFO", "count": 6120, "ave_us": 310}, {"type": "REQUEST_PARTITION_INFO", "count": 6098, "ave_us": 95}],
          "dbd": True, "node_states": {n["name"]: "idle" for n in nodes}, "node_reasons": {}, "node_jobs": {}}
 # one batch of traffic for the Circuit image: labelled pills in flight on the SSH, jump, Teleport and bus wires, an error pill (issue 990)
-PILLS = """onFlow({level: 0, cursor: 100, events: [{from: 'clients', to: 'ssh:login', n: 1, label: 'connections', nodes: []}, {from: 'jump', to: 'hop:login', n: 1, label: 'connections', nodes: []},
-          {from: 'clients', to: 'teleport', n: 1, label: 'requests', nodes: []}, {from: 'clients', to: 'bmc-farm', n: 3, err: 1, label: 'requests', nodes: []},
-          {from: 'clients', to: 'gpu-exporter', n: 2, label: 'requests', nodes: []}], totals: flowSnap.totals, errors: flowSnap.errors, reachable: flowSnap.reachable})"""
 def sample_routes(page, up=True):  # a stack that is down answers neither
     page.route("**/api/monitoring", lambda r: r.fulfill(json={"links": MON if up else []}))
     page.route("**/api/slurm-stats", lambda r: r.fulfill(json={"stats": SLURM if up else None}))
 FLOW = """if (flowEs) flowEs.close(); flowSnap = {reachable: {'bmc-farm': true, 'bcm-mock': true, 'jira-mock': true, 'gpu-exporter': true, teleport: true}, totals: {'bmc-farm': 412, 'bcm-mock': 96, 'jira-mock': 31, 'gpu-exporter': 1180, teleport: 7}, errors: {'bmc-farm': 2, 'bcm-mock': 0, 'jira-mock': 0, 'gpu-exporter': 0}, faults: 0};
-          recent = [{t: Date.now(), to: 'teleport', n: 3}, {t: Date.now(), to: 'bmc-farm', n: 12}, {t: Date.now(), to: 'gpu-exporter', n: 30}]; paintBlocks();
+          recent = [{t: Date.now(), to: 'teleport', n: 3}, {t: Date.now(), to: 'bmc-farm', n: 12}, {t: Date.now(), to: 'gpu-exporter', n: 30}];
           onFlow({level: 0, cursor: 99, events: [{from: 'clients', to: 'teleport', n: 2, label: 'requests', nodes: []}, {from: 'clients', to: 'gpu-exporter', n: 2, label: 'requests', nodes: []}], totals: flowSnap.totals, errors: flowSnap.errors, reachable: flowSnap.reachable});"""
 
 def traffic_route(calls=[0]):  # noqa: B006  sample /api/traffic data whose counts grow between polls, so rates can be measured
@@ -97,23 +95,31 @@ try:
     ui_token = (ROOT / "compose/generated/secrets/ui_token").read_text().strip()  # a one-time code, no token in the URL (#466)
     with sync_playwright() as p:
         b = p.chromium.launch()
+        gl = p.chromium.launch(args=GL_ARGS)
         pg = b.new_page(viewport={"width": 1280, "height": 900}, color_scheme=SCHEME)
-        pg.add_init_script("window.__WB_TEST = true; try { sessionStorage.setItem('workbench-circuit', '0'); localStorage.setItem('workbench-theme', '" + SCHEMES[SCHEME] + "'); sessionStorage.getItem('workbench-tab') || sessionStorage.setItem('workbench-tab', 'nodes'); } catch (e) {}")  # exposes the page modules as globals (webui/static/js/testhook.js)
+        pg.add_init_script("window.__WB_TEST = true; try { localStorage.setItem('workbench-m3d', 'off'); localStorage.setItem('workbench-theme', '" + SCHEMES[SCHEME] + "'); sessionStorage.getItem('workbench-tab') || sessionStorage.setItem('workbench-tab', 'nodes'); } catch (e) {}")  # exposes the page modules as globals (webui/static/js/testhook.js)
         pg.route("**/api/cluster", lambda r: r.fulfill(json=cluster)); sample_routes(pg)
         pg.route("**/api/flow*", lambda r: r.abort())
         pg.route("**/api/connections", lambda r: r.fulfill(json={"entities": connections.entities(SIM)}))
         def settings(r):
             j = r.fetch().json(); j["logins"]["now"] = ["ssh", "teleport", "both"]; r.fulfill(json=j)
         pg.route("**/api/settings", settings)
-        pg.goto(login_url(base_url, ui_token)); pg.wait_for_selector("#flow rect.blk"); pg.wait_for_timeout(1200)
-        pg.evaluate(GOV); pg.evaluate("setTree(true, false)"); pg.evaluate(FLOW)  # a calm governor, whatever the host runs: no banner in the manual's images
+        pg.goto(login_url(base_url, ui_token)); pg.wait_for_selector("#nodes-compute .node"); pg.wait_for_timeout(1200)
+        pg.evaluate(GOV); pg.evaluate(FLOW)  # a calm governor, whatever the host runs: no banner in the manual's images
         pg.wait_for_timeout(500)
-        pg.screenshot(path=str(OUT / f"web-infrastructure-{SCHEME}.png"))
-        pg.hover("#lg-login2"); pg.wait_for_timeout(250); pg.screenshot(path=str(OUT / f"web-architecture-hover-{SCHEME}.png")); pg.mouse.move(2, 2)
-        pg.click("#nd-gpu001"); pg.wait_for_selector("#pop dl"); pg.wait_for_timeout(500); pg.screenshot(path=str(OUT / f"web-architecture-popup-{SCHEME}.png")); pg.keyboard.press("Escape")
-        pg.evaluate("setLevel('overview', false)"); pg.wait_for_timeout(500); pg.mouse.move(420, 480); pg.wait_for_timeout(250); pg.screenshot(path=str(OUT / f"web-global-view-{SCHEME}.png")); pg.mouse.move(2, 2); pg.evaluate("setLevel('full', false)"); pg.wait_for_timeout(500)  # the global view (#321)
-        pg.evaluate("setTree(false, false)"); pg.wait_for_timeout(400); pg.screenshot(path=str(OUT / f"web-architecture-wide-{SCHEME}.png")); pg.evaluate("setTree(true, false)"); pg.wait_for_timeout(300)
-        pg.click("#vw-cv"); pg.wait_for_selector("#flow[data-cv] .cv-box"); pg.wait_for_timeout(600); pg.evaluate(PILLS); pg.wait_for_timeout(650); pg.evaluate("document.querySelector('header.top').style.setProperty('position', 'static', 'important')"); pg.locator("#trafficpanel").screenshot(path=str(OUT / f"web-circuit-{SCHEME}.png")); pg.evaluate("zoomTo('pool', {pool: 'sg'})"); pg.wait_for_timeout(1100); pg.locator("#trafficpanel").screenshot(path=str(OUT / f"web-pool-{SCHEME}.png")); pg.evaluate("zoomTo('fleet')"); pg.wait_for_timeout(1100); pg.locator("#trafficpanel").screenshot(path=str(OUT / f"web-fleet-{SCHEME}.png")); pg.route("**/api/traffic*", traffic_route()); pg.evaluate("zoomTo('cluster'); zoomTo('traffic')"); pg.wait_for_timeout(1500); pg.evaluate("zoomTo('requests')"); pg.wait_for_timeout(8500); pg.locator("#tan").screenshot(path=str(OUT / f"web-traffic-analysis-{SCHEME}.png")); pg.route("**/api/capture/*", capture_route()); pg.evaluate("location.hash = 'workbench-gpu001'"); pg.wait_for_timeout(3500); pg.locator("#an-focus").screenshot(path=str(OUT / f"web-wire-capture-{SCHEME}.png")); pg.evaluate("history.replaceState(null, '', location.pathname + location.search)"); pg.wait_for_timeout(300); pg.unroute("**/api/capture/*"); pg.unroute("**/api/traffic*"); pg.evaluate("zoomTo('fleet')"); pg.wait_for_timeout(1100); pg.evaluate("sessionStorage.removeItem('workbench-level'); setCircuit(false); setView(false, false)"); pg.wait_for_timeout(300)
+        pg.screenshot(path=str(OUT / f"web-topology-list-{SCHEME}.png"))
+        gp = gl.new_page(viewport={"width": 1280, "height": 900}, color_scheme=SCHEME)  # the 3D view, in a browser with software WebGL
+        gp.add_init_script("window.__WB_TEST = true; try { localStorage.setItem('workbench-m3d', 'on'); localStorage.setItem('workbench-theme', '" + SCHEMES[SCHEME] + "'); sessionStorage.setItem('workbench-tab', 'nodes'); } catch (e) {}")
+        gp.route("**/api/cluster", lambda r: r.fulfill(json=cluster)); sample_routes(gp); gp.route("**/api/flow*", lambda r: r.abort())
+        gp.route("**/api/connections", lambda r: r.fulfill(json={"entities": connections.entities(SIM)})); gp.route("**/api/settings", settings)
+        gp.goto(login_url(base_url, ui_token))
+        ready = "(() => { const h = document.getElementById('m3dhost'), w = document.getElementById('m3dwrap'); return !!(h && h.shadowRoot && h.shadowRoot.querySelector('canvas')) && !w.dataset.busy && !w.hidden; })()"
+        for _ in range(180):  # polled with evaluate: the page's CSP forbids the eval behind wait_for_function
+            if gp.evaluate(ready):
+                break
+            gp.wait_for_timeout(500)
+        gp.evaluate(GOV); gp.wait_for_timeout(8000); gp.mouse.move(700, 560); gp.wait_for_timeout(500)  # a calm governor; the scene settles
+        gp.screenshot(path=str(OUT / f"web-topology-3d-{SCHEME}.png"), timeout=120000, animations="disabled"); gp.close()
         pg.click("#tb-conn"); pg.wait_for_selector("#conn-rows tr td code"); pg.wait_for_timeout(300)
         pg.locator("#conn-rows tr[data-id='teleport']").scroll_into_view_if_needed()
         pg.evaluate("document.querySelector('#conn-rows tr[data-id=teleport]').classList.add('focus')")
@@ -131,11 +137,11 @@ try:
         from benchctl import scenario as scn
         def sample_page(width, height, cl=None, flow=True):
             q = b.new_page(viewport={"width": width, "height": height}, color_scheme=SCHEME)
-            q.add_init_script("window.__WB_TEST = true; try { localStorage.setItem('workbench-theme', '" + SCHEMES[SCHEME] + "'); sessionStorage.setItem('workbench-tab', 'nodes'); } catch (e) {}")
+            q.add_init_script("window.__WB_TEST = true; try { localStorage.setItem('workbench-m3d', 'off'); localStorage.setItem('workbench-theme', '" + SCHEMES[SCHEME] + "'); sessionStorage.setItem('workbench-tab', 'nodes'); } catch (e) {}")
             q.route("**/api/cluster", lambda r: r.fulfill(json=cl or cluster)); q.route("**/api/flow*", lambda r: r.abort()); sample_routes(q, any((cl or cluster)["services"].values()))
             q.route("**/api/connections", lambda r: r.fulfill(json={"entities": connections.entities(SIM)})); q.route("**/api/settings", settings)
             q.route("**/api/nodes/*", lambda r: r.fulfill(json={"ip": "10.141.0.2", "bmc_ip": "10.148.0.2", "text": "cn002: powered off, BMC reports DOWN"}) if r.request.method == "GET" else r.abort())
-            q.goto(login_url(base_url, ui_token)); q.wait_for_selector("#flow[data-cv] .cv-box"); q.wait_for_timeout(1500)  # the circuit is the page's default layout
+            q.goto(login_url(base_url, ui_token)); q.wait_for_selector("#attn"); q.wait_for_timeout(1500)
             q.evaluate(GOV)
             if flow: q.evaluate(FLOW)
             q.wait_for_timeout(400)
@@ -159,34 +165,12 @@ try:
         state = run_state(2)
         pg3 = sample_page(1280, 900); pg3.route("**/api/scenarios/run", lambda r: r.fulfill(json=state)); pg3.click("#tb-run"); pg3.evaluate("poll()"); pg3.wait_for_selector("#timeline li"); pg3.wait_for_timeout(1500)
         pg3.screenshot(path=str(OUT / f"web-scenario-running-{SCHEME}.png")); pg3.close()
-        at3 = run_state(3)  # the same run on the diagram, at step 3: badges, the ring, the E1 pin and the step strip
-        pg6 = sample_page(1280, 900, off); pg6.route("**/api/scenarios/run", lambda r: r.fulfill(json=at3)); pg6.evaluate("poll()"); pg6.wait_for_timeout(600); pg6.evaluate("watchRun()")
-        pg6.evaluate("document.querySelector('header.top').style.setProperty('position', 'static', 'important'); scrollTo(0, 0)"); pg6.wait_for_selector("#runlayer .rl-badge"); pg6.wait_for_timeout(600)
-        pg6.locator("#trafficpanel").screenshot(path=str(OUT / f"web-run-layer-{SCHEME}.png")); save(OUT / f"web-run-layer-{SCHEME}.png"); pg6.close()
-        fin = {**run_state(6), "running": False, "ok": True, "elapsed": 48.0}  # after the run (ADR 0086 phase 3): replay at the third recorded step
-        pg8 = sample_page(1280, 900, off); pg8.route("**/api/scenarios/run", lambda r: r.fulfill(json=fin)); pg8.evaluate("poll()"); pg8.wait_for_timeout(600)
-        pg8.evaluate("startReplay(); replay.at = 2; paintRun(); document.activeElement.blur(); document.querySelector('header.top').style.setProperty('position', 'static', 'important'); scrollTo(0, 0)")
-        pg8.wait_for_selector("#runlayer .rl-badge.cur"); pg8.wait_for_timeout(600)
-        pg8.locator("#trafficpanel").screenshot(path=str(OUT / f"web-run-replay-{SCHEME}.png")); save(OUT / f"web-run-replay-{SCHEME}.png"); pg8.close()
-        idle = {"running": False}  # before Play (ADR 0086 phase 2): node-down picked in Test run, Show on the diagram; nothing has run
-        pg7 = sample_page(1280, 900); pg7.route("**/api/scenarios/run", lambda r: r.fulfill(json=idle)); pg7.evaluate("pv => { trPrev = pv; }", pv); pg7.evaluate("poll()"); pg7.wait_for_timeout(600); pg7.evaluate("watchRun()")
-        pg7.evaluate("document.querySelector('header.top').style.setProperty('position', 'static', 'important'); scrollTo(0, 0)"); pg7.wait_for_selector("#runlayer.preview .rl-badge"); pg7.wait_for_timeout(600)
-        pg7.locator("#trafficpanel").screenshot(path=str(OUT / f"web-run-preview-{SCHEME}.png")); save(OUT / f"web-run-preview-{SCHEME}.png"); pg7.close()
         down = {**cluster, "nodes": [], "services": {k: False for k in cluster["services"]}}
         pg4 = sample_page(1280, 700, down, flow=False); pg4.wait_for_timeout(800); pg4.screenshot(path=str(OUT / f"web-stack-down-{SCHEME}.png")); pg4.close()
         pg5 = b.new_page(viewport={"width": 1180, "height": 760}, color_scheme=SCHEME); pg5.goto(login_url(base_url, ui_token)); pg5.goto(base_url + "/help/manual/11-which-command"); pg5.wait_for_timeout(500)
         pg5.screenshot(path=str(OUT / f"web-help-{SCHEME}.png")); pg5.close()
-        # the README's two tours (#799): a pointer clicks through the real page, sample data, no cluster (scripts/demo_tour.py)
-        now = {"cluster": cluster}
-        cn003_off = {**cluster, "nodes": [{**n, "state": "down", "label": "Powered off", "power": "Off", "temp": 18, "bcm": "DOWN"} if n["name"] == "cn003" else n for n in cluster["nodes"]]}
-        def node_api(r):  # a node's details and tickets; a button's action answers "done" and changes nothing
-            if r.request.method != "GET":
-                return r.fulfill(json={"results": [{"target": "bmc", "status": "ok", "detail": ""}]})
-            r.fulfill(json={"tickets": []} if r.request.url.endswith("/tickets") else {"ip": "10.141.0.3", "bmc_ip": "10.148.0.3", "text": "cn003: powered on, BMC reports UP"})
-        tp = sample_page(1280, 800)
-        tp.route("**/api/cluster", lambda r: r.fulfill(json=now["cluster"])); tp.route("**/api/nodes/**", node_api); tp.route("**/api/traffic*", traffic_route())
-        readme_tour(tp, OUT / f"architecture-demo-{SCHEME}.gif", lambda: now.update(cluster=cluster), lambda: now.update(cluster=cn003_off)); tp.close()
-        zp = sample_page(1280, 980); zoom_tour(zp, OUT / f"circuit-zoom-{SCHEME}.gif"); zp.close()
-        b.close()
+        for f in OUT.glob("web-topology-3d-*.png"):  # the 3D image is a photo-like render: keep it inside the size budget
+            save(f)
+        gl.close(); b.close()
 finally:
     proc.terminate()

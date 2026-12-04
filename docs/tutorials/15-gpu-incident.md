@@ -14,7 +14,7 @@
    ./scripts/benchctl scenario run gpu-xid-storm --dry-run
    ```
 
-   **On the web page:** **Test run** → click `gpu-xid-storm`. Its steps show before anything starts, and **Show on the diagram** marks where each one will act.
+   **On the web page:** **Test run** → click `gpu-xid-storm`. Its steps show before anything starts.
 
 2. Play it. It takes 180 s and prints `scenario passed`; the GPU fault is cleared at 180 s. Do steps 3 to 6 in a second terminal while it runs (the alert fires after about 15 s).
 
@@ -39,7 +39,7 @@
    ./scripts/benchctl describe node gpu001
    ```
 
-   **On the web page:** **Topology** → click `gpu001` → **Actions and details**. *Reason* shows Slurm's drain reason and *Faults* the GPU XID.
+   **On the web page:** **Topology** → **List** → click `gpu001`. *Reason* shows Slurm's drain reason and *Faults* the GPU XID.
 
 5. See the injected faults (`gpu001` and `gpu002`, `GPU error XID 79`).
 

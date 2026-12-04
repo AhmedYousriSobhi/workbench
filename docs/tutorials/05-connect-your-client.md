@@ -51,7 +51,7 @@ Terminal only: steps 3, 5 and 10. The web page shows where keys and tokens are, 
    ./scripts/benchctl get traffic
    ```
 
-   **On the web page:** **Client's eye** in Test run counts the calls per service during the run. The **REQUESTS** stop of the zoom rail shows each caller, how its requests ended and how long they took.
+   **On the web page:** **Client's eye** in Test run counts the calls per service during the run. **Traffic & Communication** has a request analysis under the links: each caller, how its requests ended and how long they took.
 
 9. Attach what happened to a bug report. It prints `wrote test-report.md (test report of node-down: passed)`; run step 7 first, it reports the last run.
 
