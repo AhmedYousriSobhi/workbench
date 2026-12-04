@@ -513,6 +513,9 @@ def check_map2d(browser, base_url: str, ui_token: str, scheme: str, shot: str | 
     pg = browser.new_page(viewport={"width": 1280, "height": 900}, color_scheme=scheme)
     pg.on("pageerror", lambda e: errs.append(str(e.stack)[:420]))
     pg.add_init_script("window.__WB_TEST = true; try { sessionStorage.setItem('workbench-tab', 'nodes'); localStorage.setItem('workbench-m3d', '2d'); } catch (e) {}")
+    sample = json.loads((ROOT / "webui/tests/js/fixtures/topo-clusters.json").read_text())["access"]  # a fixed cluster with its graph (scripts/make_topo_fixture.py)
+    sample = {**sample, "actions": [{"id": "power-off", "label": "Power off", "gpu_only": False}, {"id": "clear", "label": "Clear faults", "gpu_only": False}]}
+    pg.route("**/api/cluster", lambda r: r.fulfill(json=sample))
     pg.goto(login_url(base_url, ui_token))
     for _ in range(60):
         if pg.evaluate("document.querySelectorAll('#t2dmap .pi[data-kind=cpu], #t2dmap .pi[data-kind=gpu]').length") > 0:  # the first snapshot may still be on its way
@@ -535,6 +538,7 @@ def check_map2d(browser, base_url: str, ui_token: str, scheme: str, shot: str | 
     hot = pg.evaluate("(document.querySelector('#t2dmap .pe[data-from=clients][data-to=bmc-farm]') || {dataset: {}}).dataset.hot")
     if hot != "3":
         bad.append(f"2D map ({scheme}): requests to a service must light its connection (hot {hot!r})")
+    bad += check_map2d_links(pg, scheme)
     if not st["k8s"] and any("Kubernetes" in z for z in st["zones"]):
         bad.append(f"2D map ({scheme}): the cluster has no Kubernetes but the map draws it: {st['zones']}")
     if not st["teleport"] and any(z.startswith("Teleport") for z in st["zones"]):
@@ -589,6 +593,53 @@ def check_map2d(browser, base_url: str, ui_token: str, scheme: str, shot: str | 
     if land != {"tab": "nodes", "map": True}:
         bad.append(f"2D map ({scheme}): the tool must open on the Topology dashboard: {land}")
     fresh.close()
+    return bad
+
+
+def check_map2d_links(pg, scheme: str) -> list[str]:
+    """The 2D map's connections (issue 1055): lanes with arrows, measured solid and declared dashed, live packets and counters on measured links only,
+    a declared link never lit, the plane filter, the legend toggle, a link's card, and a selected unit's whole way."""
+    bad = []
+    shape = pg.evaluate("""() => { const pe = [...document.querySelectorAll('#t2dmap .pe')];
+        return {n: pe.length, drawn: pe.every(g => (g.querySelector('.pk-l').getAttribute('d') || '').startsWith('M')), arrows: pe.every(g => /url\\(#t2a-/.test(g.querySelector('.pk-l').getAttribute('marker-end') || '')),
+          dashed: pe.filter(g => g.dataset.measured === 'false').every(g => getComputedStyle(g.querySelector('.pk-l')).strokeDasharray !== 'none'),
+          solid: pe.filter(g => g.dataset.measured === 'true').every(g => getComputedStyle(g.querySelector('.pk-l')).strokeDasharray === 'none')} }""")
+    if not (shape["n"] and shape["drawn"] and shape["arrows"] and shape["dashed"] and shape["solid"]):
+        bad.append(f"2D map ({scheme}): every link needs a routed path with an arrow, solid when measured and dashed when declared: {shape}")
+    pg.evaluate("""trHist.push({t: Date.now(), from: 'teleport', to: 'login2', n: 50}); paintMapTraffic();
+        onFlow({level: 0, cursor: 5, events: [{from: 'clients', to: 'bmc-farm', n: 4, err: 1}], totals: {}, errors: {}, reachable: {}})""")
+    pg.wait_for_timeout(400)
+    tr = pg.evaluate("""() => { const c = document.querySelector('#t2dmap .pcnt[data-id="clients>bmc-farm:api"]');
+        return {declared: (document.querySelector('#t2dmap .pe[data-from=teleport][data-to=login2]') || {dataset: {}}).dataset.hot, pills: [...document.querySelectorAll('#t2dmap .pk')].filter(p => p.getAttribute('visibility') === 'visible').map(p => p.textContent),
+          counter: c && c.getAttribute('visibility') === 'visible' ? c.textContent : null, err: (document.querySelector('#t2dmap .pe[data-id="clients>bmc-farm:api"]') || {dataset: {}}).dataset.err} }""")
+    if tr["declared"] not in ("0", None):
+        bad.append(f"2D map ({scheme}): a declared link must never show traffic: {tr}")
+    if not tr["counter"] or "✗" not in tr["counter"] or tr["err"] != "1":
+        bad.append(f"2D map ({scheme}): a busy measured link needs its count, with errors marked ✗ and the link red: {tr}")
+    if not pg.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches") and not any("Redfish" in p for p in tr["pills"]):
+        bad.append(f"2D map ({scheme}): a request must ride its link as a labelled packet: {tr}")
+    pg.evaluate("document.querySelector('#t2dplanes [data-plane=management]').click()")
+    off = pg.evaluate("[...document.querySelectorAll('#t2dmap .pe')].every(g => (g.dataset.plane === 'management') !== (g.dataset.off === '1'))")
+    pg.evaluate("document.querySelector('#t2dplanes [data-plane=all]').click()")
+    if not off:
+        bad.append(f"2D map ({scheme}): the Management filter must step every other plane back and only those")
+    pg.evaluate("document.getElementById('t2d-leg').click()")
+    hid = pg.evaluate("[document.getElementById('t2dlegend').hidden, document.getElementById('t2d-leg').getAttribute('aria-expanded')]")
+    pg.evaluate("document.getElementById('t2d-leg').click()")
+    if hid != [True, "false"] or pg.evaluate("document.getElementById('t2dlegend').hidden"):
+        bad.append(f"2D map ({scheme}): the Legend button must hide and show the legend: {hid}")
+    pg.evaluate("document.querySelector('#t2dmap .pe[data-id=\"clients>bmc-farm:api\"] .pw').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
+    pg.wait_for_timeout(200)
+    card = pg.evaluate("document.getElementById('t2ddetail').hidden ? '' : document.getElementById('t2ddetail').textContent")
+    if "BMC farm" not in card or "measured" not in card.lower():
+        bad.append(f"2D map ({scheme}): clicking a link must open its card (ends, kind, measured or declared): {card[:160]!r}")
+    pg.evaluate("document.querySelector('#t2dmap .pi[data-id=a-login2]').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
+    pg.wait_for_timeout(200)
+    way = pg.evaluate("""() => ({tp: (document.querySelector('#t2dmap .pe[data-id="teleport>login2:teleport"]') || {dataset: {}}).dataset.on, bmc: document.querySelector('#t2dmap .pe[data-id="clients>bmc-farm:api"]').dataset.on,
+        links: document.querySelectorAll('#t2ddetail [data-link]').length})""")
+    if way["tp"] != "1" or way["bmc"] or not way["links"]:
+        bad.append(f"2D map ({scheme}): a selected unit must light its own way only and list its links: {way}")
+    pg.evaluate("document.getElementById('t2d-x').click()")
     return bad
 
 

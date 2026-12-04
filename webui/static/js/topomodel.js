@@ -1,4 +1,6 @@
 // The Topology layouts' shared model (issue 1055): what the cluster has, and where the 2D plan puts it. Pure: no DOM, no fetch.
+import { BAND, COLUMNS, LANE, laneDemand, logicalEdges, routeEdges } from './toporoute.js';
+
 // Only parts the cluster really has are described (a cluster without Kubernetes, Teleport or the jump host has none of them), and the
 // arrangement is computed from what is there, so each architecture gets its own plan and no empty zone.
 export const TILE = { w: 104, h: 46, gap: 10, pad: 14, title: 26, zoneGap: 16, maxW: 1040 };
@@ -28,7 +30,7 @@ export function describeTopology(cl) {
     { label: n.label || '', temp: n.temp ?? null, load: n.gpu_util ?? null, gpus: n.gpus || 0, node: n.name }));
   const hasK8s = by.k8s.length > 0 || 'k8s-api' in sv;
   const logins = (c.logins && c.logins.length ? c.logins : [{ name: 'login' }]).map(l => unit('a-' + l.name, 'login', l.name, 'up' in l ? (l.up ? 'ok' : 'down') : 'unknown', { sub: l.mode || '' }));
-  const access = [...logins, ...('teleport' in sv ? [unit('a-teleport', 'teleport', 'Teleport', sv.teleport ? 'ok' : 'fault')] : []),
+  const gate = [...('teleport' in sv ? [unit('a-teleport', 'teleport', 'Teleport', sv.teleport ? 'ok' : 'fault')] : []),
     ...('jump' in sv ? [unit('a-jump', 'jump', 'Jump host', sv.jump ? 'ok' : 'fault')] : [])];
   const control = [unit('a-ctld', 'ctld', 'slurmctld', 'controller' in sv ? (sv.controller ? 'ok' : 'fault') : 'unknown'), unit('a-dbd', 'dbd', 'slurmdbd', 'unknown')];
   const kctl = hasK8s ? [unit('a-kubectl', 'kubectl', 'kubectl', 'unknown'), unit('a-apisrv', 'apisrv', 'kube-apiserver', 'k8s-api' in sv ? (sv['k8s-api'] ? 'ok' : 'fault') : 'unknown')] : [];
@@ -38,7 +40,8 @@ export function describeTopology(cl) {
   return {
     zones: [
       { id: 'clients', title: 'Clients', plane: 'access', items: [unit('c-clients', 'clients', 'Clients', 'unknown', { sub: 'your client' })] },
-      { id: 'access', title: 'Access', plane: 'access', items: access },
+      { id: 'gate', title: 'Gateways', plane: 'access', items: gate },
+      { id: 'access', title: 'Login nodes', plane: 'access', items: logins },
       { id: 'control', title: 'Slurm control', plane: 'control', items: control },
       { id: 'cpu', title: 'CPU nodes', plane: 'data', items: by.cpu },
       { id: 'gpu', title: 'GPU nodes', plane: 'data', items: by.gpu },
@@ -51,26 +54,48 @@ export function describeTopology(cl) {
   };
 }
 
-const cols = z => Math.max(1, Math.min(z.id === 'cpu' || z.id === 'k8s' ? 4 : z.id === 'gpu' ? 3 : z.id === 'mgmt' ? 3 : 2, z.items.length));
+// The map reads left to right the way a request travels (issue 1055): Clients, then the way in (Access), then the controllers, then the nodes, with
+// the services in a band underneath. Columns and channels are kept free between the zones so the connections run in their own lanes and never
+// cross a unit (toporoute.js routes them). `opts.lanes` is how many lanes each channel needs (from laneDemand); `opts.orient` 'v' stacks every zone
+// in one column for a phone, with one spine of lanes on the left.
+const MAXC = { clients: 1, gate: 1, access: 1, control: 1, kctl: 1, cpu: 4, gpu: 4, k8s: 4, mgmt: 4, mon: 3 };
+const NARROW = 330;  // the content width of the phone layout, in map units
 
-// Zones flow left to right and wrap at maxW; a row is as tall as its tallest zone. Returns the box and every zone and unit with its position.
-export function layout(model, style = 'card') {
-  const { w, h, pad, gap, title, zoneGap, maxW } = { ...TILE, ...STYLES[styleOf(style)] };
-  const sized = model.zones.map(z => { const c = cols(z), r = Math.ceil(z.items.length / c); return { z, c, W: pad * 2 + c * w + (c - 1) * gap, H: title + pad * 2 + r * h + (r - 1) * gap }; });
-  const rows = []; let cur = [], used = 0;
-  for (const s of sized) { if (cur.length && used + s.W > maxW) { rows.push(cur); cur = []; used = 0; } cur.push(s); used += s.W + zoneGap; }
-  if (cur.length) rows.push(cur);
-  const zones = [], units = []; let y = 0, width = 0;
-  for (const row of rows) {
-    let x = 0; const rh = Math.max(...row.map(s => s.H));
-    for (const s of row) {
-      zones.push({ id: s.z.id, title: s.z.title, plane: s.z.plane, x, y, w: s.W, h: rh, count: s.z.items.length });
-      s.z.items.forEach((it, i) => units.push({ ...it, plane: s.z.plane, zone: s.z.id, x: x + pad + (i % s.c) * (w + gap), y: y + title + pad + Math.floor(i / s.c) * (h + gap), w, h }));
-      x += s.W + zoneGap;
-    }
-    width = Math.max(width, x - zoneGap); y += rh + zoneGap;
+export function layout(model, style = 'card', opts = {}) {
+  const { w, h, pad, gap, title, zoneGap } = { ...TILE, ...STYLES[styleOf(style)] };
+  const lanes = opts.lanes || {}, v = opts.orient === 'v', fit = Math.max(1, Math.floor((NARROW - 2 * pad + gap) / (w + gap)));
+  const size = (z, c) => { const r = Math.ceil(z.items.length / c); return { W: pad * 2 + c * w + (c - 1) * gap, H: title + pad * 2 + r * h + (r - 1) * gap }; };
+  const ncols = z => Math.max(1, Math.min(v ? fit : MAXC[z.id] || 3, z.items.length));
+  const zones = [], units = [];
+  const place = (z, x, y, zw, zh, col, foot = false) => {  // foot: the title goes under the units (the services band, whose links drop in from above)
+    const c = ncols(z);
+    zones.push({ id: z.id, title: z.title, plane: z.plane, x, y, w: zw, h: zh, count: z.items.length, col, foot });
+    z.items.forEach((it, i) => units.push({ ...it, plane: z.plane, zone: z.id, col, x: x + pad + (i % c) * (w + gap), y: y + (foot ? 0 : title) + pad + Math.floor(i / c) * (h + gap), w, h }));
+  };
+  const by = Object.fromEntries(model.zones.map(z => [z.id, z]));
+  if (v) {  // the phone: one column, a spine of lanes on its left
+    const spine = lanes.spine ? 14 + lanes.spine * LANE : 6, zw = Math.max(...model.zones.map(z => size(z, ncols(z)).W), 1);
+    let y = 0;
+    for (const z of model.zones) { const s = size(z, ncols(z)); place(z, spine, y, zw, s.H, 0); y += s.H + zoneGap; }
+    return { orient: 'v', w: spine + zw, h: Math.max(y - zoneGap, 1), zones, units, spine: { x: 0, w: spine }, cols: [{ x: spine, w: zw }], gut: [], top: { y: 0, h: 0 }, bot: { y: 0, h: 0 } };
   }
-  return { w: Math.max(width, 1), h: Math.max(y - zoneGap, 1), zones, units };
+  const cols = COLUMNS.map(ids => ids.filter(id => by[id])).filter(ids => ids.length);
+  const gl = lanes.g || [], topH = lanes.top ? 12 + lanes.top * LANE : 0;
+  const cw = cols.map(ids => Math.max(...ids.map(id => size(by[id], ncols(by[id])).W)));
+  const gw = cols.map((_, i) => 28 + Math.max(0, (gl[i] || 0) - 1) * LANE);
+  const cx = []; cols.forEach((_, i) => cx.push(i ? cx[i - 1] + cw[i - 1] + gw[i - 1] : 0));
+  const colH = cols.map(ids => ids.reduce((s, id) => s + size(by[id], ncols(by[id])).H, 0) + (ids.length - 1) * zoneGap);
+  const bandH = Math.max(0, ...colH);
+  cols.forEach((ids, i) => {
+    let y = topH + (ids[0] === 'clients' ? Math.max(0, (bandH - colH[i]) / 2) : 0);  // the clients sit level with the middle of the map
+    for (const id of ids) { const s = size(by[id], ncols(by[id])); place(by[id], cx[i], y, cw[i], s.H, i); y += s.H + zoneGap; }
+  });
+  const band = BAND.filter(id => by[id]), botY = topH + bandH, botH = band.length ? 24 + (lanes.bot || 0) * LANE : 0;
+  let bx = cols.length > 1 ? cx[1] : 0, bh = 0;
+  for (const id of band) { const s = size(by[id], ncols(by[id])); place(by[id], bx, botY + botH, s.W, s.H, 'B', true); bx += s.W + zoneGap; bh = Math.max(bh, s.H); }
+  const width = Math.max(cols.length ? cx[cols.length - 1] + cw[cols.length - 1] : 1, bx - zoneGap);
+  return { orient: 'h', w: Math.max(width, 1), h: Math.max(botY + botH + bh, 1), zones, units, cols: cols.map((ids, i) => ({ x: cx[i], w: cw[i], ids })),
+    gut: cols.map((_, i) => ({ x: cx[i] + cw[i], w: gw[i] })), top: { y: 0, h: topH }, bot: { y: botY, h: botH } };
 }
 
 // What the cluster is made of, as one string: the 3D scene is built once from it, so it is rebuilt when this changes (nodes added or removed,
@@ -81,37 +106,23 @@ export function topoSig(cl) {
   return [nodes.map(n => `${n.name}:${n.kind}`).sort().join(','), Object.keys(c.services || {}).sort().join(','), (c.logins || []).map(l => `${l.name}:${l.mode}`).join(',')].join('|');
 }
 
-// The connections drawn between units (issue 1055), from the page's own graph (webui/graph.py): an edge is `measured` only when something counts it,
-// every other one is declared wiring. A graph entity is mapped to the unit that stands for it; the node groups map to their zone. Lines run from
-// box edge to box edge, so each ends at the tile (or zone) it joins.
-const PLANE_C = { access: 'access', management: 'management', telemetry: 'monitoring', tickets: 'management', faults: 'control' };
-function unitFor(id, plan) {
-  const direct = { clients: 'c-clients', controller: 'a-ctld', 'k8s-api': 'a-apisrv', teleport: 'a-teleport', jump: 'a-jump' }[id];
-  const u = plan.units.find(x => x.id === (direct || 'a-' + id) || x.id === 's-' + id);
-  if (u) return u;
-  const z = plan.zones.find(x => x.id === (id === 'nodes' ? 'cpu' : id === 'k8s-nodes' ? 'k8s' : '')) || (id === 'nodes' ? plan.zones.find(x => x.id === 'gpu') : null);
-  return z ? { id: 'z-' + z.id, x: z.x, y: z.y, w: z.w, h: z.h } : null;
-}
-function onBox(b, tx, ty) {  // where the line from the centre of box b toward (tx, ty) leaves it
-  const cx = b.x + b.w / 2, cy = b.y + b.h / 2, dx = tx - cx, dy = ty - cy;
-  if (!dx && !dy) return [cx, cy];
-  const k = Math.min(dx ? (b.w / 2) / Math.abs(dx) : Infinity, dy ? (b.h / 2) / Math.abs(dy) : Infinity);
-  return [cx + dx * k, cy + dy * k];
-}
-export function edgesOf(graph, plan) {
-  const seen = new Set(), out = [];
-  for (const e of (graph && graph.edges) || []) {
-    const a = unitFor(e.from, plan), b = unitFor(e.to, plan);
-    if (!a || !b || a.id === b.id || e.plane === 'faults') continue;
-    const key = a.id + '>' + b.id + ':' + e.kind;
-    if (seen.has(key)) continue; seen.add(key);
-    const [x1, y1] = onBox(a, b.x + b.w / 2, b.y + b.h / 2), [x2, y2] = onBox(b, a.x + a.w / 2, a.y + a.h / 2);
-    out.push({ id: e.id, from: e.from, to: e.to, a: a.id, b: b.id, kind: e.kind, plane: PLANE_C[e.plane] || 'control', measured: !!e.measured, x1, y1, x2, y2 });
-  }
-  return out;
+// The connections drawn between units (issue 1055), routed in lanes between the zones (toporoute.js). An edge is `measured` only when something
+// counts it, every other one is declared wiring.
+export function edgesOf(graph, plan) { return routeEdges(logicalEdges(graph, plan), plan); }
+
+// The map in one call: the plan, laid out with room for the lanes its connections need, and the routed connections.
+// `memo` (optional, kept by the caller) skips routing again when neither the connections nor the geometry changed (a state change is not a move).
+export function mapOf(cl, graph, style, orient = 'h', memo = null) {
+  const model = describeTopology(cl), logical = logicalEdges(graph, model);
+  const plan = layout(model, style, { orient, lanes: laneDemand(logical, model, orient) });
+  const key = memo && orient + '|' + plan.units.map(u => `${u.id}@${u.x},${u.y}`).join(';') + '|' + logical.map(e => `${e.key}:${e.measured}`).join(';');
+  if (memo && memo.key === key) return { plan, edges: memo.edges };
+  const edges = routeEdges(logical, plan);
+  if (memo) { memo.key = key; memo.edges = edges; }
+  return { plan, edges };
 }
 
-export function planOf(cl, style) { return layout(describeTopology(cl), style); }
+export function planOf(cl, style, orient) { return layout(describeTopology(cl), style, { orient }); }
 
 // Counts of units by state, for the plan's own summary line.
 export function tally(units) { const t = { ok: 0, warn: 0, fault: 0, down: 0, unknown: 0 }; for (const u of units) t[u.state] = (t[u.state] || 0) + 1; return t; }

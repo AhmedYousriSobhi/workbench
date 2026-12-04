@@ -128,17 +128,34 @@ Opened without the web UI (the file on its own), it says **SAMPLE** and runs on 
 
 A flat map of the same cluster, for when 3D is hard to run or control. It needs no WebGL.
 
-- Zones (Access, Slurm control, CPU nodes, GPU nodes, Kubernetes, Management, Monitoring) are laid out from the parts that exist.
+- The map reads left to right the way a request travels: Clients, Gateways (Teleport, jump host), Login nodes, the controllers (Slurm, then Kubernetes), then the node zones. The services (Management, Monitoring) sit in a band underneath.
+- Only the parts that exist are drawn. Under 700 px wide the zones stack in one column.
 - Each unit is a tile whose state is shown by a mark and a word, not colour alone.
 - Click a unit for its panel on the right: what it is and its state.
 - For a node the panel adds temperature, GPUs, the **Break it** and **Fix it** buttons (the same actions as the list) and **Open in the list**.
 - Escape closes the panel, and every tile is a button you can reach with the keyboard.
 - **Units** in the map's bar picks how a unit is drawn: **Badges** (an icon for what it is, the default), **Cards** (name and state words) or **Compact** (for a large cluster).
 - Items that need you are listed above the map, each with a **Show** button that selects the node on the map.
-- Lines join the units: a solid line is a connection something counts (a mock's request counter, a login node's key logins), a dashed one is declared wiring. A line that carried requests in the last 10 seconds lights up and its dashes move. Select a unit to bring its lines forward and list them in its panel.
 - **Run a test** opens Test run, and **Cluster architecture** opens the sheet where you change what the cluster is made of. The 3D view's top bar has the same **Architecture** button.
 
 ![Topology, the 2D map with a GPU node selected and its panel](img/web-topology-2d-light.png)
+
+#### Connections and traffic
+
+Every connection of the cluster runs in its own lane between the zones, so lines never cross a unit or sit on top of each other. The colour is the plane (Access, Management, Monitoring), named in the legend, and the arrow points the way requests go.
+
+- **Solid** means something counts it: a mock's request counter, a login node's or the jump host's key logins, Teleport's connections.
+- **Dashed** means declared wiring: how the parts are joined. Nothing counts it, so it never shows traffic.
+- The clients reach the services on one trunk per plane, under the map, that branches down to each service.
+- A request rides its line as a small labelled packet (`Redfish ×3`, `ssh`, `ssh -J`). A failed answer is a red packet marked ✗.
+- A line that carried requests in the last 10 seconds thickens, its core flows, and a badge on it gives the count (errors as `2✗`). Errors or an answer slower than 1.5 s turn it red.
+- A fault you inject rings the unit it lands on.
+- Hover a line to see what it is: its two ends, what it carries, the plane, measured or declared, and its count. Click it for the same as a card with buttons to its two ends.
+- Select a unit to light its whole way: every link from the clients to it and every link from it onwards. The rest steps back. Its panel lists its links; hover or focus one to find it on the map.
+- The chips above the map (**All links**, **Access**, **Management**, **Monitoring**) show one plane and step the others back. **Legend** hides or shows the key.
+- With reduced motion set, packets and flowing cores stay still; the counts and colours still update.
+
+![Topology, the 2D map: connections in lanes, measured and declared, live packets and counts](img/web-topology-links-light.png)
 
 ### The list view
 

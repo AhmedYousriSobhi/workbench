@@ -36,10 +36,13 @@ test('every unit sits inside its zone and no two units overlap', () => {
   for (const u of p.units) { const q = z[u.zone]; assert.ok(u.x >= q.x && u.y >= q.y && u.x + u.w <= q.x + q.w && u.y + u.h <= q.y + q.h, u.id); assert.ok(u.x + u.w <= p.w && u.y + u.h <= p.h, u.id); }
   for (const a of p.units) for (const b of p.units) if (a !== b) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${a.id} overlaps ${b.id}`);
 });
-test('a wide cluster wraps into rows instead of one long line', () => {
+test('the map reads left to right and the phone layout stacks every zone in one narrow column (issue 1055)', () => {
   const big = { ...slurm, nodes: [...slurm.nodes, node('kcn001', 'k8s')], services: { ...slurm.services, teleport: true, jump: true, 'k8s-api': true, 'jira-mock': true } };
-  const p = planOf(big);
-  assert.ok(p.w <= 1040 + 1 && new Set(p.zones.map(z => z.y)).size > 1);
+  const h = planOf(big), v = planOf(big, 'badge', 'v'), x = id => h.zones.find(z => z.id === id).x;
+  assert.ok(x('clients') < x('gate') && x('gate') < x('access') && x('access') < x('control') && x('control') < x('cpu'));
+  assert.equal(x('kctl'), x('control')); assert.equal(x('k8s'), x('cpu'));  // Kubernetes control under Slurm control, its nodes under the GPU nodes
+  assert.equal(new Set(v.zones.map(z => z.x)).size, 1); assert.ok(v.w <= 400, `phone width ${v.w}`);
+  for (const p of [h, v]) for (const a of p.units) for (const b of p.units) if (a !== b) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${a.id}/${b.id}`);
 });
 test('layout differs by architecture and states are tallied', () => {
   assert.notDeepEqual(planOf(slurm).zones.map(z => [z.id, z.x, z.y]), planOf({ ...slurm, nodes: [node('kcn001', 'k8s')] }).zones.map(z => [z.id, z.x, z.y]));
@@ -84,9 +87,9 @@ test('connections: the graph edges are drawn between the units that stand for th
     { id: 'e', from: 'clients', to: 'k8s-api', plane: 'management', kind: 'api', measured: false },
   ] };
   const p = planOf(cl), es = edgesOf(graph, p);
-  assert.deepEqual(es.map(e => e.id).sort(), ['a', 'b', 'c']);  // the fault injector is not a connection, and k8s-api is not in this cluster
+  assert.deepEqual([...new Set(es.map(e => e.id))].sort(), ['a', 'b', 'c']);  // the fault injector is not a connection, and k8s-api is not in this cluster
   assert.equal(es.find(e => e.id === 'a').measured, true); assert.equal(es.find(e => e.id === 'b').measured, false);
-  assert.equal(es.find(e => e.id === 'a').b, 's-bmc-farm'); assert.equal(es.find(e => e.id === 'c').b, 'z-cpu');
-  for (const e of es) for (const v of [e.x1, e.y1, e.x2, e.y2]) assert.ok(Number.isFinite(v));
+  assert.equal(es.find(e => e.id === 'a').b, 's-bmc-farm'); assert.deepEqual(es.filter(e => e.id === 'c').map(e => e.b).sort(), ['z-cpu', 'z-gpu']);  // the Slurm nodes are both node zones
+  for (const e of es) for (const pt of e.pts) assert.ok(pt.every(Number.isFinite));
   assert.deepEqual(edgesOf(null, p), []);
 });
