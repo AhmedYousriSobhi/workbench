@@ -222,3 +222,11 @@ def test_2d_zoom_pan_lod_breadcrumb_minimap_timeline_and_deep_3d_are_wired():
     for sym in ("fitView(", "zoomAt(", "panBy(", "centerOn(", "lodOf(", "breadcrumbOf(", "minimapRect(", "timelineTicks(", "onDeep3d"):
         assert sym in tp, sym
     assert "onDeep3d(" in m3d and "onZoomOutTo2d:" in m3d and "onZoomOutTo2d()" in app
+
+
+def test_3d_cables_keep_core_clear_of_jacket_and_space_service_bus():
+    """Issue 1074: keep fibre core clear of rubber tube, smooth dashed alpha, and non-overlapping SV bus lanes."""
+    app = (M3D / "app.js").read_text()
+    assert "y=.055" in app and "roundedPath(pts,.7,.145)" in app
+    assert "alphaTest" not in app and "depthWrite:false" in app
+    assert "svZ0=Math.max(5,7.2+DZ)" in app and "svZs=" in app

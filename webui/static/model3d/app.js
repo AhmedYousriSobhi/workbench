@@ -366,21 +366,21 @@ function paintClients(){CT++;const tot=sum(SV.map(s=>sum(s.b)));if(CT===1)PH.fil
   S.t.needsUpdate=true}}
 SI(paintClients,330);
 /* ---------- cables: dark rubber with a lit fibre core; pulses with short trails ---------- */
-function roundedPath(pts,r=.7,y=.09){const P=pts.map(([x,z])=>new THREE.Vector3(x,y,z)),path=new THREE.CurvePath();let cur=P[0].clone();
+function roundedPath(pts,r=.7,y=.055){const P=pts.map(([x,z])=>new THREE.Vector3(x,y,z)),path=new THREE.CurvePath();let cur=P[0].clone();
  for(let i=1;i<P.length;i++){const a=P[i];if(i===P.length-1){path.add(new THREE.LineCurve3(cur,a));break}
   const b=P[i+1],din=a.clone().sub(P[i-1]).normalize(),dout=b.clone().sub(a).normalize(),rr=Math.min(r,a.distanceTo(P[i-1])/2,a.distanceTo(b)/2);
   const p1=a.clone().addScaledVector(din,-rr),p2=a.clone().addScaledVector(dout,rr);if(cur.distanceTo(p1)>1e-4)path.add(new THREE.LineCurve3(cur,p1));path.add(new THREE.QuadraticBezierCurve3(p1,a.clone(),p2));cur=p2}return path}
 const EDGE={};
 /* measured or declared (issue 1055): with the page's feed, a cable whose graph edge nothing counts is declared wiring. Its core is dashed and dim
    and it never glows with traffic, the same words as the 2D map's dashed lines; a measured cable keeps its lit core. */
-const STRIPE=canvasTex(32,4,(g,w)=>{g.fillStyle='white';g.fillRect(0,0,w*.55,4)},false);STRIPE.wrapS=THREE.RepeatWrapping;
+const STRIPE=canvasTex(64,4,(g,w)=>{g.fillStyle='white';g.fillRect(0,0,w*.6,4)},false);STRIPE.wrapS=THREE.RepeatWrapping;
 const DECL=id=>!!(LIVEDATA&&FEED&&FEED.measured&&!FEED.measured(id));
 function cable(id,pl,pts){const path=roundedPath(pts),len=path.getLength(),seg=Math.max(10,Math.round(len*7)),decl=DECL(id);
- const rub=new THREE.Mesh(new THREE.TubeGeometry(path,seg,.085,10,false),MAT.rubber);rub.castShadow=rub.receiveShadow=true;scene.add(rub);
- let map=null;if(decl){map=STRIPE.clone();map.repeat.set(Math.max(2,Math.round(len*1.8)),1);map.needsUpdate=true}
- const fpath=roundedPath(pts,.7,.17),m=new THREE.MeshBasicMaterial({color:new THREE.Color(HEX[pl]).multiplyScalar(.55),toneMapped:false,...(decl?{map,transparent:true,alphaTest:.5}:{})});
- const fib=new THREE.Mesh(new THREE.TubeGeometry(fpath,seg,.022,6,false),m);scene.add(fib);
- const gm=new THREE.MeshBasicMaterial({color:new THREE.Color(HEX[pl]),transparent:true,opacity:0,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending});const sleeve=new THREE.Mesh(new THREE.TubeGeometry(fpath,seg,.1,8,false),gm);sleeve.raycast=()=>{};scene.add(sleeve);
+ const rub=new THREE.Mesh(new THREE.TubeGeometry(path,seg,.048,8,false),MAT.rubber);rub.castShadow=rub.receiveShadow=true;scene.add(rub);
+ let map=null;if(decl){map=STRIPE.clone();map.repeat.set(Math.max(2,Math.round(len*.9)),1);map.needsUpdate=true}
+ const fpath=roundedPath(pts,.7,.145),m=new THREE.MeshBasicMaterial({color:new THREE.Color(HEX[pl]).multiplyScalar(.55),toneMapped:false,...(decl?{map,transparent:true,depthWrite:false}:{})});
+ const fib=new THREE.Mesh(new THREE.TubeGeometry(fpath,seg,.032,6,false),m);scene.add(fib);
+ const gm=new THREE.MeshBasicMaterial({color:new THREE.Color(HEX[pl]),transparent:true,opacity:0,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending});const sleeve=new THREE.Mesh(new THREE.TubeGeometry(fpath,seg,.075,8,false),gm);sleeve.raycast=()=>{};scene.add(sleeve);
  EDGE[id]={path:fpath,len,pl,m,base:decl?.4:.55,hot:0,gm,sleeve,rate:0,err:0,decl,dim:false}}
 if(HAS.teleport)cable('c-tp','access',[[-15.1,-3.5],[-12,-3.5]]);
 cable('login-ctld','control',LOGINS.length>1?[[-10.6,-7.9],[-10.6,-8.5],[-4.4,-8.5],[-4.4,-7.9]]:[[-9.3,-7],[-4.9,-7]]);
@@ -391,7 +391,8 @@ LOGINS.forEach((lg,i)=>{const p=LPOS[i];
  ['ctld-dbd','control',[[-3.8,-5.9],[-3.8,-4.3]]],['ctld-cpu','control',[[-2.7,-7.4],[2,-7.4]]],
  ['ctld-gpu','control',[[-3.8,-8.1],[-3.8,-9.6],[GX,-9.6],[GX,-8.4]]],['jump-cpu','access',[[-9.6,.35],[3.8,.35],[3.8,-5.6]]],['kube-api','k8s',[[-9.3,KZ],[-5,KZ]]],['api-k8s','k8s',[[-2.6,KZ],[.1,KZ]]]
 ].filter(([id])=>{const need={'c-jump':'jump','jump-cpu':'jump','c-kube':'k8s','kube-api':'k8s','api-k8s':'k8s','ctld-cpu':'cpu','ctld-gpu':'gpu'}[id];return(!need||HAS[need])&&!(id==='jump-cpu'&&!HAS.cpu)}).forEach(([id,pl,p])=>cable(id,pl,p));
-SV.forEach((s,i)=>cable('c-'+s.id,s.pl,[[-16.2+i*.14,4.95],[-16.2+i*.14,Math.max(5.2,7.5+DZ)+i*.1],[SVCX(i),Math.max(5.2,7.5+DZ)+i*.1],[SVCX(i),9+DZ]]));
+const svZ0=Math.max(5,7.2+DZ),svZs=Math.min(.18,(8.82+DZ-svZ0)/Math.max(1,SV.length-1));
+SV.forEach((s,i)=>{const bz=svZ0+i*svZs;cable('c-'+s.id,s.pl,[[-16.2+i*.14,4.95],[-16.2+i*.14,bz],[SVCX(i),bz],[SVCX(i),9+DZ]])});
 if(S.gpuexp&&S.prom){const gi=SV.indexOf(S.gpuexp),pi=SV.indexOf(S.prom);cable('prom-gpu','mon',[[SVCX(gi)+1.4,10.3+DZ],[SVCX(pi)-1.4,10.3+DZ]])}
 const PULSE=[],PGEO=new THREE.SphereGeometry(.13,14,10);
 function pulse(id,err=false,rev=false,dur=1100){const e=EDGE[id];if(!e||reduced)return;const c=err?HEX.bad:HEX[e.pl];
