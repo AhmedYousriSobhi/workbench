@@ -23,7 +23,7 @@ per-cgroup `memory.events` were never read, and `MemAvailable` ignored that zswa
 
 ## Consequences
 - The 2000 pages/s and 10 s defaults are starting values, argued and unit-tested, not tuned on a loaded host. Tune with `--thresholds`.
-- The signals file (`--signals-file`) can set `swap_out_rate` and `compressed_swap` to drive the ladder in tests.
+- The signals file (`--signals-file`) can set `swap_out_rate` and `compressed_swap` to drive the ladder in tests. A read that finds the file empty or half written keeps the last good reading (issue 1027: an in-place rewrite once raised out of the main loop and the governor exited mid-test); the live-test helper `signals()` replaces the file atomically.
 
 ## Issue 464: PSI trigger, pre-opened files, derived thresholds
 - **PSI trigger (G3).** Unless `--no-psi-trigger` (or a test signal source) is used, the governor registers `some 150000 2000000`

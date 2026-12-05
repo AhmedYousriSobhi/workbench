@@ -87,7 +87,15 @@ def release() -> None:
 
 
 def signals(path: Path, avail_gb: float = 8, some: float = 0, full: float = 0, swap: float = 0) -> None:
-    path.write_text(json.dumps({"mem_available": int(avail_gb * GB), "psi_some": some, "psi_full": full, "swap_out_rate": swap}))
+    """Replaces the file atomically: the governor reads it every 0.2 s and must never see it empty or half written (issue 1027)."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps({"mem_available": int(avail_gb * GB), "psi_some": some, "psi_full": full, "swap_out_rate": swap}))
+    os.replace(tmp, path)
+
+
+def governor_log(tmp: Path):
+    """The governor's stderr as a file: it logs a line per 0.2 s tick, and an undrained pipe fills (~64 KB, about 3 min) and blocks it."""
+    return (tmp / "governor.log").open("wb")
 
 
 def ask(sock: Path, req: dict) -> dict:
@@ -102,18 +110,21 @@ def start_governor(tmp: Path, *extra: str, env: dict | None = None, avail_gb: fl
     tmp.mkdir(parents=True, exist_ok=True)
     sig, sock = tmp / "sig.json", tmp / "gov.sock"
     signals(sig, avail_gb)
-    proc = subprocess.Popen(
-        [sys.executable, "-m", "governor", "--signals-file", str(sig), "--socket", str(sock),
-         "--interval", "0.2", *extra], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-        env={**os.environ, **(env or {})})
+    with governor_log(tmp) as log:
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "governor", "--signals-file", str(sig), "--socket", str(sock),
+             "--interval", "0.2", *extra], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=log,
+            env={**os.environ, **(env or {})})
+    proc.log_path = tmp / "governor.log"
     assert wait_for(sock.exists), "governor did not create its socket"
     return proc, sig, sock
 
 
 def stop_governor(proc) -> bytes:
+    """Stops it and returns what it logged."""
     proc.terminate()
-    _, err = proc.communicate(timeout=10)
-    return err
+    proc.wait(timeout=10)
+    return proc.log_path.read_bytes()
 
 
 def lab_run_state(sock: Path, timeout: float = 60) -> dict:

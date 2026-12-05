@@ -75,7 +75,7 @@ appear in `benchctl status` and the audit log. The one accepted exception is `sl
 python -m governor --dry-run --once      # sample once and log what it would do
 ```
 
-Use `--signals-file F.json` to drive the ladder from a file when tuning. The full flag list is in `python -m governor --help`.
+Use `--signals-file F.json` to drive the ladder from a file when tuning. Replace it in one step (write a temporary file, then `mv` it over); a half-written file keeps the last reading. The full flag list is in `python -m governor --help`.
 The design is in [the architecture](../architecture/05-governor.md) and what the code does today in
 [the governor as built](../architecture/11-governor-as-built.md).
 
