@@ -276,7 +276,7 @@ export function init() {
   try { sel.value = styleOf(localStorage.getItem('workbench-2dstyle') || 'badge'); } catch (e) { sel.value = 'badge'; }
   S.v2dStyle = sel.value;
   sel.onchange = () => { S.v2dStyle = sel.value; try { localStorage.setItem('workbench-2dstyle', sel.value); } catch (e) { /* not remembered */ } clearMapPackets(); paintMap2d(); };
-  let leg = true; try { leg = localStorage.getItem('workbench-2dlegend') !== '0'; } catch (e) { /* shown */ }
+  let leg = false; try { leg = localStorage.getItem('workbench-2dlegend') === '1'; } catch (e) { /* closed */ }
   setMapLegend(leg);
   $('t2d-leg').onclick = () => setMapLegend(!S.v2dLegend);
   $('t2d-run').onclick = () => import('./scenarios.js').then(m => m.scnOpen(true));
@@ -297,6 +297,11 @@ export function init() {
     if (b) { S.v2dSel = null; S.v2dLink = b.dataset.link; hover(null); paintMap2d(); $('t2d-x')?.focus(); }
     else if (p) { S.v2dLink = null; S.v2dSel = p.dataset.pick; paintMap2d(); }
   });
-  $('t2dwrap').addEventListener('keydown', e => { if (e.key === 'Escape' && (S.v2dSel || S.v2dLink)) { e.stopPropagation(); S.v2dSel = null; S.v2dLink = null; paintMap2d(); } });
+  $('t2dwrap').addEventListener('click', e => { if (S.v2dLegend && !e.target.closest('#t2dlegend, #t2d-leg')) setMapLegend(false); });
+  $('t2dwrap').addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (S.v2dSel || S.v2dLink) { e.stopPropagation(); S.v2dSel = null; S.v2dLink = null; paintMap2d(); }
+    else if (S.v2dLegend) { e.stopPropagation(); setMapLegend(false); $('t2d-leg')?.focus(); }
+  });
   let ro = orient; window.addEventListener('resize', () => { if (S.v2d && (narrow() ? 'v' : 'h') !== ro) { ro = narrow() ? 'v' : 'h'; clearMapPackets(); paintMap2d(); } });
 }

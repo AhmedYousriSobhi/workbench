@@ -37,6 +37,8 @@ Research (2026-12-04): browsers cap active WebGL contexts at about 8 to 16 and F
 
 15. **2D ↔ 3D floorplan spatial parity (issue 1060).** `COLUMNS` in `webui/static/js/toporoute.js` places `cpu` and `gpu` side-by-side (`[['clients'], ['gate'], ['access'], ['control', 'kctl'], ['cpu', 'k8s'], ['gpu']]`) with compact node-pool columns (`2` up to 4 nodes, `3` above) and `layout()` in `webui/static/js/topomodel.js` aligns `kctl` and `k8s` onto one horizontal Kubernetes band below Slurm and above the Services band, matching the 3D scene's top-down floorplan.
 
+16. **2D canvas breathing room (issue 1062).** `#t2dlegend` moves inside `.t2dbody` as a top-right floating popover closed by default (Escape or outside click dismisses it), leaving `.t2dlegrow` for plane chips alone, `.t2ddetail` floats as an overlay drawer on desktop (`>= 861px`) so opening a unit or link panel never shrinks `#t2dmap`, and `.t2dsvg` uses `max-height: calc(100vh - 195px)`.
+
 ## Consequences
 
 SPEC W-4, W-12, W-17c, W-19 and W-20 were rewritten with phase 2 (W-20 is retired). The scene still polls Slurm stats and traffic itself. Software-GL machines draw it slowly; a real GPU is fine.
