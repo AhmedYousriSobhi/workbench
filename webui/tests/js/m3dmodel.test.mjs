@@ -50,20 +50,32 @@ test('the view in force: 3D by default, the 2D map without WebGL or by choice, t
   assert.equal(prefOf('2d'), '2d');
 });
 
-test('the 2D map and the 3D scene translate a selected part both ways; parts without a twin are null (issue 1055)', async () => {
+test('the 2D map and the 3D scene translate a selected part both ways; parts without a twin are null (issues 1055, 1066)', async () => {
   const { to3d, from3d } = await import('../../static/js/m3dmodel.js');
-  for (const [a, b] of [['n-cn001', 'n-cn001'], ['a-ctld', 'ctld'], ['a-teleport', 'teleport'], ['a-apisrv', 'apisrv'], ['s-bmc-farm', 's-bmc'], ['s-gpu-exporter', 's-gpuexp']]) {
+  for (const [a, b] of [
+    ['n-cn001', 'n-cn001'], ['a-login', 'login'], ['a-login2', 'login2'], ['a-login3', 'login3'],
+    ['a-ctld', 'ctld'], ['a-teleport', 'teleport'], ['a-apisrv', 'apisrv'],
+    ['s-bmc-farm', 's-bmc'], ['s-gpu-exporter', 's-gpuexp'], ['s-jira-real', 's-jirareal'],
+    ['s-dcgm-exporter', 's-dcgm'], ['s-real-gpu', 's-realgpu'],
+  ]) {
     assert.equal(to3d(a), b); assert.equal(from3d(b), a);
   }
-  assert.equal(to3d('a-login3'), 'login'); assert.equal(from3d('login'), 'a-login');  // the scene has one login node
   assert.equal(to3d('c-clients'), null); assert.equal(to3d(null), null); assert.equal(from3d('pool-cpu'), null); assert.equal(from3d('s-prom'), null);
 });
 
-test('a 3D cable is measured only when its graph edge is; the scene own control wiring is declared (issue 1055)', async () => {
+test('a 3D cable is measured only when its graph edge is; dynamic login and optional service cables map 1:1 (issues 1055, 1066)', async () => {
   const { cableOf, measuredCables, SCENE_TRAFFIC } = await import('../../static/js/m3dmodel.js');
-  const graph = { edges: [{ id: 'clients>login:ssh', measured: true }, { id: 'teleport>login:teleport', measured: false }, { id: 'clients>jira-real:api', measured: false }, { id: 'clients>bmc-farm:api', measured: true }] };
-  assert.deepEqual([...measuredCables(graph)].sort(), ['c-bmc', 'c-login']);
-  assert.equal(cableOf('teleport>login:teleport'), 'tp-login'); assert.equal(cableOf('login>nodes:jump'), null);
+  const graph = { edges: [
+    { id: 'clients>login:ssh', measured: true }, { id: 'clients>login3:ssh', measured: true },
+    { id: 'teleport>login2:teleport', measured: false }, { id: 'clients>jira-real:api', measured: false },
+    { id: 'clients>bmc-farm:api', measured: true }, { id: 'clients>dcgm-exporter:api', measured: true },
+  ] };
+  assert.deepEqual([...measuredCables(graph)].sort(), ['c-bmc', 'c-dcgm', 'c-login', 'c-login3']);
+  assert.equal(cableOf('teleport>login:teleport'), 'tp-login');
+  assert.equal(cableOf('teleport>login2:teleport'), 'tp-login2');
+  assert.equal(cableOf('clients>login3:ssh'), 'c-login3');
+  assert.equal(cableOf('clients>real-gpu:api'), 'c-realgpu');
+  assert.equal(cableOf('login>nodes:jump'), null);
   assert.ok(SCENE_TRAFFIC.has('c-bmc') && !SCENE_TRAFFIC.has('c-login'));
   assert.equal(measuredCables(null).size, 0);
 });
@@ -127,4 +139,33 @@ test('3D theme polarity, default look, dock collapse, and dynamic homeBox (issue
   ]);
   assert.ok((slurmOnly.max[2] - slurmOnly.min[2]) < (full.max[2] - full.min[2]));
   assert.ok(slurmOnly.max[2] < 12);
+});
+
+test('serviceFilter and loginPositions keep 1:1 entity parity with 2D (issue 1066)', async () => {
+  const { serviceFilter, loginPositions } = await import('../../static/js/m3dmodel.js');
+  const all = [
+    { id: 'slurmrestd' },
+    { id: 'bmc', svk: 'bmc-farm' },
+    { id: 'jirareal', svk: 'jira-real', liveOnly: 1 },
+    { id: 'dcgm', svk: 'dcgm-exporter', liveOnly: 1 },
+    { id: 'prom', monStack: 1 },
+  ];
+  assert.deepEqual(serviceFilter(all, null).map(s => s.id), ['slurmrestd', 'bmc', 'prom']);
+  assert.deepEqual(serviceFilter(all, { services: { 'bmc-farm': true } }).map(s => s.id), ['bmc']);
+  assert.deepEqual(serviceFilter(all, { services: { 'bmc-farm': true, 'jira-real': true, 'dcgm-exporter': false }, alerts: [] }).map(s => s.id), ['bmc', 'jirareal', 'dcgm', 'prom']);
+
+  const p1 = loginPositions(1);
+  assert.equal(p1.length, 1);
+  assert.deepEqual(p1[0], { x: -10.6, z: -7, scale: 1 });
+  const p3 = loginPositions(3);
+  assert.equal(p3.length, 3);
+  assert.ok(p3.every(p => p.scale === 1 && p.x < -5.2 && p.x > -14));
+  const p8 = loginPositions(8);
+  assert.equal(p8.length, 8);
+  for (let i = 0; i < p8.length; i++) {
+    assert.ok(p8[i].x <= -6.1 && p8[i].z <= -1.0, `login ${i} stayed clear of ctld/dbd/jump`);
+    for (let j = i + 1; j < p8.length; j++) {
+      assert.ok(Math.hypot(p8[i].x - p8[j].x, p8[i].z - p8[j].z) >= 1.9, `logins ${i} and ${j} do not overlap`);
+    }
+  }
 });

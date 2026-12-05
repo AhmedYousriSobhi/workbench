@@ -93,7 +93,7 @@ The **Topology** tab is the cluster itself. It opens on the **3D** view when the
 - The three layouts are one tool. A part you choose in one stays chosen in the others: switch from the map to 3D and the scene flies to it; choose a part in the scene and the map has it selected; a node chosen on the map opens in the list. The plane chips and a chosen link carry into 3D too.
 - Going from the map to 3D, the map stays pinned while the scene loads top-down, cross-fades in, and tilts to the 3D view; going back, the scene tilts up to flat top-down before handing back to the 2D map. With reduced motion set, it switches immediately.
 - The scene uses the map's words for links: a lit cable core is measured, a dashed, dim one is declared and never carries traffic. Its top bar counts them (`━ 10 measured · ┅ 12 declared · 3 busy`), and key logins and Teleport connections the counters see pulse their cables.
-- Only the parts your cluster has are drawn. Without Kubernetes there is no Kubernetes rack, `kubectl` or API server; Teleport and the jump host appear only when built.
+- Only the parts your cluster has are drawn. Without Kubernetes there is no Kubernetes rack, `kubectl` or API server; Teleport, the jump host, optional services (`Jira real`, `DCGM exporter`, `Real GPU`) and multiple login nodes appear whenever built, and the standalone `/3d` view keeps full sample mode.
 
 ![Topology, the 3D view: the cluster as a model with its health and traffic panels, the Test run dock and a timeline](img/web-topology-3d-light.png)
 

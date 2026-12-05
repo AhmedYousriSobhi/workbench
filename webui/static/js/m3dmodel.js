@@ -23,21 +23,32 @@ export function frameWanted(on, tab) { return !!on && tab === 'nodes'; }
 // The page's left navigation: an icon rail while the 3D Topology view needs the width, open elsewhere; a pinned choice ('rail' or 'open') wins.
 export function navMode(pref, tab, on3d)  /* on3d: a map (3D or 2D) is the view */ { return pref === 'rail' || pref === 'open' ? pref : (tab === 'nodes' && on3d ? 'rail' : 'open'); }
 
-// The 2D map and the 3D scene name their parts differently (issue 1055): the map's unit ids (topomodel.js) and the scene's object ids
-// (model3d/app.js). The selection is kept in the map's ids (S.v2dSel) and translated, so switching layouts keeps the same part chosen.
-// The scene has one login node: every login unit stands for it. A part with no twin (the clients, the scene's Prometheus) maps to null.
+// The 2D map and the 3D scene name their parts differently (issue 1055, 1066): the map's unit ids (topomodel.js) and the scene's object ids
+// (model3d/app.js). The selection is kept in the map's ids (S.v2dSel) and translated 1:1 (including multi-login nodes), so switching layouts keeps the same part chosen.
 const TO3D = { 'a-ctld': 'ctld', 'a-dbd': 'dbd', 'a-teleport': 'teleport', 'a-jump': 'jump', 'a-kubectl': 'kubectl', 'a-apisrv': 'apisrv',
-  's-bmc-farm': 's-bmc', 's-bcm-mock': 's-bcm', 's-jira-mock': 's-jira', 's-gpu-exporter': 's-gpuexp' };
-export function to3d(id) { if (!id) return null; if (id.startsWith('n-')) return id; if (id.startsWith('a-login')) return 'login'; return TO3D[id] || null; }
-export function from3d(id) { if (!id) return null; if (id.startsWith('n-')) return id; if (id === 'login') return 'a-login'; return Object.keys(TO3D).find(k => TO3D[k] === id) || null; }
+  's-bmc-farm': 's-bmc', 's-bcm-mock': 's-bcm', 's-jira-mock': 's-jira', 's-jira-real': 's-jirareal',
+  's-gpu-exporter': 's-gpuexp', 's-dcgm-exporter': 's-dcgm', 's-real-gpu': 's-realgpu' };
+export function to3d(id) { if (!id) return null; if (id.startsWith('n-')) return id; if (/^a-login\d*$/.test(id)) return id.slice(2); return TO3D[id] || null; }
+export function from3d(id) { if (!id) return null; if (id.startsWith('n-')) return id; if (/^login\d*$/.test(id)) return 'a-' + id; return Object.keys(TO3D).find(k => TO3D[k] === id) || null; }
 
 // The scene's cable for a graph edge, where it draws one (webui/graph.py ids). Its own Slurm and Kubernetes control wiring and Prometheus's
 // scrape have no graph edge: they are declared, never traffic.
-const CABLE = { 'clients>login:ssh': 'c-login', 'clients>teleport:api': 'c-tp', 'clients>jump:ssh': 'c-jump', 'teleport>login:teleport': 'tp-login',
-  'clients>bmc-farm:api': 'c-bmc', 'clients>bcm-mock:api': 'c-bcm', 'clients>jira-mock:api': 'c-jira', 'clients>gpu-exporter:api': 'c-gpuexp' };
-export const cableOf = id => CABLE[id] || null;
+const CABLE = { 'clients>teleport:api': 'c-tp', 'clients>jump:ssh': 'c-jump',
+  'clients>bmc-farm:api': 'c-bmc', 'clients>bcm-mock:api': 'c-bcm', 'clients>jira-mock:api': 'c-jira', 'clients>jira-real:api': 'c-jirareal',
+  'clients>gpu-exporter:api': 'c-gpuexp', 'clients>dcgm-exporter:api': 'c-dcgm', 'clients>real-gpu:api': 'c-realgpu' };
+export function cableOf(id) {
+  if (CABLE[id]) return CABLE[id];
+  const s = /^clients>(login\d*):ssh$/.exec(id || '');
+  if (s) return 'c-' + s[1];
+  const t = /^teleport>(login\d*):teleport$/.exec(id || '');
+  return t ? 'tp-' + t[1] : null;
+}
 // The cables whose twin edge is measured in this cluster's graph: the scene draws those with a lit core, every other one dashed and dim.
-export function measuredCables(graph) { return new Set(((graph && graph.edges) || []).filter(e => e.measured && CABLE[e.id]).map(e => CABLE[e.id])); }
+export function measuredCables(graph) {
+  const s = new Set();
+  for (const e of ((graph && graph.edges) || [])) { const c = e.measured && cableOf(e.id); if (c) s.add(c); }
+  return s;
+}
 // The scene's cables already pulse from its own /api/traffic poll for these: the page's flow feed must not pulse them twice.
 export const SCENE_TRAFFIC = new Set(['c-bmc', 'c-bcm', 'c-jira']);
 // The map's planes in the scene's words.
@@ -97,4 +108,27 @@ export function computeHomeBox(boxes, pad = { x: 1.0, z: 1.3, maxY: 2.4, minSpan
   if (maxX - minX < msx) { const cx = (minX + maxX) / 2; minX = cx - msx / 2; maxX = cx + msx / 2; }
   if (maxZ - minZ < msz) { const cz = (minZ + maxZ) / 2; minZ = cz - msz / 2; maxZ = cz + msz / 2; }
   return { min: [minX, 0, minZ], max: [maxX, maxY, maxZ] };
+}
+
+// 1:1 entity parity between 2D and 3D (issue 1066): built services only in live mode, and coordinates for multiple login nodes.
+export function serviceFilter(allSvcs, liveData) {
+  if (!liveData) return allSvcs.filter(s => !s.liveOnly);
+  const sv = liveData.services || {}, hasMon = Array.isArray(liveData.alerts);
+  return allSvcs.filter(s => (s.svk && s.svk in sv) || (s.monStack && hasMon));
+}
+
+export function loginPositions(count) {
+  const n = Math.max(1, Number(count) || 1), out = [{ x: -10.6, z: -7, scale: 1 }];
+  if (n === 1) return out;
+  if (n <= 4) {
+    const zs = [-7, -4.2, -1.4];
+    for (let i = 1; i < n; i++) out.push({ x: -7.2, z: zs[i - 1], scale: 1 });
+    return out;
+  }
+  const cols = [-8.1, -6.1], zs = [-8.2, -5.8, -3.4, -1.0];
+  for (let i = 1; i < n && out.length < 8; i++) {
+    const k = i - 1;
+    out.push({ x: cols[Math.floor(k / 4)], z: zs[k % 4], scale: 0.72 });
+  }
+  return out;
 }

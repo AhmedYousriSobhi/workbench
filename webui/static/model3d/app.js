@@ -12,7 +12,7 @@ import {RoundedBoxGeometry} from './vendor/jsm/geometries/RoundedBoxGeometry.js'
 import {Reflector} from './vendor/jsm/objects/Reflector.js';
 import {OutlinePass} from './vendor/jsm/postprocessing/OutlinePass.js';
 import {BokehPass} from './vendor/jsm/postprocessing/BokehPass.js';
-import {computeHomeBox,default3dTheme,dockCollapsed} from '../js/m3dmodel.js';
+import {computeHomeBox,default3dTheme,dockCollapsed,loginPositions,serviceFilter} from '../js/m3dmodel.js';
 
 /* Mounted twice over: standalone (/3d: ROOT is the document, RE its body) or inside the page's Topology tab (ROOT is a shadow root, RE the host
    element), so the page's CSS, ids and shortcuts and the model's never meet. dispose() stops every timer, listener and the render loop and gives the
@@ -51,25 +51,34 @@ const NODES=LIVEDATA?LIVEDATA.nodes.map(r=>({id:r.name,k:KIND[r.kind]||'cpu',cpu
  {id:'kgpu001',k:'k8s',cpus:128,mem:1024,temp:42,gpus:8,jobs:[]},{id:'kgpu002',k:'k8s',cpus:128,mem:1024,temp:42,gpus:8,jobs:[]}];
 NODES.forEach(n=>Object.assign(n,{power:true,bcm:'UP',f:new Set(),drain:'',ev:'—',cpu:n.jobs.length?rnd(55,80):rnd(2,9),gu:n.gpus?Array.from({length:n.gpus},()=>n.jobs.length?rnd(80,97):0):null}));
 const N=Object.fromEntries(NODES.map(n=>[n.id,n]));
-const SV=[
+const SV_ALL=[
  {id:'slurmrestd',n:'slurmrestd',tag:'REST',real:1,pl:'control',addr:'http://localhost:6820',cmd:'curl -H "X-SLURM-USER-TOKEN: $SLURM_JWT" localhost:6820/slurm/v0.0.42/nodes',paths:['GET /slurm/v0.0.42/nodes','GET /slurm/v0.0.42/jobs'],w:2},
- {id:'bmc',n:'BMC farm',tag:'BMC',pl:'mgmt',addr:'https://localhost:8443',cmd:'curl -k https://localhost:8443/redfish/v1/Systems',paths:['GET /redfish/v1/Systems/{n}','GET /redfish/v1/Chassis/{n}/Thermal'],w:3},
- {id:'bcm',n:'BCM',tag:'BCM',pl:'mgmt',addr:'http://localhost:8081',cmd:'cmsh -c "device; list"',paths:['GET /rest/v1/device','GET /rest/v1/device/{n}'],w:1},
- {id:'jira',n:'Jira',tag:'JIRA',pl:'mgmt',addr:'http://localhost:8080',cmd:"curl 'localhost:8080/rest/api/2/search?jql=labels=workbench'",paths:['GET /rest/api/2/search','GET /rest/api/2/issue/OPS-100'],w:1},
- {id:'gpuexp',n:'GPU exporter',tag:'DCGM',pl:'mon',addr:'http://localhost:9400/metrics',cmd:'curl localhost:9400/metrics',paths:['GET /metrics'],w:3},
- {id:'prom',n:'Prometheus',tag:'PROM',real:1,pl:'mon',addr:'http://localhost:9090',cmd:"curl 'localhost:9090/api/v1/query?query=up'",paths:['GET /api/v1/query?query=up'],w:2},
- {id:'grafana',n:'Grafana',tag:'GRAF',real:1,pl:'mon',addr:'http://localhost:3000',cmd:'curl localhost:3000/api/health',paths:['GET /api/health'],w:.5},
- {id:'alert',n:'Alertmanager',tag:'ALRT',real:1,pl:'mon',addr:'http://localhost:9093',cmd:'curl localhost:9093/api/v2/alerts',paths:['GET /api/v2/alerts'],w:.5}];
+ {id:'bmc',n:'BMC farm',tag:'BMC',pl:'mgmt',svk:'bmc-farm',addr:'https://localhost:8443',cmd:'curl -k https://localhost:8443/redfish/v1/Systems',paths:['GET /redfish/v1/Systems/{n}','GET /redfish/v1/Chassis/{n}/Thermal'],w:3},
+ {id:'bcm',n:'BCM',tag:'BCM',pl:'mgmt',svk:'bcm-mock',addr:'http://localhost:8081',cmd:'cmsh -c "device; list"',paths:['GET /rest/v1/device','GET /rest/v1/device/{n}'],w:1},
+ {id:'jira',n:'Jira',tag:'JIRA',pl:'mgmt',svk:'jira-mock',addr:'http://localhost:8080',cmd:"curl 'localhost:8080/rest/api/2/search?jql=labels=workbench'",paths:['GET /rest/api/2/search','GET /rest/api/2/issue/OPS-100'],w:1},
+ {id:'jirareal',n:'Jira (real)',tag:'JIRA',real:1,pl:'mgmt',svk:'jira-real',liveOnly:1,addr:'http://localhost:8082',cmd:"curl 'localhost:8082/rest/api/2/serverInfo'",paths:['GET /rest/api/2/serverInfo'],w:.5},
+ {id:'gpuexp',n:'GPU exporter',tag:'DCGM',pl:'mon',svk:'gpu-exporter',addr:'http://localhost:9400/metrics',cmd:'curl localhost:9400/metrics',paths:['GET /metrics'],w:3},
+ {id:'dcgm',n:'DCGM exporter',tag:'DCGM',real:1,pl:'mon',svk:'dcgm-exporter',liveOnly:1,addr:'http://localhost:9402/metrics',cmd:'curl localhost:9402/metrics',paths:['GET /metrics'],w:1},
+ {id:'realgpu',n:'Real GPU',tag:'GPU',real:1,pl:'mon',svk:'real-gpu',liveOnly:1,addr:'http://localhost:9403/metrics',cmd:'curl localhost:9403/metrics',paths:['GET /metrics'],w:1},
+ {id:'prom',n:'Prometheus',tag:'PROM',real:1,pl:'mon',monStack:1,addr:'http://localhost:9090',cmd:"curl 'localhost:9090/api/v1/query?query=up'",paths:['GET /api/v1/query?query=up'],w:2},
+ {id:'grafana',n:'Grafana',tag:'GRAF',real:1,pl:'mon',monStack:1,addr:'http://localhost:3000',cmd:'curl localhost:3000/api/health',paths:['GET /api/health'],w:.5},
+ {id:'alert',n:'Alertmanager',tag:'ALRT',real:1,pl:'mon',monStack:1,addr:'http://localhost:9093',cmd:'curl localhost:9093/api/v2/alerts',paths:['GET /api/v2/alerts'],w:.5}];
+const SV=serviceFilter(SV_ALL,LIVEDATA);
 SV.forEach(s=>Object.assign(s,{mode:null,b:Array(40).fill(0),eb:Array(40).fill(0)}));
 if(!LIVEDATA)for(let i=0;i<40;i++)SV.forEach(s=>s.b[i]=Math.round(s.w*rnd(1,2.2)));
 const S=Object.fromEntries(SV.map(s=>[s.id,s]));
-const AC={login:{n:'login',sub:'login node · direct SSH',addr:'localhost:2222',cmd:'ssh -p 2222 alice@localhost',pl:'access'},
- teleport:{n:'Teleport proxy',sub:'certificate SSH gateway',addr:'localhost:3080',cmd:'tsh login --proxy=localhost:3080 --user=alice',pl:'access'},
- jump:{n:'Jump host',sub:'bastion',addr:'localhost:2220',cmd:'ssh -J alice@localhost:2220 alice@cn003',pl:'access'},
- ctld:{n:'slurmctld',sub:'Slurm controller · real',addr:':6817',cmd:'sinfo',pl:'control'},
- dbd:{n:'slurmdbd',sub:'accounting + MariaDB · real',addr:':6819',cmd:'sacctmgr show cluster',pl:'control'},
- kubectl:{n:'kubectl',sub:'from the login node',addr:'login node',cmd:'kubectl get nodes',pl:'k8s'},
- apisrv:{n:'kube-apiserver',sub:'etcd · KWOK nodes',addr:'https://localhost:6443',cmd:'kubectl get nodes -o wide',pl:'k8s'}};
+const LOGINS=LIVEDATA&&Array.isArray(LIVEDATA.logins)&&LIVEDATA.logins.length?LIVEDATA.logins:[{name:'login',mode:'ssh',port:2222,ip:'10.141.255.254'}];
+const MODESUB={ssh:'login node · direct SSH',teleport:'login node · Teleport only',both:'login node · direct SSH + Teleport'};
+const AC=Object.assign(
+ Object.fromEntries(LOGINS.map((lg,i)=>{const m=lg.mode||'ssh',pt=lg.port||(m==='teleport'?null:2222+i),ip=lg.ip||`10.141.255.${254-i}`;
+  return[lg.name,{n:lg.name,sub:MODESUB[m]||MODESUB.ssh,addr:pt?`localhost:${pt}`:ip,ip,mode:m,
+   cmd:m==='teleport'?`tsh ssh alice@${lg.name}`:`ssh -p ${pt||2222} alice@localhost`,pl:'access'}]})),
+ {teleport:{n:'Teleport proxy',sub:'certificate SSH gateway',addr:'localhost:3080',cmd:'tsh login --proxy=localhost:3080 --user=alice',pl:'access'},
+  jump:{n:'Jump host',sub:'bastion',addr:'localhost:2220',cmd:'ssh -J alice@localhost:2220 alice@cn003',pl:'access'},
+  ctld:{n:'slurmctld',sub:'Slurm controller · real',addr:':6817',cmd:'sinfo',pl:'control'},
+  dbd:{n:'slurmdbd',sub:'accounting + MariaDB · real',addr:':6819',cmd:'sacctmgr show cluster',pl:'control'},
+  kubectl:{n:'kubectl',sub:'from the login node',addr:'login node',cmd:'kubectl get nodes',pl:'k8s'},
+  apisrv:{n:'kube-apiserver',sub:'etcd · KWOK nodes',addr:'https://localhost:6443',cmd:'kubectl get nodes -o wide',pl:'k8s'}});
 Object.values(AC).forEach(a=>a.down=false);
 /* what this cluster has (issue 1055): a part that is not in the selection is not drawn. Standalone with sample data has everything. */
 const HAS=(()=>{if(!LIVEDATA)return{cpu:true,gpu:true,k8s:true,teleport:true,jump:true};const sv=LIVEDATA.services||{},ks=NODES.map(n=>n.k);
@@ -132,7 +141,8 @@ const GLOWR=canvasTex(256,256,(g,w,h)=>{const r=g.createRadialGradient(w/2,h/2,0
 const FADE=canvasTex(8,256,(g,w,h)=>{const r=g.createLinearGradient(0,0,0,h);r.addColorStop(0,'rgba(255,255,255,0)');r.addColorStop(.75,'rgba(255,255,255,.55)');r.addColorStop(1,'rgba(255,255,255,1)');g.fillStyle=r;g.fillRect(0,0,w,h)},false);
 const std=(color,o={})=>new THREE.MeshStandardMaterial({color,roughness:Math.max(.62,o.r??.7),metalness:Math.min(.15,o.m??.1),emissive:o.e??0,emissiveIntensity:o.ei??1,envMapIntensity:(o.env??.7)*.45,transparent:!!o.t,opacity:o.o??1,map:o.map||null,depthWrite:o.dw??true});
 const CSCR=[],SIGNS=[],LANES=[],DECALS=[],RRING={};
-const SVCX=i=>-12.6+i*3.6;let DIVM=null;
+const SVCX=i=>-((SV.length-1)*1.8)+i*3.6;let DIVM=null;
+const SVRUNS=(()=>{const r=[];SV.forEach((s,i)=>{const last=r[r.length-1];if(last&&last.pl===s.pl)last.end=i;else r.push({pl:s.pl,start:i,end:i})});return r})();
 const glow=(hex,k=2.2)=>new THREE.MeshBasicMaterial({color:new THREE.Color(hex).multiplyScalar(k),toneMapped:false});
 const MAT={cab:std(0xffffff,{r:.42,m:.8,map:BRUSH,env:.9}),cabDark:std(0x15171b,{r:.5,m:.6}),srv:std(0x2a2e35,{r:.36,m:.7,env:1}),app:std(0xffffff,{r:.4,m:.75,map:BRUSH,env:.9}),dark:std(0x111216,{r:.6,m:.4}),
  mesh:std(0xffffff,{r:.6,m:.5,map:MESH}),glass:std(0xa9c2d8,{r:.04,m:.9,t:true,o:.14,env:1.6,dw:false}),rubber:std(0x121317,{r:.75,m:.05}),wall:std(0x16181d,{r:.8,m:.1}),handle:std(0x8a9099,{r:.25,m:1})};
@@ -161,7 +171,8 @@ function drawIcon(g,kind,x,y,s,col){g.save();g.translate(x,y);g.scale(s/100,s/10
  else if(kind==='chart'){P(16,16,16,84,86,84);P(24,70,42,48,58,60,82,26)}
  else if(kind==='bell'){g.beginPath();g.moveTo(22,72);g.quadraticCurveTo(28,64,28,46);g.quadraticCurveTo(30,22,50,20);g.quadraticCurveTo(70,22,72,46);g.quadraticCurveTo(72,64,78,72);g.closePath();g.stroke();g.beginPath();g.arc(50,80,7,0,Math.PI);g.stroke();P(50,12,50,20)}
  g.restore()}
-const ICON={login:'prompt',teleport:'shield',jump:'arrow',kubectl:'wheel',ctld:'tower',dbd:'db',apisrv:'wheel',slurmrestd:'braces',bmc:'bolt',bcm:'grid',jira:'ticket',gpuexp:'chip',prom:'flame',grafana:'chart',alert:'bell'};
+const ICON={login:'prompt',teleport:'shield',jump:'arrow',kubectl:'wheel',ctld:'tower',dbd:'db',apisrv:'wheel',slurmrestd:'braces',bmc:'bolt',bcm:'grid',jira:'ticket',jirareal:'ticket',gpuexp:'chip',dcgm:'chip',realgpu:'chip',prom:'flame',grafana:'chart',alert:'bell'};
+LOGINS.forEach(lg=>{ICON[lg.name]='prompt'});
 const ITEX={};
 function iconTex(kind,hex){const k=kind+hex;if(ITEX[k])return ITEX[k];return ITEX[k]=canvasTex(256,256,(g,w,h)=>{g.clearRect(0,0,w,h);const c='#'+new THREE.Color(hex).getHexString();g.fillStyle=c;g.beginPath();g.roundRect(8,8,240,240,48);g.fill();g.fillStyle='rgba(0,0,0,.18)';g.beginPath();g.roundRect(8,200,240,48,[0,0,48,48]);g.fill();drawIcon(g,kind,38,34,180,'#ffffff')})}
 function namePlate(icon,name,sub,hex){return canvasTex(512,200,(g,w,h)=>{g.fillStyle='#14161b';g.beginPath();g.roundRect(0,0,w,h,26);g.fill();const c='#'+new THREE.Color(hex).getHexString();g.fillStyle=c;g.beginPath();g.roundRect(14,14,172,172,30);g.fill();drawIcon(g,icon,36,36,128,'#ffffff');
@@ -182,10 +193,13 @@ function reg(id,group,o){group.traverse(m=>{if(m.isMesh){m.userData.id=id;PICK.p
   Object.assign(LANES[LANES.length-1],{m,e,cm})};
  const decal=(text,x,z,w,sub)=>{const mk=light=>canvasTex(1024,160,(g,W,H)=>{g.clearRect(0,0,W,H);g.font='800 92px "Inter", sans-serif';g.fillStyle=light?'rgba(36,28,58,.55)':'rgba(230,236,245,.16)';g.textBaseline='top';g.fillText(text,8,6);if(sub){g.font='600 38px "JetBrains Mono", monospace';g.fillStyle=light?'rgba(36,28,58,.4)':'rgba(230,236,245,.12)';g.fillText(sub,12,112)}});
   const m=flat(w,w*160/1024,new THREE.MeshBasicMaterial({map:mk(false),transparent:true,depthWrite:false,toneMapped:false}),.012);m.position.set(x,.012,z);m.raycast=()=>{};scene.add(m);DECALS.push({m,dark:m.material.map,light:null,mk})};
- decal('SLURM CLUSTER',-8.6,-10.05,6.4,'login · control · compute + GPU');if(HAS.k8s)decal('KUBERNETES',-8.4,5.4+KS,4.6,'kubectl · API server · nodes');decal('SIMULATED',SVCX(1)-1.3,11.25+DZ,3.4,'mocks you can break');decal('MONITORING',SVCX(5)-1.3,11.25+DZ,3.6,'real Prometheus stack');
+ decal('SLURM CLUSTER',-8.6,-10.05,6.4,'login · control · compute + GPU');if(HAS.k8s)decal('KUBERNETES',-8.4,5.4+KS,4.6,'kubectl · API server · nodes');
+ {const rm=SVRUNS.find(r=>r.pl==='mgmt'),rn=SVRUNS.find(r=>r.pl==='mon');
+  if(rm)decal('SIMULATED',(SVCX(rm.start)+SVCX(rm.end))/2-.4,11.25+DZ,3.4,'mocks you can break');
+  if(rn)decal('MONITORING',(SVCX(rn.start)+SVCX(rn.end))/2-.2,11.25+DZ,3.6,'telemetry stack')}
  {const dv=canvasTex(512,32,(g,W,H)=>{for(let x=0;x<W;x+=64){g.fillStyle='#ffffff';g.fillRect(x,4,40,H-8)}});dv.wrapS=THREE.RepeatWrapping;dv.repeat.set(14,1);const dm=new THREE.MeshBasicMaterial({map:dv,transparent:true,opacity:.35,color:0x9aa3b5,depthWrite:false,toneMapped:false});
   const d=flat(26.5,.16,dm,.014);d.position.set(-1.1,.014,1.9+KS);d.visible=HAS.k8s;scene.add(d);DIVM=dm}
- lane(-13.6,-10.4,12.2,1.4,HEX.control,.03);if(HAS.k8s)lane(-13.6,2.4+KS,4.2,5.7+KS,HEX.k8s,.05);lane(SVCX(0)-1.45,8.5+DZ,SVCX(0)+1.45,11.6+DZ,HEX.control,.03,1);lane(SVCX(1)-1.45,8.5+DZ,SVCX(4)+1.45,11.6+DZ,HEX.mgmt,.04,1);lane(SVCX(5)-1.45,8.5+DZ,SVCX(7)+1.45,11.6+DZ,HEX.mon,.04,1);lane(-20,-8.2,-14.6,5.2,HEX.accent,.045);
+ lane(-13.6,-10.4,12.2,1.4,HEX.control,.03);if(HAS.k8s)lane(-13.6,2.4+KS,4.2,5.7+KS,HEX.k8s,.05);SVRUNS.forEach(r=>lane(SVCX(r.start)-1.45,8.5+DZ,SVCX(r.end)+1.45,11.6+DZ,HEX[r.pl],r.pl==='control'?.03:.04,1));lane(-20,-8.2,-14.6,5.2,HEX.accent,.045);
  /* low half-walls on the two far sides, with signage and a lit trim */
  const wall=(side)=>{const g=new THREE.Group();scene.add(g);const L=side==='z'?42:26,W=rbox(L,1.6,.36,MAT.wall,.08);W.position.y=.8;g.add(W);
   const trim=box(L-.6,.04,.05,glow(HEX.accent,1.3));trim.castShadow=false;trim.position.set(0,1.62,.16);g.add(trim);
@@ -299,7 +313,11 @@ const FIT=(k,u)=>{const l=NODES.filter(n=>n.k===k);return[l,Math.min(u,(6.4-.9)/
 if(HAS.cpu)rack('cpu',3.8,-7,...FIT('cpu',.95),'CPU nodes','cpu');
 if(HAS.gpu)rack('gpu',GX,-7,...FIT('gpu',1.8),'GPU nodes','gpu');
 if(HAS.k8s)rack('k8s',1.8,KZ,...FIT('k8s',.8),'Kubernetes nodes','k8s');
-const APL=[['login',-10.6,-7,'term','access'],['teleport',-10.6,-3.5,'arch','access'],['jump',-10.6,0,'post','access'],['kubectl',-10.6,KZ,'laptop','k8s'],['ctld',-3.8,-7,'tower','control'],['dbd',-3.8,-3.2,'db','control'],['apisrv',-3.8,KZ,'hex','k8s']];
+const LPOS=loginPositions(LOGINS.length);
+LOGINS.forEach((lg,i)=>{const p=LPOS[i],a=appliance(lg.name,p.x,p.z,'term',HEX.access);
+ if(p.scale&&p.scale<1)a.g.scale.setScalar(p.scale);
+ reg(lg.name,a.g,{kind:'acc',a:AC[lg.name],anchor:new THREE.Vector3(p.x,a.topY*(p.scale||1)+.3,p.z),fp:a.fp,...a,beacon:beacon(p.x,p.z,a.topY*(p.scale||1))})});
+const APL=[['teleport',-10.6,-3.5,'arch','access'],['jump',-10.6,0,'post','access'],['kubectl',-10.6,KZ,'laptop','k8s'],['ctld',-3.8,-7,'tower','control'],['dbd',-3.8,-3.2,'db','control'],['apisrv',-3.8,KZ,'hex','k8s']];
 APL.filter(([id])=>ACHAS(id)).forEach(([id,x,z,shape,pl])=>{const a=appliance(id,x,z,shape,HEX[pl]);reg(id,a.g,{kind:'acc',a:AC[id],anchor:new THREE.Vector3(x,a.topY+.3,z),fp:a.fp,...a,beacon:beacon(x,z,a.topY)})});
 SV.forEach((s,i)=>{const x=SVCX(i),z=10+DZ;const a=appliance(s.id,x,z,'svc',HEX[s.pl],s.tag);reg('s-'+s.id,a.g,{kind:'svc',s,anchor:new THREE.Vector3(x,a.topY+.3,z),fp:a.fp,...a,beacon:beacon(x,z,a.topY)})});
 /* clients: four desks with screens on a lit pad */
@@ -364,12 +382,17 @@ function cable(id,pl,pts){const path=roundedPath(pts),len=path.getLength(),seg=M
  const fib=new THREE.Mesh(new THREE.TubeGeometry(fpath,seg,.022,6,false),m);scene.add(fib);
  const gm=new THREE.MeshBasicMaterial({color:new THREE.Color(HEX[pl]),transparent:true,opacity:0,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending});const sleeve=new THREE.Mesh(new THREE.TubeGeometry(fpath,seg,.1,8,false),gm);sleeve.raycast=()=>{};scene.add(sleeve);
  EDGE[id]={path:fpath,len,pl,m,base:decl?.4:.55,hot:0,gm,sleeve,rate:0,err:0,decl,dim:false}}
-[['c-login','access',[[-15.1,-7],[-11.9,-7]]],['c-tp','access',[[-15.1,-3.5],[-12,-3.5]]],['c-jump','access',[[-15.1,0],[-11.7,0]]],['c-kube','k8s',[[-15.1,KZ],[-11.9,KZ]]],
- ['tp-login','access',[[-10.6,-4],[-10.6,-6]]],['login-ctld','control',[[-9.3,-7],[-4.9,-7]]],['ctld-dbd','control',[[-3.8,-5.9],[-3.8,-4.3]]],['ctld-cpu','control',[[-2.7,-7.4],[2,-7.4]]],
+if(HAS.teleport)cable('c-tp','access',[[-15.1,-3.5],[-12,-3.5]]);
+cable('login-ctld','control',LOGINS.length>1?[[-10.6,-7.9],[-10.6,-8.5],[-4.4,-8.5],[-4.4,-7.9]]:[[-9.3,-7],[-4.9,-7]]);
+LOGINS.forEach((lg,i)=>{const p=LPOS[i];
+ if(lg.mode!=='teleport')cable('c-'+lg.name,'access',i===0?[[-15.1,-7],[-11.9,-7]]:[[-15.1,-5.3],[-8.8,-5.3],[-8.8,p.z],[p.x-1.1*(p.scale||1),p.z]]);
+ if(HAS.teleport&&(lg.mode!=='ssh'||(!LIVEDATA&&i===0)))cable('tp-'+lg.name,'access',i===0?[[-10.6,-4],[-10.6,-6]]:[[-9.4,-3.5],[-8.4,-3.5],[-8.4,p.z],[p.x-1.1*(p.scale||1),p.z]])});
+[['c-jump','access',[[-15.1,0],[-11.7,0]]],['c-kube','k8s',[[-15.1,KZ],[-11.9,KZ]]],
+ ['ctld-dbd','control',[[-3.8,-5.9],[-3.8,-4.3]]],['ctld-cpu','control',[[-2.7,-7.4],[2,-7.4]]],
  ['ctld-gpu','control',[[-3.8,-8.1],[-3.8,-9.6],[GX,-9.6],[GX,-8.4]]],['jump-cpu','access',[[-9.6,.35],[3.8,.35],[3.8,-5.6]]],['kube-api','k8s',[[-9.3,KZ],[-5,KZ]]],['api-k8s','k8s',[[-2.6,KZ],[.1,KZ]]]
-].filter(([id])=>{const need={'c-tp':'teleport','tp-login':'teleport','c-jump':'jump','jump-cpu':'jump','c-kube':'k8s','kube-api':'k8s','api-k8s':'k8s','ctld-cpu':'cpu','ctld-gpu':'gpu'}[id];return(!need||HAS[need])&&!(id==='jump-cpu'&&!HAS.cpu)}).forEach(([id,pl,p])=>cable(id,pl,p));
+].filter(([id])=>{const need={'c-jump':'jump','jump-cpu':'jump','c-kube':'k8s','kube-api':'k8s','api-k8s':'k8s','ctld-cpu':'cpu','ctld-gpu':'gpu'}[id];return(!need||HAS[need])&&!(id==='jump-cpu'&&!HAS.cpu)}).forEach(([id,pl,p])=>cable(id,pl,p));
 SV.forEach((s,i)=>cable('c-'+s.id,s.pl,[[-16.2+i*.14,4.95],[-16.2+i*.14,Math.max(5.2,7.5+DZ)+i*.1],[SVCX(i),Math.max(5.2,7.5+DZ)+i*.1],[SVCX(i),9+DZ]]));
-cable('prom-gpu','mon',[[SVCX(4)+1.4,10.3+DZ],[SVCX(5)-1.4,10.3+DZ]]);
+if(S.gpuexp&&S.prom){const gi=SV.indexOf(S.gpuexp),pi=SV.indexOf(S.prom);cable('prom-gpu','mon',[[SVCX(gi)+1.4,10.3+DZ],[SVCX(pi)-1.4,10.3+DZ]])}
 const PULSE=[],PGEO=new THREE.SphereGeometry(.13,14,10);
 function pulse(id,err=false,rev=false,dur=1100){const e=EDGE[id];if(!e||reduced)return;const c=err?HEX.bad:HEX[e.pl];
  const parts=[0,1,2].map(i=>{const m=new THREE.Mesh(PGEO,new THREE.MeshBasicMaterial({color:new THREE.Color(c).multiplyScalar(err?3:2.6-i*.7),toneMapped:false,transparent:i>0,opacity:1-i*.3}));m.scale.setScalar(1-i*.25);scene.add(m);return m});
@@ -385,7 +408,7 @@ function tickPulses(now){for(let i=PULSE.length-1;i>=0;i--){const p=PULSE[i],t=(
 const LBL=$('#labels'),LB=[];
 function label(id,html,anchor,cls='',side=false){const el=document.createElement('div');el.className='lb '+cls+(side?' side':'');el.innerHTML=`<div class="in">${html}</div>`;LBL.appendChild(el);const o={id,el,anchor,cls,side,anchorL:null};LB.push(o);return o}
 [['Clients',new THREE.Vector3(-17.3,2.9,-8)],['Access',new THREE.Vector3(-10.6,3.4,-8.6)],['Control',new THREE.Vector3(-3.8,3.6,-8.6)]].forEach(([t,v])=>label('g-'+t,`<b>${t}</b>`,v,'g'));
-const PLB={};POOLS.forEach(k=>PLB[k]=label('pool-'+k,'',OBJ['pool-'+k].anchor,'g'));const gSV=label('g-svc','',new THREE.Vector3(-.5,1.8,11.5+DZ),'g');
+const PLB={};POOLS.forEach(k=>PLB[k]=label('pool-'+k,'',OBJ['pool-'+k].anchor,'g'));const gSV=SV.length?label('g-svc','',new THREE.Vector3((SVCX(0)+SVCX(SV.length-1))/2,1.8,11.5+DZ),'g'):null;
 LB.filter(L=>L.cls.includes('g')).forEach(L=>{L.el.addEventListener('pointerdown',e=>e.stopPropagation());L.el.addEventListener('click',e=>{e.stopPropagation();if(L.id.startsWith('pool-'))return select(L.id,true);fly({target:L.anchor.clone().setY(0),dist:HOMED/2.1},700)})});
 const IL={};
 for(const id in OBJ){const o=OBJ[id];if(o.kind==='pool')continue;const name=o.kind==='node'?o.n.id:o.kind==='svc'?o.s.n:o.kind==='acc'?o.a.n:o.name;IL[id]=label(id,`<div class=hd><i></i><span>${esc(name)}</span><small></small></div><div class=dt></div>`,o.anchor,'it',!!o.side);IL[id].anchorL=o.anchorL||null}
@@ -475,14 +498,14 @@ function bea(b,st,t){const on=st==='warn'||st==='bad';b.g.visible=on;if(!on)retu
 
 /* ---------- live simulation ---------- */
 function feed(e){ST.feed.unshift(Object.assign({t:new Date()},e));ST.feed.length=Math.min(ST.feed.length,40)}
-function request(fs){const tot=sum(SV.map(s=>s.w));let r=Math.random()*tot,s=SV[0];for(const x of SV){r-=x.w;if(r<=0){s=x;break}}if(fs)s=S[fs];
+function request(fs){if(!SV.length)return;const tot=sum(SV.map(s=>s.w));let r=Math.random()*tot,s=SV[0];for(const x of SV){r-=x.w;if(r<=0){s=x;break}}if(fs&&S[fs])s=S[fs];
  const node=pick(NODES.filter(n=>n.k!=='k8s')).id,path=pick(s.paths).replace('{n}',node);let code='200',e=false;
  if(s.mode==='503'){code='503';e=true}else if(s.mode==='429'){code='429';e=true}else if(s.mode==='tls'){code='TLS';e=true}
  s.b[39]++;if(e)s.eb[39]++;feed({to:s.n,path,code,e,go:'s-'+s.id});pulse('c-'+s.id,e,false,s.mode==='slow'?2600:1100)}
 function background(){const r=Math.random();
- if(r<.22){const tp=Math.random()<.35,d=tp?AC.teleport.down:AC.login.down;pulse(tp?'c-tp':'c-login',d);if(tp&&!d)setTimeout(()=>pulse('tp-login'),700)}
- else if(r<.45){const ok=!AC.ctld.down;pulse('login-ctld',!ok);if(ok)setTimeout(()=>pulse(Math.random()<.5?'ctld-cpu':'ctld-gpu'),800)}
- else if(r<.58)pulse('prom-gpu',false,true);else if(r<.66)pulse('jump-cpu');else if(r<.74){pulse('c-kube');setTimeout(()=>pulse('kube-api'),700);setTimeout(()=>pulse('api-k8s'),1400)}}
+ if(r<.22){const tp=HAS.teleport&&Math.random()<.35,d=tp?AC.teleport.down:AC.login.down;pulse(tp?'c-tp':'c-login',d);if(tp&&!d)setTimeout(()=>pulse('tp-login'),700)}
+ else if(r<.45){const ok=!AC.ctld.down;pulse('login-ctld',!ok);if(ok)setTimeout(()=>pulse(HAS.gpu&&(!HAS.cpu||Math.random()<.5)?'ctld-gpu':'ctld-cpu'),800)}
+ else if(r<.58&&EDGE['prom-gpu'])pulse('prom-gpu',false,true);else if(r<.66&&HAS.jump)pulse('jump-cpu');else if(r<.74&&HAS.k8s){pulse('c-kube');setTimeout(()=>pulse('kube-api'),700);setTimeout(()=>pulse('api-k8s'),1400)}}
 SI(()=>{if(!PAUSED()&&!window.LIVE)request()},380);SI(()=>{if(!PAUSED()&&!window.LIVE)background()},650);
 function PAUSED(){return !!(window.REPLAY&&REPLAY.on)}
 SI(()=>{if(PAUSED())return;SV.forEach(s=>{s.b.shift();s.b.push(0);s.eb.shift();s.eb.push(0)})},1500);
@@ -501,7 +524,7 @@ function nodeAct(id,a,quiet){const n=N[id];if(window.LIVE&&!quiet)return liveAct
  else if(a==='clear'){n.power=true;n.bcm='UP';n.f.clear();n.drain='';n.ev='Faults cleared'}
  renderHUD()}
 function svcAct(id,m){S[id].mode=m==='clear'?null:m;if(m!=='clear')[250,800,1500].forEach(t=>setTimeout(()=>{if(S[id].mode)request(id)},t));renderHUD()}
-function accAct(id,down){AC[id].down=down;if(id==='ctld')S.slurmrestd.mode=down?'503':null;renderHUD()}
+function accAct(id,down){AC[id].down=down;if(id==='ctld'&&S.slurmrestd)S.slurmrestd.mode=down?'503':null;renderHUD()}
 function clearAll(){NODES.forEach(n=>nodeAct(n.id,'clear'));SV.forEach(s=>s.mode=null);for(const k in AC)AC[k].down=false;ST.tk.forEach(t=>t.st='Resolved');renderHUD()}
 
 /* ---------- why? ---------- */
@@ -568,14 +591,14 @@ ${(()=>{const js=NODES.flatMap(n=>n.jobs.map(j=>({...j,node:n.id})));return js.l
  const pn=$('#p-nodes');pn.dataset.st=okN<sl.length?'warn':'ok';pn.textContent=`Nodes ${okN}/${sl.length}`;const ps=$('#p-svc');ps.dataset.st=okS<SV.length?'bad':'ok';ps.textContent=`Services ${okS}/${SV.length}`;
  const pa=$('#p-att');pa.dataset.st=att.length?'warn':'ok';pa.textContent=att.length?`${att.length} need attention`:'All clear';
  const pools=PLB;for(const k in pools){const l=NODES.filter(n=>n.k===k),ok=l.filter(n=>nodeSt(n)==='ok').length;pools[k].el.dataset.st=ok<l.length?'warn':'ok';pools[k].el.firstChild.innerHTML=`<i data-s="--c:var(--${ok<l.length?'warn':'ok'})"></i><b>${OBJ['pool-'+k].label}</b> <small data-s="display:inline">${ok}/${l.length}</small>`}
- gSV.el.dataset.st=okS<SV.length?'bad':'ok';gSV.el.firstChild.innerHTML=`<i data-s="--c:var(--${okS<SV.length?'bad':'ok'})"></i><b>Services</b> <small data-s="display:inline">${okS}/${SV.length}</small>`;
+ if(gSV){gSV.el.dataset.st=okS<SV.length?'bad':'ok';gSV.el.firstChild.innerHTML=`<i data-s="--c:var(--${okS<SV.length?'bad':'ok'})"></i><b>Services</b> <small data-s="display:inline">${okS}/${SV.length}</small>`}
  for(const id in IL){const st=OBJ[id].kind==='client'?'ok':stOf(id),L=IL[id];L.el.dataset.st=st;L.el.querySelector('i').style.setProperty('--c',`var(--${st==='off'?'dim':st})`);
   const sm=L.el.querySelector('small'),dt=L.el.querySelector('.dt');const bar=(lab,v,max,txt,c)=>`<div class=r><em>${lab}</em><u><b data-s="width:${clamp(v/max*100,2,100).toFixed(0)}%;background:${c}"></b></u><span>${txt}</span></div>`,row=(lab,txt)=>`<div class=r><em>${lab}</em><span class=w>${txt}</span></div>`;
   if(id.startsWith('n-')){const n=N[id.slice(2)];sm.textContent=slurmSt(n);const tc=n.temp>=80?'#ff5d73':n.temp>=65?'#ffb020':'#3ccf9b';
    dt.innerHTML=bar('temp',n.temp-20,75,Math.round(n.temp)+'°C',tc)+bar('cpu',n.cpu,100,Math.round(n.cpu)+'%','#5b8cff')+(n.gu?bar('gpu',sum(n.gu)/n.gu.length,100,Math.round(sum(n.gu)/n.gu.length)+'%','#a66bff'):'')+row('job',n.jobs.length?esc(n.jobs[0].n)+' · '+esc(n.jobs[0].u):'idle')}
   else if(id.startsWith('s-')){const s=S[id.slice(2)],q=sum(s.b),e=sum(s.eb);sm.textContent=s.mode?MODE[s.mode]:'ok';
    dt.innerHTML=bar('req/min',q,200,q,'#5b8cff')+bar('errors',e,Math.max(5,q*.2),e,e?'#ff5d73':'#3ccf9b')+row('addr',esc((s.addr||'').replace(/^https?:\/\//,'')))}
-  else if(AC[id]){sm.textContent=AC[id].down?'down':'up';dt.innerHTML=row('IP',`10.141.255.${({login:254,teleport:30,jump:5,ctld:1,dbd:3,apisrv:40,kubectl:254})[id]}`)+row('host',esc(AC[id].addr))}
+  else if(AC[id]){sm.textContent=AC[id].down?'down':'up';dt.innerHTML=row('IP',AC[id].ip||`10.141.255.${({login:254,teleport:30,jump:5,ctld:1,dbd:3,apisrv:40,kubectl:254})[id]??'?'}`)+row('host',esc(AC[id].addr))}
   else{sm.textContent='';dt.innerHTML=''}}
  renderRight();scCheck()}
 function renderRight(){const el=$('#right');
@@ -654,19 +677,19 @@ function renderScore(){if(!SCORE)return;const ck=SC[SCORE.nm].ck,p=SCORE.res.fil
  $('#score').innerHTML=`<div class="sh"><b>${SCORE.done?(f?'Some checks failed':'All checks passed'):'Checking…'} · ${p}/${ck.length}</b><span class="mono">${esc(SCORE.nm)} · ${el.toFixed(1)} s</span></div>
  <ul>${ck.map(([t,,l],k)=>{const v=SCORE.res[k],c=v==null?(SCORE.done?'no':'wait'):v===false?'no':'ok';return`<li class="${c}"><i></i><span>${esc(t)}</span><em>${v==null?'…':v===false?'missed':v.toFixed(1)+' s'} / ${l} s</em></li>`}).join('')}</ul>`}
 /* ---------- live mode: poll the web UI's API and map it onto the model ---------- */
-const SVMAP={'bmc-farm':'bmc','bcm-mock':'bcm','jira-mock':'jira','gpu-exporter':'gpuexp'},ACMAP={teleport:'teleport',jump:'jump',controller:'ctld','k8s-api':'apisrv'};
+const SVMAP={'bmc-farm':'bmc','bcm-mock':'bcm','jira-mock':'jira','jira-real':'jirareal','gpu-exporter':'gpuexp','dcgm-exporter':'dcgm','real-gpu':'realgpu'},ACMAP={teleport:'teleport',jump:'jump',controller:'ctld','k8s-api':'apisrv'};
 const ACTMAP={off:'power-off',on:'power-on',heat:'overheat',fan:'fan-fail',xid:'gpu-xid',clear:'clear'};
 function ltoast(msg,bad){const t=document.createElement('div');t.className='ltoast'+(bad?' bad':'');t.textContent=msg;stage.appendChild(t);setTimeout(()=>t.classList.add('out'),3800);setTimeout(()=>t.remove(),4400)}
 function liveCluster(c){for(const r of c.nodes||[]){const n=N[r.name];if(!n)continue;n.label=r.power==null?'No data: the BMC farm does not answer for it':r.label;n.power=r.power==='On';n.unknown=r.power==null;if(r.temp!=null)n.temp=r.temp;
   n.f=new Set();if(r.fans_failed)n.f.add('fan');if(r.xid)n.f.add('xid');if(r.temp!=null&&r.temp>=90)n.f.add('heat');if(r.ib_down)n.f.add('ib');if(r.nic_flap)n.f.add('nic');if(n.k==='k8s'&&/notready/i.test(r.label||''))n.f.add('notready');
   n.bcm=r.bcm||'—';n.ev=r.label||'—';if(n.gpus)n.gu=Array(n.gpus).fill(r.gpu_util||0)}
- const sv=c.services||{};for(const k in SVMAP)if(k in sv)S[SVMAP[k]].mode=sv[k]?(S[SVMAP[k]].mode==='503'?null:S[SVMAP[k]].mode):'503';
- for(const k in ACMAP)if(k in sv)AC[ACMAP[k]].down=!sv[k];if(Array.isArray(c.logins)&&c.logins[0]&&'up' in c.logins[0])AC.login.down=!c.logins[0].up;
- S.prom.mode=c.alerts===null?'503':null;S.alert.mode=c.alerts===null?'503':null;ST.alerts=c.alerts||[]}
+ const sv=c.services||{};for(const k in SVMAP)if(k in sv&&S[SVMAP[k]])S[SVMAP[k]].mode=sv[k]?(S[SVMAP[k]].mode==='503'?null:S[SVMAP[k]].mode):'503';
+ for(const k in ACMAP)if(k in sv)AC[ACMAP[k]].down=!sv[k];for(const lg of c.logins||[])if(AC[lg.name]&&'up' in lg)AC[lg.name].down=!lg.up;
+ if(S.prom)S.prom.mode=c.alerts===null?'503':null;if(S.alert)S.alert.mode=c.alerts===null?'503':null;ST.alerts=c.alerts||[]}
 function liveSlurm(st){if(!st)return;const ns=st.node_states||{},rs=st.node_reasons||{},js=st.node_jobs||{};
  for(const n of NODES){if(n.k==='k8s')continue;n.slst=ns[n.id]||null;n.drain=/drain|down|fail/.test(n.slst||'')?(rs[n.id]||n.slst):'';n.jobs=(js[n.id]||[]).map(j=>({id:j.id,u:j.user,n:'job '+j.id}));
   n.cpu=n.slst==='allocated'?100:n.slst==='mixed'?50:n.jobs.length?60:2}
- if(st.dbd===false)AC.dbd.down=true;else if(st.dbd===true)AC.dbd.down=false;S.slurmrestd.mode=null}
+ if(st.dbd===false)AC.dbd.down=true;else if(st.dbd===true)AC.dbd.down=false;if(S.slurmrestd)S.slurmrestd.mode=null}
 let LT=0;const LSV={'bmc-farm':'bmc','bcm-mock':'bcm','jira-mock':'jira'};
 function liveTraffic(t){if(!t||!Array.isArray(t.recent))return;for(const [ts,who,svc,shape,code,ms] of t.recent){if(ts<=LT)continue;const id=LSV[svc];if(!id)continue;const s=S[id],e=!(code>=200&&code<400);s.b[39]++;if(e)s.eb[39]++;
   feed({to:s.n,path:String(shape),code:String(code),e,go:'s-'+id});pulse('c-'+id,e,false,ms>1500?2600:1100)}if(t.recent.length)LT=Math.max(LT,...t.recent.map(r=>r[0]))}
@@ -811,7 +834,7 @@ function boing(id){if(id)spring(id).v-=.09}
 /* ---------- Inside level: one card with the part's address, how to connect, and its full status ---------- */
 const NIDX=n=>NODES.filter(m=>m.k===n.k).indexOf(n);
 function nodeIP(n,net=141){const i=NIDX(n),b=n.k==='cpu'?0:n.k==='gpu'?100:n.gpus?230:200;return`10.${net}.${b+Math.floor(i/254)}.${i%254+1}`}
-const SIP={slurmrestd:2,bmc:12,bcm:10,jira:11,gpuexp:22,prom:20,grafana:21,alert:23},AIP={login:254,teleport:30,jump:5,ctld:1,dbd:3,apisrv:40,kubectl:254};
+const SIP={slurmrestd:2,bmc:12,bcm:10,jira:11,jirareal:14,gpuexp:22,dcgm:24,realgpu:25,prom:20,grafana:21,alert:23},AIP={login:254,teleport:30,jump:5,ctld:1,dbd:3,apisrv:40,kubectl:254};
 const portOf=a=>{const m=/:(\d+)/.exec(a||'');return m?m[1]:''};
 function flyInside(id){const o=OBJ[id];if(!o)return;if(o.kind==='node')return openRack(o.n.k,o.n.id,true);const t=new THREE.Box3().setFromObject(o.group).getCenter(new THREE.Vector3());t.y=Math.max(0,t.y-1.2);const yaw=o.kind==='node'?.32:cam.base,dist=HOMED/5.2,hw=dist*TH*ASP;t.add(new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw)).multiplyScalar(hw*.32));fly({target:t,dist,yaw},800)}
 const FOC=document.createElement('div');FOC.id='focus';stage.appendChild(FOC);['pointerdown','pointerup','dblclick','wheel'].forEach(ev=>FOC.addEventListener(ev,e=>e.stopPropagation()));
@@ -833,7 +856,7 @@ function focusHTML(id){const o=OBJ[id];if(!o)return'';const st=o.kind==='client'
   `<div class="fs"><h5>Network</h5>${kv('IP address',`<span class=m>${ip}${port?':'+port:''}</span>`)}${kv('From this host',`<span class=m>${esc(sv.addr)}</span>`)}</div>
   <div class="fs"><h5>Connect</h5>${cmdRow('try it',sv.cmd)}${sv.paths.map(p=>`<div class="fp m">${esc(p)}</div>`).join('')}</div>
   <div class="fs"><h5>Status</h5>${kv('State',sv.mode?esc(MODE[sv.mode]):'healthy',sv.mode?'bad':'ok')}${kv('Requests',q+' a minute')}${kv('Errors',e+' a minute',e?'bad':'')}</div>`}
- const a=AC[id];if(a){const ip=`10.141.255.${AIP[id]??'?'}`;return head(a.n.slice(0,4).toUpperCase(),a.pl,a.n,a.sub,a.down?'down':'up')+
+ const a=AC[id];if(a){const ip=a.ip||`10.141.255.${AIP[id]??'?'}`;return head(a.n.slice(0,4).toUpperCase(),a.pl,a.n,a.sub,a.down?'down':'up')+
   `<div class="fs"><h5>Network</h5>${kv('IP address',`<span class=m>${ip}</span>`)}${kv('From this host',`<span class=m>${esc(a.addr)}</span>`)}</div><div class="fs"><h5>Connect</h5>${cmdRow('command',a.cmd)}</div><div class="fs"><h5>Status</h5>${kv('State',a.down?'unreachable':'reachable',a.down?'bad':'ok')}</div>`}
  return''}
 function focusId(){if(R2.k)return null;if(sel&&OBJ[sel]&&OBJ[sel].kind!=='pool'&&OBJ[sel].kind!=='node'&&!sel.startsWith('client-'))return sel;
@@ -902,7 +925,7 @@ const QP=document.createElement('div');QP.id='qp';QP.innerHTML='<div class="qbox
 let QI=0,QL=[];
 function qItems(){const L=[];NODES.forEach(n=>L.push({k:'Node',t:n.id,s:`${nodeIP(n)} · ${n.k==='k8s'?'Kubernetes':n.k.toUpperCase()} · ${n.k==='k8s'?(n.f.has('notready')?'NotReady':'Ready'):slurmSt(n)}`,q:`${n.id} ${nodeIP(n)} ${nodeIP(n,148)} ${n.k}`,st:nodeSt(n),go:()=>select('n-'+n.id,true)}));
  SV.forEach(v=>L.push({k:'Service',t:v.n,s:`10.141.255.${SIP[v.id]??'?'}${portOf(v.addr)?':'+portOf(v.addr):''} · ${v.mode?MODE[v.mode]:'healthy'}`,q:`${v.n} ${v.tag} ${v.addr} 10.141.255.${SIP[v.id]}`,st:v.mode?'bad':'ok',go:()=>select('s-'+v.id,true)}));
- Object.entries(AC).forEach(([id,a])=>L.push({k:'Access',t:a.n,s:`10.141.255.${AIP[id]??'?'} · ${a.sub}`,q:`${a.n} ${a.sub} ${a.addr}`,st:a.down?'bad':'ok',go:()=>select(id,true)}));
+ Object.entries(AC).filter(([id])=>OBJ[id]).forEach(([id,a])=>{const ip=a.ip||`10.141.255.${AIP[id]??'?'}`;L.push({k:'Access',t:a.n,s:`${ip} · ${a.sub}`,q:`${a.n} ${a.sub} ${a.addr} ${ip}`,st:a.down?'bad':'ok',go:()=>select(id,true)})});
  NODES.forEach(n=>n.jobs.forEach(j=>L.push({k:'Job',t:`#${j.id} ${j.n}`,s:`${j.u} · on ${n.id}`,q:`${j.id} ${j.n} ${j.u} ${n.id}`,st:'ok',go:()=>select('n-'+n.id,true)})));
  Object.keys(SC).forEach(nm=>L.push({k:'Scenario',t:nm,s:'run it on the model',q:'scenario run play '+nm,go:()=>play(nm)}));
  Object.entries(THEMES).forEach(([k,t])=>L.push({k:'Look',t:t.n,s:t.d,q:'theme look '+t.n,go:()=>setTheme(k)}));
@@ -947,7 +970,7 @@ const snapNow=()=>({t:Date.now(),n:NODES.map(n=>({power:n.power,temp:n.temp,f:[.
 function applySnap(p){NODES.forEach((n,i)=>{const q=p.n[i];if(!q)return;Object.assign(n,{power:q.power,temp:q.temp,f:new Set(q.f),drain:q.drain,bcm:q.bcm,ev:q.ev,cpu:q.cpu,gu:q.gu?[...q.gu]:null,jobs:q.jobs.map(j=>({...j}))})});
  SV.forEach((v,i)=>{const q=p.s[i];if(q){v.mode=q.mode;v.b=[...q.b];v.eb=[...q.eb]}});for(const k in p.a)if(AC[k])AC[k].down=p.a[k];ST.mem=p.mem;ST.feed=p.feed.slice()}
 function logEvent(id,txt,st){EVT.push({t:Date.now(),id,txt,st});if(EVT.length>400)EVT.shift();if(id&&(st==='bad'||st==='warn'||st==='off'))bubble(id,nameOf(id),txt,st==='off'?'bad':st);renderTL()}
-function watchStates(){if(REPLAY.on)return;const ids=[...NODES.map(n=>'n-'+n.id),...SV.map(v=>'s-'+v.id),...Object.keys(AC)];
+function watchStates(){if(REPLAY.on)return;const ids=[...NODES.map(n=>'n-'+n.id),...SV.map(v=>'s-'+v.id),...Object.keys(AC).filter(id=>OBJ[id])];
  for(const id of ids){const st=stOf(id);if(LAST[id]===undefined){LAST[id]=st;continue}if(st!==LAST[id]){const was=LAST[id];LAST[id]=st;logEvent(id,st==='ok'?'back to normal':(why(id)||st).replace(/^\S+ · /,'').slice(0,90),st==='ok'&&was?'ok':st)}}
  SNAP.push(snapNow());const cut=Date.now()-300000;while(SNAP.length&&SNAP[0].t<cut)SNAP.shift()}
 SI(watchStates,1000);
