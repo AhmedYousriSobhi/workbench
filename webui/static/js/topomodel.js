@@ -58,14 +58,15 @@ export function describeTopology(cl) {
 // the services in a band underneath. Columns and channels are kept free between the zones so the connections run in their own lanes and never
 // cross a unit (toporoute.js routes them). `opts.lanes` is how many lanes each channel needs (from laneDemand); `opts.orient` 'v' stacks every zone
 // in one column for a phone, with one spine of lanes on the left.
-const MAXC = { clients: 1, gate: 1, access: 1, control: 1, kctl: 1, cpu: 4, gpu: 4, k8s: 4, mgmt: 4, mon: 3 };
+const MAXC = { clients: 1, gate: 1, access: 1, control: 1, kctl: 1, cpu: 3, gpu: 3, k8s: 3, mgmt: 4, mon: 3 };
+const NODE_ZONES = new Set(['cpu', 'gpu', 'k8s']), K8S_ZONES = new Set(['kctl', 'k8s']);
 const NARROW = 330;  // the content width of the phone layout, in map units
 
 export function layout(model, style = 'card', opts = {}) {
   const { w, h, pad, gap, title, zoneGap } = { ...TILE, ...STYLES[styleOf(style)] };
   const lanes = opts.lanes || {}, v = opts.orient === 'v', fit = Math.max(1, Math.floor((NARROW - 2 * pad + gap) / (w + gap)));
   const size = (z, c) => { const r = Math.ceil(z.items.length / c); return { W: pad * 2 + c * w + (c - 1) * gap, H: title + pad * 2 + r * h + (r - 1) * gap }; };
-  const ncols = z => Math.max(1, Math.min(v ? fit : MAXC[z.id] || 3, z.items.length));
+  const ncols = z => Math.max(1, Math.min(v ? fit : (NODE_ZONES.has(z.id) && z.items.length <= 4 ? 2 : MAXC[z.id] || 3), z.items.length));
   const zones = [], units = [];
   const place = (z, x, y, zw, zh, col, foot = false) => {  // foot: the title goes under the units (the services band, whose links drop in from above)
     const c = ncols(z);
@@ -84,11 +85,25 @@ export function layout(model, style = 'card', opts = {}) {
   const cw = cols.map(ids => Math.max(...ids.map(id => size(by[id], ncols(by[id])).W)));
   const gw = cols.map((_, i) => 28 + Math.max(0, (gl[i] || 0) - 1) * LANE);
   const cx = []; cols.forEach((_, i) => cx.push(i ? cx[i - 1] + cw[i - 1] + gw[i - 1] : 0));
-  const colH = cols.map(ids => ids.reduce((s, id) => s + size(by[id], ncols(by[id])).H, 0) + (ids.length - 1) * zoneGap);
-  const bandH = Math.max(0, ...colH);
+  const slurmH = Math.max(0, ...cols.map(ids => {
+    const nonK = ids.filter(id => id !== 'clients' && !K8S_ZONES.has(id));
+    return nonK.length ? nonK.reduce((s, id) => s + size(by[id], ncols(by[id])).H, 0) + (nonK.length - 1) * zoneGap : 0;
+  }));
+  const k8sY = topH + (slurmH ? slurmH + zoneGap : 0);
+  const colY = cols.map(ids => {
+    let y = topH;
+    const ys = ids.map(id => {
+      if (K8S_ZONES.has(id)) y = Math.max(y, k8sY);
+      const s = size(by[id], ncols(by[id])), at = y;
+      y += s.H + zoneGap;
+      return at;
+    });
+    return { ys, h: ys.length ? y - zoneGap - topH : 0 };
+  });
+  const bandH = Math.max(0, ...colY.map(c => c.h));
   cols.forEach((ids, i) => {
-    let y = topH + (ids[0] === 'clients' ? Math.max(0, (bandH - colH[i]) / 2) : 0);  // the clients sit level with the middle of the map
-    for (const id of ids) { const s = size(by[id], ncols(by[id])); place(by[id], cx[i], y, cw[i], s.H, i); y += s.H + zoneGap; }
+    const off = ids[0] === 'clients' ? Math.max(0, (bandH - colY[i].h) / 2) : 0;  // the clients sit level with the middle of the map
+    ids.forEach((id, j) => { const s = size(by[id], ncols(by[id])); place(by[id], cx[i], colY[i].ys[j] + off, cw[i], s.H, i); });
   });
   const band = BAND.filter(id => by[id]), botY = topH + bandH, botH = band.length ? 24 + (lanes.bot || 0) * LANE : 0;
   let bx = cols.length > 1 ? cx[1] : 0, bh = 0;

@@ -35,6 +35,8 @@ Research (2026-12-04): browsers cap active WebGL contexts at about 8 to 16 and F
 
 14. **Coordinated 2D ↔ 3D morph (issue 1058).** Switching 2D to 3D keeps the flat map pinned and the `3D | 2D | List` switcher visible (`#m3dhold`) while the scene builds at a top-down camera (`yaw = 0`, `pitch = 80°`, skipping the block-drop animation), cross-fades once the first WebGL frame is drawn, and smoothly tilts to isometric (or to the chosen part via `enterFrom2d`). Switching 3D to 2D tilts the 3D camera up to top-down (`tiltToFlat`), cross-fades into the flat 2D map, and only then disposes the WebGL context. Rapid reversals cancel cleanly without building a second context, standalone `/3d` is unchanged, and `prefers-reduced-motion: reduce` cuts directly. Pure helpers (`TOP_VIEW`, `ISO_VIEW`, `transitionPlan`, `exitTimeoutMs`) live in `webui/static/js/m3dmodel.js`.
 
+15. **2D ↔ 3D floorplan spatial parity (issue 1060).** `COLUMNS` in `webui/static/js/toporoute.js` places `cpu` and `gpu` side-by-side (`[['clients'], ['gate'], ['access'], ['control', 'kctl'], ['cpu', 'k8s'], ['gpu']]`) with compact node-pool columns (`2` up to 4 nodes, `3` above) and `layout()` in `webui/static/js/topomodel.js` aligns `kctl` and `k8s` onto one horizontal Kubernetes band below Slurm and above the Services band, matching the 3D scene's top-down floorplan.
+
 ## Consequences
 
 SPEC W-4, W-12, W-17c, W-19 and W-20 were rewritten with phase 2 (W-20 is retired). The scene still polls Slurm stats and traffic itself. Software-GL machines draw it slowly; a real GPU is fine.
