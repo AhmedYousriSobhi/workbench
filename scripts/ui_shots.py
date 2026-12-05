@@ -7,6 +7,7 @@ console errors and horizontal overflow. Prints the PNG paths; exit 1 if any chec
 """
 import contextlib
 import json
+import re
 import socket
 import subprocess
 import sys
@@ -18,32 +19,20 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from benchctl import scenario as _scn
 from webui import blast, graph
 from webui.app import login_url
 
 SYNTH_CLUSTER = """lastCluster = JSON.stringify({logins: [{name: 'login', mode: 'both', port: 2222}, {name: 'login2', mode: 'teleport', port: null}], services: {'bmc-farm': true, 'bcm-mock': true, 'jira-mock': true, 'jira-real': true, 'gpu-exporter': true, 'dcgm-exporter': true, 'real-gpu': true, 'teleport': true, 'jump': true, 'controller': true}, actions: [{id: 'power-off', label: 'Power off', gpu_only: false}, {id: 'power-on', label: 'Power on', gpu_only: false}, {id: 'overheat', label: 'Overheat', gpu_only: false}, {id: 'fan-fail', label: 'Fan failure', gpu_only: false}, {id: 'clear', label: 'Clear faults', gpu_only: false}],
+                            alerts: [{name: 'GpuXidCritical', severity: 'page', nodes: ['gpu002'], count: 1}, {name: 'JiraErrors', severity: 'warning', nodes: [], count: 1}],
                             nodes: ['cn001', 'cn002', 'cn003', 'cn004'].map(n => ({name: n, kind: 'compute', state: 'ok', label: 'Healthy', temp: 45, power: 'On', gpus: 0}))
-                              .concat(['gpu001', 'gpu002'].map(n => ({name: n, kind: 'gpu', state: n === 'gpu002' ? 'fault' : 'ok', label: n === 'gpu002' ? 'GPU error' : 'Healthy', temp: 44, power: 'On', gpus: 8, gpus_busy: 4}))).concat([{name: 'rgpu001', kind: 'real-gpu', state: 'ok', label: 'Healthy', temp: 55, power: 'On', gpus: 1, gpus_busy: 1}])}); renderCluster(JSON.parse(lastCluster)); clearTimeout(clusterTimer); if (flowEs) flowEs.close(); flowSnap = {reachable: {'bmc-farm': true, 'bcm-mock': true, 'jira-mock': true, 'jira-real': true, 'gpu-exporter': true, 'dcgm-exporter': true, 'real-gpu': true, teleport: true}, totals: {'bmc-farm': 42, 'bcm-mock': 17, 'jira-mock': 9, 'jira-real': 0, 'gpu-exporter': 120, teleport: 5}, faults: 0}; recent = [{t: Date.now(), to: 'jira-mock', n: 4, fault: true}, {t: Date.now(), to: 'jira-real', n: 0, fault: true}, {t: Date.now(), to: 'bmc-farm', n: 6, fault: false}]; paintBlocks();"""  # six healthy nodes; stops the poll so the real (stopped) stack does not overwrite them
+                              .concat(['gpu001', 'gpu002'].map(n => ({name: n, kind: 'gpu', state: n === 'gpu002' ? 'fault' : 'ok', label: n === 'gpu002' ? 'GPU error' : 'Healthy', temp: 44, power: 'On', gpus: 8, gpus_busy: 4}))).concat([{name: 'rgpu001', kind: 'real-gpu', state: 'ok', label: 'Healthy', temp: 55, power: 'On', gpus: 1, gpus_busy: 1}])}); renderCluster(JSON.parse(lastCluster)); clearTimeout(clusterTimer); if (flowEs) flowEs.close(); flowSnap = {reachable: {'bmc-farm': true, 'bcm-mock': true, 'jira-mock': true, 'jira-real': true, 'gpu-exporter': true, 'dcgm-exporter': true, 'real-gpu': true, teleport: true}, totals: {'bmc-farm': 42, 'bcm-mock': 17, 'jira-mock': 9, 'jira-real': 0, 'gpu-exporter': 120, teleport: 5}, faults: 0}; recent = [{t: Date.now(), to: 'jira-mock', n: 4, fault: true}, {t: Date.now(), to: 'jira-real', n: 0, fault: true}, {t: Date.now(), to: 'bmc-farm', n: 6, fault: false}];"""  # six healthy nodes; stops the poll so the real (stopped) stack does not overwrite them
 SYNTH_GRAPH = graph.build(
     {k: True for k in ("bmc-farm", "bcm-mock", "jira-mock", "jira-real", "gpu-exporter", "dcgm-exporter", "real-gpu", "teleport", "jump", "controller")},
     [{"name": n, "kind": "compute"} for n in ("cn001", "cn002", "cn003", "cn004")] + [{"name": n, "kind": "gpu"} for n in ("gpu001", "gpu002")],
     [{"name": "login", "mode": "both"}, {"name": "login2", "mode": "teleport"}])
 SYNTH_CLUSTER = SYNTH_CLUSTER.replace("actions: [", "graph: " + json.dumps(SYNTH_GRAPH) + ", blast: " + json.dumps(blast.payload()) + ", actions: [", 1)
-TEST_HOOK = "window.__WB_TEST = true; try { sessionStorage.setItem('workbench-circuit', '0'); sessionStorage.getItem('workbench-tab') || sessionStorage.setItem('workbench-tab', 'nodes'); } catch (e) {}"  # (the classic diagram: the circuit is the default and has its own checks) main.js then exposes its modules as globals (webui/static/js/testhook.js) so the checks below can call them by name
+TEST_HOOK = "window.__WB_TEST = true; try { localStorage.setItem('workbench-m3d', 'off'); sessionStorage.getItem('workbench-tab') || sessionStorage.setItem('workbench-tab', 'nodes'); } catch (e) {}"  # (the classic diagram: the circuit is the default and has its own checks) main.js then exposes its modules as globals (webui/static/js/testhook.js) so the checks below can call them by name
 VIEWPORTS = {"desktop": (1280, 900), "phone": (390, 800)}
-
-
-def sample_run(applied: int = 3, name: str = "node-down") -> dict:
-    """A run state as GET /api/scenarios/run reports it (ADR 0086): `name` with its first `applied` steps done. Sample data: no
-    scenario runs, the page's poll is answered by the test."""
-    import yaml
-    sim = yaml.safe_load((ROOT / "sim.yaml").read_text())
-    pv = blast.preview(_scn.load(name, ROOT / "scenarios", sim), sim)  # with each step's declared blast, as the page's endpoint answers
-    return {"running": True, "name": name, "speed": 1.0, "stopped": False, "ok": None, "trace": None, "started": 1763200000.0, "elapsed": 7.0,
-            "plan_expects": [{k: x[k] for k in ("e", "label", "ids", "page")} for x in pv["expects"]], "expects": [],
-            "steps": [{**{k: x[k] for k in ("at", "target", "do", "n", "ids", "no_part", "page", "blast", "blast_caption")}, "status": "ok" if i < applied else "pending", "detail": "",
-                       "t": x["at"] if i < applied else None} for i, x in enumerate(pv["steps"])]}
 
 
 WIRE_PROBE = """async () => {
@@ -100,352 +89,27 @@ def check_wire(page) -> list[str]:
     return bad
 
 
-def check_circuit(page) -> list[str]:
-    """The Cluster level (webui/static/js/circuit.js): the same parts and wires whatever the cluster has, absent parts greyed, one
-    layer isolated at a time, a text alternative on every wire. Leaves the page on the view it found. Returns the problems found."""
-    bad = []
-    page.click("#vw-cv")
-    page.wait_for_selector("#flow[data-cv] .cv-box")
-    r = page.evaluate("""() => { const q = s => [...document.querySelectorAll(s)], wires = q('#flow g.wire');
-        return { wires: wires.length, untitled: wires.filter(w => !w.querySelector('title')?.textContent).length, parts: q('#flow [data-part]').length, layers: q('#cvstack button[data-layer]').length,
-                 pressed: q('#cvstack button[aria-pressed=true]').length, bands: q('#flow .cv-band').length,
-                 greyed: q('#flow [data-part][data-present=false]').every(e => +getComputedStyle(e).opacity <= 0.1), noteOnAbsent: q('#flow .cv-band.absent').every(b => b.querySelector('.cv-note')) } }""")
-    if r["wires"] < 25 or r["untitled"] or r["parts"] < 20 or r["layers"] != 6 or r["pressed"] != 1 or r["bands"] != 2:
-        bad.append(f"unexpected circuit: {r}")
-    if not r["greyed"] or not r["noteOnAbsent"]:
-        bad.append(f"an absent part is not greyed with a note: {r}")
-    page.click("#cvstack button[data-layer=access]")
-    page.wait_for_timeout(500)  # wires fade over 0.35 s
-    f = page.evaluate("""() => { const w = [...document.querySelectorAll('#flow g.wire')]; return { faded: w.filter(x => x.dataset.faded === '1').length, lit: w.filter(x => x.dataset.faded === '0' && x.dataset.layer !== 'access').length,
-        opacity: w.filter(x => x.dataset.faded === '1').every(x => +getComputedStyle(x).opacity <= 0.11) } }""")
-    if not f["faded"] or f["lit"] or not f["opacity"]:
-        bad.append(f"the Access layer does not isolate its wires: {f}")
-    page.click("#cvstack button[data-layer=all]")
-    bad += check_zoom(page)
-    page.click("#vw-iso")
-    if page.evaluate("document.getElementById('flow').dataset.cv") is not None:
-        bad.append("leaving the circuit left it on")
-    return bad
-
-
-def check_zoom(page) -> list[str]:
-    """The zoom (webui/static/js/zoom.js): Cluster to Pool to Fleet and back. After each move exactly one layer is shown and the others
-    are out of layout and inert, so a level never stays visible or clickable behind the one that replaced it. Returns the problems found."""
-    bad = []
-    probe = """() => Object.fromEntries([['fleet', '#fleetview'], ['cluster', '#trafficpanel > .flowscroll'], ['pool', '#poolview']].map(([k, s]) => {
-        const e = document.querySelector(s); return [k, e.hidden || getComputedStyle(e).display === 'none' ? (e.inert ? 'gone' : 'hidden but not inert') : 'shown']; }))"""
-
-    def only(level, step):
-        page.wait_for_timeout(1100)  # the move takes 0.7 s
-        got = page.evaluate(probe)
-        if any((v == "shown") != (k == level) or (v != "shown" and v != "gone") for k, v in got.items()):
-            bad.append(f"after {step} only the {level} layer should show: {got}")
-
-    if not page.locator("#flow .cv-rack .hit").count():
-        return bad  # a cluster with no nodes has no pool to open
-    page.locator("#flow .cv-rack .hit").first.dispatch_event("click")
-    only("pool", "opening a rack")
-    if not page.locator(".pv-tile").count() or not page.locator(".pv-filters button").count():
-        bad.append("the pool level drew no tiles or filters")
-    page.keyboard.press("Escape")
-    only("cluster", "Escape in the pool")
-    if page.evaluate("innerWidth <= 640"):  # E2 (#861): a phone has the current level with - and + only
-        page.click("#zr-out")
-    else:
-        page.click("#zoomrail [data-level=fleet]")
-    only("fleet", "the FLEET stop")
-    page.click(".fl-card .fl-head")
-    only("cluster", "opening a card")
-    return bad
-
-
-RUN_PROBE = """() => { const q = s => [...document.querySelectorAll(s)], badges = q('#runlayer .rl-badge');
-  return { badges: badges.map(b => ({ n: +b.dataset.n, label: b.getAttribute('aria-label') || '', text: b.textContent, role: b.getAttribute('role'), tab: b.getAttribute('tabindex') })),
-           pins: q('#runlayer .rl-pin').map(p => p.getAttribute('aria-label') || ''), rail: q('#runrail li').map(l => l.textContent.replace(/\\s+/g, ' ').trim()),
-           ring: q('#flow [data-runring]').length, head: document.getElementById('run-head').textContent, sheet: !document.getElementById('runsheet').hidden,
-           sheetText: document.getElementById('rs-title').textContent, moving: document.getAnimations().filter(a => a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('#runlayer, #runsheet, #ipane-run')).length,
-           wide: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 } }"""
-
-
 # The badges' size on screen and whether any two overlap (issue 813): text >= 14 px, a tap target >= 40 px, no pill over another.
-MARK_PROBE = """() => { const f = document.getElementById('flow'), k = f.getScreenCTM().a, marks = [...document.querySelectorAll('#runlayer [role=button], #runlayer .rl-blast')];
-  const box = el => el.getBoundingClientRect(), pills = marks.map(m => box(m.querySelector('.rl-pill'))), out = { n: marks.length, small: [], tiny: [], overlap: [] };
-  marks.forEach((m, i) => { const fs = parseFloat(getComputedStyle(m.querySelector('.rl-t')).fontSize) * k, hit = box(m);
-    if (fs < 14) out.small.push(`${m.dataset.key}: ${fs.toFixed(1)} px`);
-    if (m.getAttribute('role') === 'button' && (hit.width < 40 || hit.height < 40)) out.tiny.push(`${m.dataset.key}: ${Math.round(hit.width)}x${Math.round(hit.height)}`);
-    for (let j = 0; j < i; j++) { const a = pills[i], b = pills[j];
-      if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) out.overlap.push(`${m.dataset.key} / ${marks[j].dataset.key}`); } });
-  return out; }"""
-
-
-def mark_problems(page, what: str) -> list[str]:
-    m = page.evaluate(MARK_PROBE)
-    return ([f"{what}: badge text under 14 px on screen: {m['small'][:3]}"] if m["small"] else []) + \
-        ([f"{what}: badge tap targets under 40 px: {m['tiny'][:3]}"] if m["tiny"] else []) + \
-        ([f"{what}: badges overlap: {m['overlap'][:3]}"] if m["overlap"] else [])
-
-
-PREVIEW_PROBE = """() => { const q = s => [...document.querySelectorAll(s)];
-  return { layer: !!document.querySelector('#runlayer.preview'), badges: q('#runlayer .rl-badge').map(b => ({ id: b.dataset.id, ghost: b.classList.contains('ghost'), label: b.getAttribute('aria-label') || '', text: b.textContent,
-             box: (r => [Math.round(+r.getAttribute('x')), Math.round(+r.getAttribute('y'))])(b.querySelector('.rl-pill')) })),  // in drawing units: a scroll is not a jump
-           pins: q('#runlayer .rl-pin').map(p => p.querySelector('.rl-t').textContent + '|' + (p.getAttribute('aria-label') || '')), blast: q('#runlayer .rl-blast').map(m => (m.getAttribute('role') || '') + '|' + (m.getAttribute('aria-label') || '')),
-           ghosts: q('#flow [data-runghost]').length, head: document.getElementById('run-head').textContent, sum: document.getElementById('run-sum').textContent,
-           blastRail: q('#runrail li').filter(l => /Clients may see a change on/.test(l.textContent)).length, topo: !document.getElementById('tab-nodes').hidden } }"""
-
-
-def check_preview(page, shot: str, state: dict) -> list[str]:
-    """ADR 0086 phase 2, before Play: the scenario picked in Test run drawn as ghosts (dashed badges that say planned, a dotted ring on every
-    part it will touch, the E1 pin with ↷, ◎ where clients may see a change), reached with Show on the diagram; Play turns the ghosts into
-    live badges on the same parts without moving them; Stop leaves the plain diagram. Sample data: the preview is the page's own endpoint."""
-    bad = []
-    page.evaluate("async () => { trPrev = await (await fetch('/api/scenarios/node-down')).json(); runHidden = ''; trLast = {running: false}; }")
-    page.click("#tb-run")
-    page.evaluate("paintPreview(trLast)")
-    if not page.locator("#run-show").is_visible() or page.locator("#run-watch").is_visible():
-        bad.append("Test run offers no Show on the diagram before the scenario has run (or offers Watch instead)")
-    page.click("#run-show")
-    page.wait_for_selector("#runlayer.preview .rl-badge", timeout=5000)
-    r = page.evaluate(PREVIEW_PROBE)
-    if not r["topo"]:
-        bad.append("Show on the diagram did not open the Topology tab")
-    if len(r["badges"]) < 3 or not all(b["ghost"] and ", planned: " in b["label"] and "○" in b["text"] for b in r["badges"]):
-        bad.append(f"the preview badges are not ghosts that say planned: {r['badges'][:2]}")
-    if r["ghosts"] < 3:
-        bad.append(f"the parts the scenario will touch have no dotted ring: {r['ghosts']}")
-    if not r["pins"] or not r["pins"][0].startswith("E1 ↷|Expectation E1, CLI only"):
-        bad.append(f"the preview's expectation pin is missing or not marked CLI only: {r['pins']}")
-    if not r["blast"] or not all(m.startswith("img|Clients of this part may see a change") for m in r["blast"]):
-        bad.append(f"no ◎ mark with words where clients may see a change: {r['blast']}")
-    if "Preview: nothing has run yet" not in r["head"] or "touch" not in r["sum"] or not r["blastRail"]:
-        bad.append(f"the Run tab does not say it is a preview, what it touches and whose clients may see a change: {r['head']!r} / {r['sum']!r}")
-    bad += mark_problems(page, "preview")
-    page.screenshot(path=shot.replace(".png", "-preview.png"), full_page=False)
-    ghost = {b["id"]: b["box"] for b in r["badges"]}
-    page.route("**/api/scenarios/run", lambda rt: rt.fulfill(json=state))  # Play: the run state of the same scenario takes over
-    page.evaluate("poll()")
-    page.wait_for_selector("#runlayer:not(.preview) .rl-badge", timeout=5000)
-    live = page.evaluate(PREVIEW_PROBE)
-    if [b["id"] for b in live["badges"]] != list(ghost) or any(b["ghost"] for b in live["badges"]) or live["ghosts"]:
-        bad.append(f"Play did not turn the ghosts into live badges on the same parts: {[b['id'] for b in live['badges']]} vs {list(ghost)}")
-    moved = [b["id"] for b in live["badges"] if abs(b["box"][0] - ghost[b["id"]][0]) > 8 or b["box"][1] != ghost[b["id"]][1]]
-    if moved:
-        bad.append(f"badges jumped when the run took over: {moved}")
-    stopped = {**state, "running": False, "stopped": True, "ok": True}
-    page.unroute("**/api/scenarios/run")
-    page.route("**/api/scenarios/run", lambda rt: rt.fulfill(json=stopped))
-    page.evaluate("runStopHide = 'node-down'; poll()")  # Stop pressed on this page
-    page.wait_for_function("!document.querySelector('#runlayer') && !document.querySelector('#flow [data-runring], #flow [data-runghost]')", timeout=5000)
-    page.unroute("**/api/scenarios/run")
-    return bad
-
-
-REPLAY_PROBE = """() => { const sl = document.getElementById('rs-slider'), q = s => [...document.querySelectorAll(s)], sh = document.getElementById('runsheet').getBoundingClientRect();
-  return { role: sl.getAttribute('role'), min: sl.getAttribute('aria-valuemin'), max: sl.getAttribute('aria-valuemax'), now: sl.getAttribute('aria-valuenow'),
-           text: sl.getAttribute('aria-valuetext') || '', label: sl.getAttribute('aria-label') || '', tab: sl.getAttribute('tabindex'), active: document.activeElement.id,
-           shown: !document.getElementById('rs-replay').hidden && !document.getElementById('runsheet').hidden, cap: document.getElementById('rs-rcap').textContent,
-           play: !document.getElementById('rs-play').hidden, sel: (document.querySelector('#runrail [aria-pressed=true]') || { dataset: {} }).dataset.n,
-           nowBadges: q('#runlayer .rl-badge').filter(b => (b.getAttribute('aria-label') || '').includes(', now: ')).map(b => +b.dataset.n),
-           badges: q('#runlayer .rl-badge').length, ring: q('#flow [data-runring]').length, head: document.getElementById('run-head').textContent,
-           h: sl.getBoundingClientRect().height, top: sh.top, bottom: sh.bottom, fixed: getComputedStyle(document.getElementById('runsheet')).position === 'fixed',
-           last: !document.getElementById('run-last').hidden, again: !document.getElementById('run-replay').hidden && document.getElementById('run-replay').textContent,
-           moving: document.getAnimations().filter(a => a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('#runlayer, #runsheet')).length,
-           wide: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 } }"""
-
-
-def check_replay(page, shot: str, vp: str) -> list[str]:
-    """ADR 0086 phase 3, after the run: Stop leaves the plain diagram and the Run tab offers Replay the last run; the strip becomes a
-    WAI-ARIA slider over the recorded steps only (role, value, aria-valuetext naming the step), driven end to end by the keyboard; it moves
-    the current-step badge, the ring and the rail selection; the strip fits a phone; no playback and nothing moving under reduced motion."""
-    bad = []
-    stopped = sample_run(3)
-    stopped.update(running=False, stopped=True, ok=True, elapsed=9.0)
-    page.unroute("**/api/scenarios/run")
-    page.route("**/api/scenarios/run", lambda r: r.fulfill(json=stopped))
-    page.evaluate("trPrev = null; runHidden = ''; runStopHide = 'node-down'; poll()")  # Stop pressed on this page: the plain diagram comes back
-    page.wait_for_function("trLast && trLast.stopped", timeout=5000)
-    page.evaluate("showPane('run'); paintRun()")
-    r = page.evaluate(REPLAY_PROBE)
-    if r["badges"] or not r["last"]:
-        bad.append(f"after Stop the diagram is not plain, or the Run tab offers no Replay the last run: {r['badges']} badges, offered {r['last']}")
-    page.focus("#run-lastbtn")
-    page.keyboard.press("Enter")
-    r = page.evaluate(REPLAY_PROBE)
-    if (r["role"], r["min"], r["max"], r["now"], r["tab"]) != ("slider", "1", "3", "1", "0") or not r["label"]:
-        bad.append(f"the replay slider's ARIA attributes are wrong (3 recorded steps): {r}")
-    if r["active"] != "rs-slider" or not r["shown"]:
-        bad.append(f"Replay the last run did not show the strip and focus the slider: {r['active']}")
-    if not r["text"].startswith("Step 1, 1 of 3 recorded: ") or "never ran" not in r["cap"] or "stay live" not in r["cap"]:
-        bad.append(f"aria-valuetext does not name the step, or the strip does not say it walks recorded steps only: {r['text']!r} / {r['cap']!r}")
-    for key, want in (("End", "3"), ("Home", "1"), ("ArrowRight", "2")):
-        page.keyboard.press(key)
-        r = page.evaluate(REPLAY_PROBE)
-        if r["now"] != want or r["sel"] != want or set(r["nowBadges"]) != {int(want)} or not r["ring"] or f"Replay: step {want}" not in r["head"]:
-            bad.append(f"{key} did not move the slider, the rail selection, the current badge and the ring to step {want}: {r}")
-    page.keyboard.press("Tab")
-    if page.evaluate("document.activeElement.id") != "rs-end":
-        bad.append("Tab from the slider does not reach End replay")
-    page.keyboard.press("Shift+Tab")
-    r = page.evaluate(REPLAY_PROBE)
-    if r["h"] < 40 or r["wide"]:
-        bad.append(f"the slider is under 40 px tall or the page scrolls sideways: {r['h']}")
-    if vp == "phone" and (not r["fixed"] or r["bottom"] > page.viewport_size["height"] + 1 or r["top"] < page.viewport_size["height"] * 0.4):
-        bad.append(f"on a phone the replay strip is not a bottom sheet that leaves the diagram room: {r['top']}..{r['bottom']}")
-    small = page.evaluate("[...document.querySelectorAll('#rs-replay button')].filter(b => !b.hidden && b.getBoundingClientRect().height < 40).map(b => b.id)")
-    if small:
-        bad.append(f"replay buttons under 40 px: {small}")
-    page.screenshot(path=shot.replace(".png", "-replay.png"), full_page=False)
-    page.emulate_media(reduced_motion="reduce")
-    page.keyboard.press("ArrowRight")
-    r = page.evaluate(REPLAY_PROBE)
-    if r["play"] or r["moving"] or r["now"] != "3":
-        bad.append(f"under reduced motion the replay offers playback, animates, or does not change in place: play {r['play']}, moving {r['moving']}, at {r['now']}")
-    page.emulate_media(reduced_motion="no-preference")
-    page.focus("#rs-end")
-    page.keyboard.press("Enter")
-    r = page.evaluate(REPLAY_PROBE)
-    if r["shown"] or "Replay" in r["head"] or r["again"] != "Replay the run":
-        bad.append(f"End replay did not return to the run as it ended, with Replay the run offered: {r['head']!r} / {r['again']!r}")
-    return bad
-
-
-def check_cli_run(page, shot: str) -> list[str]:
-    """ADR 0086 phase 4: a run from the CLI (`benchctl scenario run` posted it to the page) is drawn like a page run and said in words, in
-    the Run tab's heading, the strip over the diagram and the layer's label; its CLI-only steps show their real result, never ↷ CLI only."""
-    bad, name = [], "slurm-upgrade-mid-job"
-    run = sample_run(99, name)
-    run.update(running=False, ok=True, source="cli", elapsed=14.0, expects=[{**x, "status": "ok", "detail": "", "t": 10.0} for x in run["plan_expects"]])
-    page.unroute("**/api/scenarios/run")
-    page.route("**/api/scenarios/run", lambda r: r.fulfill(json=run))
-    page.evaluate("trPrev = null; runHidden = ''; runSel = null; replay = null; poll()")
-    page.wait_for_function(f"trLast && trLast.name === '{name}'", timeout=5000)
-    page.evaluate("watchRun()")
-    page.wait_for_selector("#runlayer .rl-badge", timeout=5000)
-    r = page.evaluate(RUN_PROBE)
-    extra = page.evaluate("({ layer: document.getElementById('runlayer').getAttribute('aria-label'), line: document.getElementById('rs-line').textContent, "
-                          "sum: document.getElementById('run-sum').hidden ? '' : document.getElementById('run-sum').textContent })")
-    if "run from the CLI" not in r["head"] or "run from the CLI" not in extra["layer"] or not extra["line"].startswith("Run from the CLI"):
-        bad.append(f"a run from the CLI is not said in words: {r['head']!r} / {extra['line']!r}")
-    if "Ctrl+C" in extra["sum"] or "ran on the host" not in extra["sum"]:
-        bad.append(f"the Run tab does not say where a finished CLI run ran: {extra['sum']!r}")
-    if not r["badges"] or any("↷" in b["text"] or "CLI only" in b["label"] for b in r["badges"]):
-        bad.append(f"a CLI run's badges show ↷ CLI only instead of their real result: {[b['text'] for b in r['badges']]}")
-    if any("CLI only" in p for p in r["pins"]) or not all(", held: " in p for p in r["pins"]):
-        bad.append(f"a CLI run's expectation pins do not show their result: {r['pins']}")
-    if r["wide"]:
-        bad.append("a CLI run makes the page scroll sideways")
-    bad += mark_problems(page, name)
-    page.screenshot(path=shot.replace(".png", "-cli.png"), full_page=False)
-    page.locator("#ipane-run").screenshot(path=shot.replace(".png", "-cli-rail.png"))  # the Run tab: heading and the line under it
-    return bad
-
-
-def check_runlayer(page, shot: str, vp: str) -> list[str]:
-    """The run layer (ADR 0086, webui/static/js/runlayer.js) with a sample run, no cluster: numbered badges with a glyph and words on the
-    parts each step touched, in step order for Tab; the step rail; the strip over the diagram (a bottom sheet on a phone) with Previous and
-    Next; the blast radius still drawn; nothing moving under reduced motion. Leaves the page on the classic view with no run shown."""
-    bad, state = [], sample_run()
-    page.evaluate(SYNTH_CLUSTER)
-    try:
-        bad += check_preview(page, shot, sample_run(1))
-        page.evaluate("runHidden = ''")
-        page.route("**/api/scenarios/run", lambda r: r.fulfill(json=state))
-        page.evaluate("poll()")
-        page.wait_for_function("trLast && trLast.name === 'node-down'", timeout=5000)
-        page.evaluate("watchRun()")
-        page.wait_for_selector("#runlayer .rl-badge", timeout=5000)
-        r = page.evaluate(RUN_PROBE)
-        ns = [b["n"] for b in r["badges"]]
-        if len(r["badges"]) < 3 or ns != sorted(ns):
-            bad.append(f"badges missing or not in step order (Tab must follow the scenario): {ns}")
-        for b in r["badges"]:
-            if not b["label"].startswith("Step ") or b["role"] != "button" or b["tab"] != "0" or not any(g in b["text"] for g in "✓●○↷✗◐"):
-                bad.append(f"a badge without a number, glyph and spoken words: {b}")
-        if not any(", now: " in b["label"] for b in r["badges"]) or not any(", done: " in b["label"] for b in r["badges"]):
-            bad.append("the badges do not say done and now in words")
-        if len(r["rail"]) != 6 or "Step 3: now" not in " ".join(r["rail"]) or "Step 4: next" not in " ".join(r["rail"]):
-            bad.append(f"the step rail does not list every step with its state in words: {r['rail'][:3]}")
-        if not r["pins"] or not r["pins"][0].startswith("Expectation E1, CLI only"):
-            bad.append(f"the expectation pin is missing or says nothing: {r['pins']}")
-        if r["ring"] < 2 or "step 3 of 6" not in r["head"]:
-            bad.append(f"the current step's parts are not ringed, or the heading is wrong: {r['ring']} / {r['head']!r}")
-        if not r["sheet"] or not r["sheetText"].startswith("Step 3:"):
-            bad.append(f"the step strip over the diagram is missing: {r['sheetText']!r}")
-        if r["wide"]:
-            bad.append("the run layer makes the page scroll sideways")
-        bad += mark_problems(page, "node-down")
-        box = page.locator("#runsheet").bounding_box()
-        if vp == "phone" and (box is None or box["y"] + box["height"] > page.viewport_size["height"] + 1 or page.evaluate("getComputedStyle(document.getElementById('runsheet')).position") != "fixed"):
-            bad.append(f"on a phone the step sheet is not fixed to the bottom of the screen: {box}")
-        small = page.evaluate("[...document.querySelectorAll('#runsheet button')].filter(b => b.getClientRects().length && b.getBoundingClientRect().height < 40).map(b => b.id)")
-        if small:
-            bad.append(f"step sheet buttons under 40 px: {small}")
-        page.click("#rs-next")
-        if not page.locator("#rs-title").text_content().startswith("Step 4:") or page.get_attribute("#runrail [data-n='4']", "aria-pressed") != "true":
-            bad.append("Next did not move the strip and the rail to step 4")
-        page.locator("#runlayer .rl-badge").first.dispatch_event("click")
-        if page.get_attribute("#runrail [data-n='1']", "aria-pressed") != "true":
-            bad.append("a badge did not select its step in the rail")
-        page.evaluate("setBlast(blastFor({to: 'bmc-farm', label: 'power-off on cn002', nodes: ['cn002']}))")
-        dash = page.evaluate("(() => { const b = document.querySelector('#flow [data-blast] > .cv-box'); return b ? getComputedStyle(b).strokeDasharray : null; })()")
-        if not dash or dash == "none":
-            bad.append(f"the blast radius lost its dashes under the run layer: {dash}")
-        page.screenshot(path=shot, full_page=False)
-        page.evaluate("setBlast(null)")
-        page.emulate_media(reduced_motion="reduce")
-        page.evaluate("paintRunLayer(true)")
-        if page.evaluate(RUN_PROBE)["moving"]:
-            bad.append("something in the run layer animates under reduced motion")
-        page.emulate_media(reduced_motion="no-preference")
-        dense = sample_run(99, "client-stress")  # a dense pool: every node of both racks has a badge, several steps per part
-        page.unroute("**/api/scenarios/run")
-        page.route("**/api/scenarios/run", lambda r: r.fulfill(json=dense))
-        page.evaluate("poll()")
-        page.wait_for_function("trLast && trLast.name === 'client-stress'", timeout=5000)
-        page.evaluate("paintRun(); paintRunLayer(true)")
-        if page.evaluate("document.querySelectorAll('#runlayer .rl-badge').length") < 6:
-            bad.append("client-stress: fewer than 6 badges on a run that touches every node")
-        bad += mark_problems(page, "client-stress")
-        page.screenshot(path=shot.replace(".png", "-dense.png"), full_page=False)
-        bad += check_cli_run(page, shot)
-        bad += check_replay(page, shot, vp)
-    except PlaywrightError as e:
-        bad.append(f"the run layer did not draw a sample run: {str(e).splitlines()[0]}")
-    finally:
-        page.unroute("**/api/scenarios/run")
-        page.evaluate("trLast = {running: false}; trPrev = null; runHidden = ''; runStopHide = ''; runSel = null; replay = null; paintRun(); setCircuit(false); lastCluster = ''; loadCluster()")  # back to the page's own cluster answer
-    return bad
-
-
 _POLL_CHECKED = False
 
 
 def check_shell(page) -> list[str]:
-    """Shell (issue 861 B2, B4, B5, B6, E2): the zoom rail only on Topology and Traffic, the left tiles only on Overview, an all-clear
-    tick chip instead of a band, one selected workspace, SVG icons in the navigation, one row of zoom rail on a phone."""
+    """Shell (issue 861 B2, B5, B6, E2): the left tiles only on Overview, an all-clear tick chip instead of a band, one selected workspace,
+    SVG icons in the navigation. The zoom rail went with the old diagram (ADR 0092)."""
     bad = []
-    narrow = page.evaluate("innerWidth <= 640")
-    page.click("#tb-nodes")
-    page.click("#vw-cv")  # the rail belongs to the circuit view; the classic diagram has no zoom
-    for tab, rail, tiles in (("home", False, True), ("run", False, False), ("nodes", True, False), ("traffic", True, False)):
+    for tab, tiles in (("home", True), ("run", False), ("nodes", False), ("traffic", False)):
         page.click(f"#tb-{tab}")
         page.wait_for_timeout(300)
-        if page.locator("#zoomrail").is_visible() != rail:
-            bad.append(f"{tab}: the zoom rail must be {'shown' if rail else 'hidden'}")
         if page.locator("#kpis .kpi").count() and page.locator("#kpis").is_visible() != tiles:
             bad.append(f"{tab}: the left tiles must be {'shown' if tiles else 'hidden'} (Overview only)")
         if page.locator('[role=tab][aria-selected="true"]').count() != 1:
             bad.append(f"{tab}: exactly one workspace must be selected")
         clear = page.locator("#attn .ic.good").count() > 0
-        if page.locator("#c-attn").is_visible() != clear or (tab in ("nodes", "traffic") and page.locator(".subbar").is_visible() == clear):
+        if page.locator("#c-attn").is_visible() != clear or (tab == "traffic" and page.locator(".subbar").is_visible() == clear):
             bad.append(f"{tab}: all clear must show as the strip chip and no band; something to attend to as the band and no chip")
-        if rail:
-            rows = page.evaluate("(() => { const r = document.getElementById('zoomrail'); return [r.getBoundingClientRect().height, [...r.querySelectorAll('[data-level]')].filter(b => b.offsetParent).length]; })()")
-            if narrow and (rows[0] > 60 or rows[1] > 1):
-                bad.append(f"{tab}: on a phone the zoom rail is one row with the current level only (height {rows[0]:.0f}, {rows[1]} levels)")
     if page.locator(".side .sidei .ic, .menuitem .ic").count() < 8 or page.locator(".side .sidei, .menuitem").evaluate_all("els => els.some(e => /[\u2302\u25b6\u25a6\u21c4\u2316\u2699\u271a\u21e9\u270e]/.test(e.textContent))"):
         bad.append("navigation and menu icons must be SVG, not font glyphs")
     page.click("#tb-nodes")
-    page.click("#vw-iso")  # back to the view check_circuit expects to find
     return bad
 
 
@@ -640,29 +304,91 @@ STACK_DOWN = {"logins": [{"name": "login", "mode": "ssh", "port": 2222, "ip": "1
 
 
 def check_stack_down(browser, base_url: str, ui_token: str, vp: str, size: tuple[int, int], scheme: str, shot: str) -> list[str]:
-    """With the stack down (SPEC W-10, issue 861 A1 and A2): one recovery command on the whole screen, and no tick in the diagram (a part
-    that cannot answer shows one `offline` state, `built` is not a live state). Answered with sample data, so no cluster is touched."""
+    """With the stack down (SPEC W-10, issue 861 A1 and A2): one recovery command on the whole screen, and no list of nodes or services that
+    cannot exist. Answered with sample data, so no cluster is touched."""
     bad = []
-    for view in ("circuit", "classic"):
-        pg = browser.new_page(viewport={"width": size[0], "height": size[1]}, color_scheme=scheme)
-        pg.add_init_script(TEST_HOOK.replace("sessionStorage.setItem('workbench-circuit', '0');", f"sessionStorage.setItem('workbench-circuit', '{int(view == 'circuit')}');"))
-        pg.route("**/api/cluster", lambda r: r.fulfill(json=STACK_DOWN))
-        pg.route("**/api/flow*", lambda r: r.abort())
-        pg.goto(login_url(base_url, ui_token))
-        pg.wait_for_function("typeof setTree === 'function'", timeout=15000)
-        pg.wait_for_selector("#flow [data-part], #flow rect.blk", timeout=15000)
-        pg.wait_for_timeout(800)
-        said = pg.evaluate("document.body.innerText.split('benchctl start').length - 1")
-        if said != 1:
-            bad.append(f"stack down ({vp} {view} {scheme}): the recovery command shows {said} times on the screen, expected once")
-        if pg.locator("#stackdown").count():
-            bad.append("stack down: the #stackdown notice is back, the Needs attention entry is the one message")
-        ticks = pg.evaluate("[...document.querySelectorAll('#flow text')].map(t => t.textContent).filter(t => t.includes('✓'))")
-        if ticks:
-            bad.append(f"stack down ({vp} {view} {scheme}): ticks in the diagram: {ticks[:3]}")
-        if view == "circuit":
-            pg.screenshot(path=shot)
-        pg.close()
+    pg = browser.new_page(viewport={"width": size[0], "height": size[1]}, color_scheme=scheme)
+    pg.add_init_script(TEST_HOOK)
+    pg.route("**/api/cluster", lambda r: r.fulfill(json=STACK_DOWN))
+    pg.route("**/api/flow*", lambda r: r.abort())
+    pg.goto(login_url(base_url, ui_token))
+    pg.wait_for_function("typeof selectTab === 'function'", timeout=15000)
+    pg.wait_for_selector("#attn", timeout=15000)
+    pg.wait_for_timeout(800)
+    said = pg.evaluate("document.body.innerText.split('benchctl start').length - 1")
+    if said != 1:
+        bad.append(f"stack down ({vp} {scheme}): the recovery command shows {said} times on the screen, expected once")
+    if pg.locator("#stackdown").count():
+        bad.append("stack down: the #stackdown notice is back, the Needs attention entry is the one message")
+    if pg.locator("#nodesmain").is_visible():
+        bad.append(f"stack down ({vp} {scheme}): the node and service list must be hidden when nothing can answer")
+    pg.screenshot(path=shot)
+    pg.close()
+    return bad
+
+
+def check_help_copy(browser, base_url: str, ui_token: str, vp: str, size: tuple[int, int], scheme: str) -> list[str]:
+    """Every code block of the help has a Copy button (issue 1047) that copies the block and says so."""
+    ctx = browser.new_context(viewport={"width": size[0], "height": size[1]}, color_scheme=scheme, permissions=["clipboard-read", "clipboard-write"])
+    pg, errs, bad = ctx.new_page(), [], []
+    pg.on("pageerror", lambda e: errs.append(str(e)))
+    pg.goto(login_url(base_url, ui_token))
+    pg.goto(base_url + "/help/tutorials/01-first-cluster")
+    pg.wait_for_selector(".copybtn", timeout=15000)
+    if pg.locator(".copybtn").count() != pg.locator("pre.code").count():
+        bad.append(f"help copy ({vp} {scheme}): not every code block has a Copy button")
+    pg.locator(".copybtn").first.click()
+    pg.wait_for_timeout(200)
+    if pg.evaluate("navigator.clipboard.readText()") != pg.locator("pre.code code").first.inner_text().rstrip("\n"):
+        bad.append(f"help copy ({vp} {scheme}): the clipboard does not hold the block")
+    if "Copied" not in pg.locator(".copy-status").inner_text():
+        bad.append(f"help copy ({vp} {scheme}): nothing announced the copy")
+    bad += [f"help copy ({vp} {scheme}): page error: {e}" for e in errs]
+    ctx.close()
+    return bad
+
+
+def check_run_link(browser, base_url: str, ui_token: str, vp: str, size: tuple[int, int], scheme: str) -> list[str]:
+    """The help's scenario cards link to `/#run=NAME` (issue 1045): the page opens Test run with that scenario picked, not played."""
+    pg = browser.new_page(viewport={"width": size[0], "height": size[1]}, color_scheme=scheme)
+    pg.goto(login_url(base_url, ui_token))
+    pg.goto(base_url + "/#run=node-down")
+    pg.wait_for_timeout(2500)
+    bad = []
+    if pg.locator("#tb-run").get_attribute("aria-selected") != "true":
+        bad.append(f"run link ({vp} {scheme}): /#run=node-down did not open Test run")
+    if "node-down" not in pg.evaluate("[...document.querySelectorAll('#list .scn.sel')].map(e => e.dataset.name)"):
+        bad.append(f"run link ({vp} {scheme}): node-down is not the picked scenario")
+    pg.close()
+    return bad
+
+
+def check_help_map(browser, base_url: str, ui_token: str, vp: str, size: tuple[int, int], scheme: str, shot: str) -> list[str]:
+    """The help's cluster map (issue 1043): tiles from chapter 1's table, a click and the keyboard fill the panel, no console
+    error, no sideways scroll, every tile at least 40 px tall."""
+    bad, errs = [], []
+    pg = browser.new_page(viewport={"width": size[0], "height": size[1]}, color_scheme=scheme)
+    pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
+    pg.on("pageerror", lambda e: errs.append(str(e)))
+    pg.goto(login_url(base_url, ui_token))
+    pg.goto(base_url + "/help/manual/01-what-it-is")
+    pg.wait_for_selector(".cmap-tile", timeout=15000)
+    if pg.locator(".cmap-tile").count() < 10:
+        bad.append(f"help map ({vp} {scheme}): fewer than 10 tiles")
+    if pg.evaluate("Math.min(...[...document.querySelectorAll('.cmap-tile')].map(b => b.getBoundingClientRect().height))") < 40:
+        bad.append(f"help map ({vp} {scheme}): a tile is under 40 px tall")
+    pg.locator(".cmap-tile").first.click()
+    if "Where you reach it" not in pg.locator(".cmap-detail").inner_text():
+        bad.append(f"help map ({vp} {scheme}): a click did not fill the panel")
+    pg.keyboard.press("Tab")
+    pg.keyboard.press("Enter")
+    if pg.locator(".cmap-tile[aria-pressed=true]").count() != 1 or pg.locator(".cmap-tile").nth(1).get_attribute("aria-pressed") != "true":
+        bad.append(f"help map ({vp} {scheme}): Tab then Enter did not pick the next tile")
+    if pg.evaluate("document.documentElement.scrollWidth - innerWidth") > 0:
+        bad.append(f"help map ({vp} {scheme}): the page scrolls sideways")
+    bad += [f"help map ({vp} {scheme}): console error: {e}" for e in errs]
+    pg.screenshot(path=shot)
+    pg.close()
     return bad
 
 
@@ -678,7 +404,7 @@ def check_services_count(browser, base_url: str, ui_token: str, vp: str, size: t
     pg.route("**/api/cluster", lambda r: r.fulfill(json=sample))
     pg.route("**/api/flow*", lambda r: r.abort())
     pg.goto(login_url(base_url, ui_token))
-    pg.wait_for_function("typeof setTree === 'function'", timeout=15000)
+    pg.wait_for_function("typeof selectTab === 'function'", timeout=15000)
     pg.wait_for_function("document.querySelector('#c-svc').textContent.includes('/')", timeout=15000)
     pg.wait_for_timeout(500)
     got = pg.evaluate("[document.querySelector('#c-svc').textContent, document.querySelector('#cnt-svc').textContent, document.querySelector('#kpis').textContent]")
@@ -693,95 +419,285 @@ def check_services_count(browser, base_url: str, ui_token: str, vp: str, size: t
     return bad
 
 
-BIG_CLUSTER = """([nc, ng, nk]) => { const c = JSON.parse(lastCluster), mk = (p, k, n) => Array.from({length: n}, (_, i) => ({name: p + String(i + 1).padStart(3, '0'), kind: k, state: 'ok', label: 'Healthy', temp: 45, power: 'On', gpus: k === 'gpu' ? 8 : 0, gpus_busy: 0}));
-  c.nodes = [...mk('cn', 'compute', nc), ...mk('gn', 'gpu', ng), ...mk('kn', 'k8s', nk)];
-  for (const [i, st] of [[6, 'fault'], [18, 'down'], [39, 'warn']]) { c.nodes[i].state = st; c.nodes[i].label = st; }
-  c.graph.entities = c.graph.entities.filter(e => !e.group).concat(c.nodes.map(x => ({id: x.name, type: x.kind + '-node', group: x.kind === 'k8s' ? 'k8s-nodes' : 'nodes'})));
-  lastCluster = JSON.stringify(c); renderCluster(c); setLevel('full', true); }"""
-GROUP_POS = """() => { const o = document.querySelector('#flow').getBoundingClientRect(); return [...document.querySelectorAll('#flow > .frame, #flow .blk, #flow .grp, #flow > .ftitle')].map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.x - o.x), Math.round(r.y - o.y), Math.round(r.width), Math.round(r.height)]; }); }"""
+GL_ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]  # software WebGL, so the scene draws without a GPU
 
 
-TAB_ID = """() => { const a = document.activeElement, id = a.id || ''; return a.dataset.gtile ? 'group:' + a.dataset.gtile : id.startsWith('gm-') ? 'mark:' + id.slice(3)
-  : id === 'gpg-prev' ? 'page:previous' : id === 'gpg-next' ? 'page:next' : id.startsWith('nd-') ? 'node:' + id.slice(3) : 'other:' + (id || a.tagName); }"""
+def wait_mounted(pg, expr: str, seconds: int = 90) -> bool:
+    """Poll with evaluate (wait_for_function runs its predicate through eval, which the page's own CSP forbids on purpose)."""
+    for _ in range(seconds * 2):
+        if pg.evaluate(expr):
+            return True
+        pg.wait_for_timeout(500)
+    return False
 
 
-def tab_walk(page, w: str, state: str) -> list[str]:
-    """Tab from the first group tile and compare the stops with groupTabStops() over the layout drawn (issue 335)."""
-    want = page.evaluate("groupTabStops(groupItems, Object.fromEntries([...document.querySelectorAll('#flow .grp')].map(g => [g.dataset.group, g.querySelectorAll('[data-mark]').length])))")[:14]
-    page.focus("#flow [data-gtile]")
-    got = [page.evaluate(TAB_ID)]
-    for _ in want[1:]:
-        page.keyboard.press("Tab")
-        got.append(page.evaluate(TAB_ID))
-    return [] if got == want else [f"Tab order of the node groups ({state}) at {w}: {got} instead of {want}"]
+def check_3d(browser, base_url: str, ui_token: str, scheme: str) -> list[str]:
+    """The 3D topology (ADR 0092, issue 1054): mounted natively in a shadow root (no frame), one canvas and nowhere else, the menu an icon rail
+    while it shows, the switcher in the scene's top bar, List and back, and the context given back when the tab is left. Needs WebGL: run in a
+    browser started with GL_ARGS."""
+    bad, errs = [], []
+    press = lambda i: pg.evaluate(f"document.getElementById('{i}').click()")  # a DOM click: software WebGL keeps the page too busy for the actionability wait
+    pg = browser.new_page(viewport={"width": 1280, "height": 900}, color_scheme=scheme)
+    pg.on("pageerror", lambda e: errs.append(str(e.stack)[:420]))
+    pg.add_init_script("window.__WB_TEST = true; try { sessionStorage.setItem('workbench-tab', 'nodes'); localStorage.setItem('workbench-m3d', 'on'); } catch (e) {}")
+    pg.goto(login_url(base_url, ui_token))
+    mounted = "(() => { const h = document.getElementById('m3dhost'), w = document.getElementById('m3dwrap'); return !!(h && h.shadowRoot && h.shadowRoot.querySelector('canvas')) && !w.dataset.busy && !w.hidden; })()"
+    if not wait_mounted(pg, mounted):
+        why = str(pg.evaluate("({m3d: typeof m3d === 'undefined' ? null : m3d, webgl: typeof webgl === 'undefined' ? null : webgl, busy: document.getElementById('m3dwrap').dataset.busy || null, note: document.getElementById('m3dnote').textContent})"))
+        pg.close()
+        return [f"3D view ({scheme}): the scene did not mount: {why} {errs[:2]}"]
+    st = pg.evaluate("""() => { const h = document.getElementById('m3dhost'), s = h.shadowRoot; return {frames: document.querySelectorAll('iframe').length,
+        canvases: s.querySelectorAll('canvas').length, pageCanvases: document.querySelectorAll('canvas').length, nav: document.querySelector('.shell').dataset.nav,
+        navW: document.querySelector('.side').getBoundingClientRect().width, pressed: document.getElementById('vw-3d').getAttribute('aria-pressed'),
+        slot: !!s.querySelector('slot[name=views]'), seg: document.getElementById('viewseg').slot, box: h.getBoundingClientRect().width,
+        attn: getComputedStyle(document.querySelector('.subbar')).display} }""")
+    if st["frames"] or st["canvases"] != 1 or st["pageCanvases"]:
+        bad.append(f"3D view ({scheme}): expected one canvas in the shadow root and no frame, got {st}")
+    if st["nav"] != "rail" or st["navW"] > 70:
+        bad.append(f"3D view ({scheme}): the menu must be an icon rail while the scene shows: {st['nav']} {st['navW']}")
+    if st["pressed"] != "true" or not st["slot"] or st["seg"] != "views":
+        bad.append(f"3D view ({scheme}): the 3D/List switcher must sit in the scene's top bar: {st}")
+    if st["box"] < 800 or st["attn"] != "none":
+        bad.append(f"3D view ({scheme}): the scene must have the width and the attention bar must step aside: {st}")
+    have = pg.evaluate("""() => { const c = JSON.parse(lastCluster || '{}'), sv = c.services || {}, ks = (c.nodes || []).map(n => n.kind || '');
+        const t = (document.getElementById('m3dhost').shadowRoot.getElementById('labels') || {}).textContent || ''; return {k8s: ks.some(k => /k8s/.test(k)) || 'k8s-api' in sv, teleport: 'teleport' in sv, jump: 'jump' in sv,
+        shows: {k8s: /kubectl|kube-apiserver|Kubernetes/i.test(t), teleport: /Teleport proxy/i.test(t), jump: /Jump host/i.test(t)}} }""")
+    for part in ("k8s", "teleport", "jump"):
+        if not have[part] and have["shows"][part]:
+            bad.append(f"3D view ({scheme}): the cluster has no {part} but the scene draws it: {have}")  # issue 1055: absent parts are not drawn
+    pg.evaluate(SYNTH_CLUSTER)  # sample cluster, and every later poll answers with the same one (the page polls every 2 s while the scene shows)
+    snap = pg.evaluate("lastCluster")
+    pg.route("**/api/cluster", lambda r: r.fulfill(body=snap, content_type="application/json"))
+    pg.wait_for_timeout(2500)  # a poll already in flight lands first
+    pg.evaluate(SYNTH_CLUSTER)
+    press("vw-list")
+    pg.wait_for_timeout(500)
+    st = pg.evaluate("""() => ({shadow: document.getElementById('m3dhost').shadowRoot.childElementCount, nav: document.querySelector('.shell').dataset.nav,
+        home: document.getElementById('viewseg').parentElement.className, list: getComputedStyle(document.getElementById('nodesmain')).display})""")
+    if st["shadow"] or st["nav"] != "open" or st["home"] != "row viewrow" or st["list"] == "none":
+        bad.append(f"3D view ({scheme}): List must unmount the scene, open the menu, seat the switcher and show the list: {st}")
+    press("vw-3d")
+    if not wait_mounted(pg, mounted):
+        bad.append(f"3D view ({scheme}): the scene did not mount again after List")
+    # a hidden page (another app in front) must not rebuild the scene: the same canvas is still there when it comes back (issue 1055)
+    pg.evaluate("document.getElementById('m3dhost').shadowRoot.querySelector('canvas').__keep = 1")
+    pg.evaluate("Object.defineProperty(document, 'hidden', {value: true, configurable: true}); document.dispatchEvent(new Event('visibilitychange'))")
+    pg.wait_for_timeout(600)
+    pg.evaluate("Object.defineProperty(document, 'hidden', {value: false, configurable: true}); document.dispatchEvent(new Event('visibilitychange'))")
+    pg.wait_for_timeout(600)
+    if not pg.evaluate("(() => { const c = document.getElementById('m3dhost').shadowRoot.querySelector('canvas'); return !!c && c.__keep === 1; })()"):
+        bad.append(f"3D view ({scheme}): hiding the page and coming back must keep the scene, not rebuild it")
+    # applying nodes changes what the cluster is made of: the scene is built again from the new cluster (issue 1055)
+    grown = json.loads(snap); grown["nodes"].append({**grown["nodes"][0], "name": "cn099", "kind": "compute"})
+    pg.unroute("**/api/cluster")
+    pg.route("**/api/cluster", lambda r: r.fulfill(body=json.dumps(grown), content_type="application/json"))
+    for _ in range(40):
+        pg.wait_for_timeout(1500)
+        if pg.evaluate("(() => { const c = document.getElementById('m3dhost').shadowRoot.querySelector('canvas'); return !!c && c.__keep !== 1 && !document.getElementById('m3dwrap').dataset.busy; })()"):
+            break
+    pg.wait_for_timeout(1500)
+    if "cn099" not in pg.evaluate("document.getElementById('m3dhost').shadowRoot.textContent"):
+        bad.append(f"3D view ({scheme}): a node added to the cluster must appear in the scene (the scene is rebuilt)")
+    press("tb-home")
+    pg.wait_for_timeout(600)
+    if pg.evaluate("document.getElementById('m3dhost').shadowRoot.childElementCount"):
+        bad.append(f"3D view ({scheme}): leaving the tab must unmount the scene and give the WebGL context back")
+    bad += [f"3D view ({scheme}): page error {e}" for e in errs]
+    pg.close()
+    return bad
 
 
-def check_node_groups(page, size: tuple[int, int], shot: str) -> list[str]:
-    """The node-group level (issue 335): a very large cluster opens with its node groups collapsed; Enter, a double-click, Esc and
-    the breadcrumb open and close one; nothing else moves; failing nodes stay as marks that open the node; no page scroll."""
-    out, w = [], f"{size[0]}x{size[1]}"
-    page.evaluate(BIG_CLUSTER, [150, 40, 12])
-    page.wait_for_timeout(400)
-    m = page.evaluate("() => ({scroll: document.documentElement.scrollHeight - innerHeight, tiles: [...document.querySelectorAll('#flow [data-gtile]')].map(e => e.dataset.gtile), nd: document.querySelectorAll('#flow .nd').length, marks: [...document.querySelectorAll('#flow [data-mark]')].map(e => e.id), bad: document.querySelectorAll('#flow [data-gtile=compute] .ovseg.bad').length})")
-    if m["scroll"] > 2 and size[0] >= 640:  # a phone scrolls by design
-        out.append(f"node groups: the page scrolls at {w}")
-    if m["tiles"] != ["compute", "gpu", "k8s"] or m["nd"] or m["bad"] != 3 or not m["marks"] or ["gm-cn007", "gm-cn019", "gm-cn040"][: len(m["marks"])] != m["marks"] or (len(m["marks"]) < 3 and not page.locator("#gp-compute .gmore").count()):  # worst first; a narrow tile counts the rest (+N more)
-        out.append(f"node groups at {w} did not open collapsed with the failing nodes as marks: {m}")
-    small = page.evaluate("() => [...document.querySelectorAll('#flow [data-gtile], #flow [data-mark], #flow .gopen')].map(e => { const r = e.getBoundingClientRect(); return [e.id || e.dataset.gtile || 'show-nodes pill', Math.round(r.height)]; }).filter(x => x[1] < 40)")
-    if small and size[0] >= 640 and float(page.evaluate("getComputedStyle(document.querySelector('#flow')).getPropertyValue('--u')")) < 2.55:  # at the scale cap (a narrow panel) and in the phone drawing every part of the classic diagram is drawn smaller, node tiles too
-        out.append(f"node groups: tap targets under 40 px at {w}: {small}")
-    if page.evaluate("sessionStorage.getItem('workbench-level')") != "full":
-        out.append("the level chosen (full) was not saved for the visit")
-    out += tab_walk(page, w, "collapsed")
-    page.screenshot(path=shot.replace(".png", "-collapsed.png"))
-    before = page.evaluate(GROUP_POS)
-    page.focus("#flow [data-gtile=compute]"); page.keyboard.press("Enter"); page.wait_for_timeout(300)
-    o = page.evaluate("() => ({nd: document.querySelectorAll('#flow .nd').length, exp: document.querySelector('#flow [data-gtile=compute]').getAttribute('aria-expanded'), act: document.activeElement.dataset.gtile, crumb: $('crumb-group').hidden ? '' : $('crumb-group').textContent, scroll: document.documentElement.scrollHeight - innerHeight})")
-    if not 0 < o["nd"] <= 150 or o["exp"] != "true" or o["act"] != "compute" or o["crumb"] != "Slurm compute nodes" or (o["scroll"] > 2 and size[0] >= 640):
-        out.append(f"Enter on a group tile did not open it at {w}: {o}")
-    if page.evaluate(GROUP_POS) != before:
-        out.append(f"opening a node group moved a part of the diagram at {w}")
-    out += tab_walk(page, w, "open")
-    page.focus("#flow [data-gtile=compute]")
-    page.screenshot(path=shot.replace(".png", "-open.png"))
-    if page.locator("#gpg-next").count():
-        page.focus("#gpg-next"); page.keyboard.press("Enter"); page.wait_for_timeout(300)
-        if page.evaluate("document.querySelector('#flow .nd').parentNode.id") == "nd-cn001" or page.evaluate("document.activeElement.id") != "gpg-next":
-            out.append(f"Next page did not show the next nodes or lost the keyboard at {w}")
-    page.keyboard.press("Escape"); page.wait_for_timeout(300)
-    if page.locator("#flow .nd").count() or page.evaluate("curLevel()") != "full" or page.evaluate("document.activeElement.dataset.gtile") != "compute":
-        out.append(f"Esc did not close the node group (and only it) at {w}")
-    if size[0] < 640:
-        page.locator("#flow [data-gtile=gpu] text.sn").click()  # a phone has no double tap: one tap opens a group
-    else:
-        page.locator("#flow [data-gtile=gpu] text.sn").dblclick()
-    page.wait_for_timeout(300)
-    if not page.locator("#flow .nd").count() or page.evaluate("focusId") or page.text_content("#crumb-group") != "Slurm GPU nodes":
-        out.append(f"a double-click (a tap on a phone) did not open the GPU group, or it focused instead, at {w}")
-    page.click("#crumb-name"); page.wait_for_timeout(300)
-    if page.locator("#flow .nd").count() or not page.locator("#crumb-group").is_hidden():
-        out.append(f"the breadcrumb did not close the node group at {w}")
-    page.evaluate("() => { const c = JSON.parse(lastCluster); c.nodes[1].state = 'fault'; c.nodes[1].label = 'fault'; lastCluster = JSON.stringify(c); renderCluster(c); paintTiles(); }")
-    if page.evaluate("[...document.querySelectorAll('#flow [data-mark]')].map(e => e.id)")[:1] != ["gm-cn002"]:
-        out.append(f"a node turning faulty did not show as a mark on its group tile at {w}")
-    page.evaluate("setBlast({services: ['bmc-farm'], nodes: ['cn050', 'cn002'], caption: 'test', basis: 'test', title: 'test'})")
-    if page.evaluate("[document.querySelector('#gp-compute').hasAttribute('data-blast'), document.querySelector('#gm-cn002').hasAttribute('data-blast')]") != [True, True]:
-        out.append(f"a blast on a node inside a collapsed group did not mark its group tile and its mark at {w}")
-    page.evaluate("setBlast(null)")
-    page.click("#lens [data-lens=client]"); page.wait_for_timeout(200)
-    if page.evaluate("[document.querySelector('#gp-compute').hasAttribute('data-ldim'), document.querySelector('#gm-cn002').hasAttribute('data-ldim')]") != [False, False]:
-        out.append(f"a lens dimmed a group tile with failing nodes, or a mark, at {w}")
-    page.click("#lens [data-lens=all]"); page.wait_for_timeout(200)
-    if size[0] >= 640:  # a double-click on the Show nodes pill opens the group once
-        page.locator("#gp-gpu .gopen text").dblclick(); page.wait_for_timeout(300)
-        if page.get_attribute("#flow [data-gtile=gpu]", "aria-expanded") != "true":
-            out.append(f"a double-click on Show nodes did not leave the group open at {w}")
-        page.keyboard.press("Escape"); page.wait_for_timeout(300)
-    page.focus("#gm-cn002"); page.keyboard.press("Enter"); page.wait_for_timeout(500)
-    if page.locator("#pop").is_hidden():
-        out.append(f"a failing-node mark did not open the node at {w}")
-    page.keyboard.press("Escape")
-    return out
+def check_map2d(browser, base_url: str, ui_token: str, scheme: str, shot: str | None = None) -> list[str]:
+    """The 2D map (issue 1055): a layout choice over the same data, no WebGL needed. It draws the units of the cluster and no part the cluster lacks,
+    a click opens the unit's panel (with fault buttons for a node), Escape closes it, and the list stays one click away."""
+    bad, errs = [], []
+    pg = browser.new_page(viewport={"width": 1280, "height": 900}, color_scheme=scheme)
+    pg.on("pageerror", lambda e: errs.append(str(e.stack)[:420]))
+    pg.add_init_script("window.__WB_TEST = true; try { sessionStorage.setItem('workbench-tab', 'nodes'); localStorage.setItem('workbench-m3d', '2d'); } catch (e) {}")
+    sample = json.loads((ROOT / "webui/tests/js/fixtures/topo-clusters.json").read_text())["access"]  # a fixed cluster with its graph (scripts/make_topo_fixture.py)
+    sample = {**sample, "actions": [{"id": "power-off", "label": "Power off", "gpu_only": False}, {"id": "clear", "label": "Clear faults", "gpu_only": False}]}
+    pg.route("**/api/cluster", lambda r: r.fulfill(json=sample))
+    pg.goto(login_url(base_url, ui_token))
+    for _ in range(60):
+        if pg.evaluate("document.querySelectorAll('#t2dmap .pi[data-kind=cpu], #t2dmap .pi[data-kind=gpu]').length") > 0:  # the first snapshot may still be on its way
+            break
+        pg.wait_for_timeout(250)
+    st = pg.evaluate("""() => { const c = JSON.parse(lastCluster || '{}'), sv = c.services || {}, ks = (c.nodes || []).map(n => n.kind || ''),
+        zones = [...document.querySelectorAll('#t2dmap .pz text')].map(t => t.textContent.trim()), box = document.getElementById('t2dmap').getBoundingClientRect();
+        return {units: document.querySelectorAll('#t2dmap .pi').length, nodes: (c.nodes || []).length, zones, w: box.width, h: box.height, pressed: document.getElementById('vw-2d').getAttribute('aria-pressed'),
+        seg: document.getElementById('viewseg').parentElement.id, nav: document.querySelector('.shell').dataset.nav, k8s: ks.some(k => /k8s/.test(k)) || 'k8s-api' in sv, teleport: 'teleport' in sv,
+        wrap: !document.getElementById('t2dwrap').hidden, m3d: document.getElementById('m3dwrap').hidden, list: getComputedStyle(document.getElementById('nodesmain')).display} }""")
+    if st["units"] < st["nodes"] + 2 or not st["wrap"] or not st["m3d"]:
+        bad.append(f"2D map ({scheme}): it should draw every node plus the access and control units: {st}")
+    if st["pressed"] != "true" or st["seg"] != "t2dbar" or st["nav"] != "rail":
+        bad.append(f"2D map ({scheme}): the switcher belongs in the map's bar and the menu is an icon rail: {st}")
+    if st["w"] < 600 or st["h"] < 150:
+        bad.append(f"2D map ({scheme}): the map is too small to read: {st}")
+    if st["nodes"] and pg.evaluate("document.querySelectorAll('#t2dmap .pe').length") == 0:
+        bad.append(f"2D map ({scheme}): the connections of the cluster must be drawn")
+    pg.evaluate("trHist.push({t: Date.now(), from: 'clients', to: 'bmc-farm', n: 30}); paintMapTraffic()")
+    hot = pg.evaluate("(document.querySelector('#t2dmap .pe[data-from=clients][data-to=bmc-farm]') || {dataset: {}}).dataset.hot")
+    if hot != "3":
+        bad.append(f"2D map ({scheme}): requests to a service must light its connection (hot {hot!r})")
+    bad += check_map2d_links(pg, scheme)
+    if not st["k8s"] and any("Kubernetes" in z for z in st["zones"]):
+        bad.append(f"2D map ({scheme}): the cluster has no Kubernetes but the map draws it: {st['zones']}")
+    if not st["teleport"] and any(z.startswith("Teleport") for z in st["zones"]):
+        bad.append(f"2D map ({scheme}): Teleport is not built but drawn")
+    if not pg.evaluate("!!document.querySelector('#t2dmap .pi[data-kind=cpu], #t2dmap .pi[data-kind=gpu]')"):
+        pg.close()
+        return bad + [f"2D map ({scheme}): no node was drawn: {st}"]
+    pg.evaluate("document.querySelector('#t2dmap .pi[data-kind=cpu], #t2dmap .pi[data-kind=gpu]').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
+    pg.wait_for_timeout(300)
+    d = pg.evaluate("""() => ({open: !document.getElementById('t2ddetail').hidden, acts: document.querySelectorAll('#t2ddetail [data-act]').length, sel: document.querySelectorAll('#t2dmap .pi.sel').length,
+        opener: !!document.getElementById('t2d-open')})""")
+    if not d["open"] or d["sel"] != 1 or not d["opener"]:
+        bad.append(f"2D map ({scheme}): clicking a node must open its panel: {d}")
+    if d["open"] and d["acts"] < 2:
+        bad.append(f"2D map ({scheme}): a node's panel needs its fault and fix buttons: {d}")
+    if shot:
+        pg.screenshot(path=shot)
+    pg.evaluate("document.getElementById('t2dwrap').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))")
+    pg.wait_for_timeout(200)
+    if pg.evaluate("!document.getElementById('t2ddetail').hidden"):
+        bad.append(f"2D map ({scheme}): Escape must close the panel")
+    pg.evaluate("document.querySelector('#t2dmap .pi').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
+    pg.evaluate("document.getElementById('t2d-open') && document.getElementById('t2d-open').click()")
+    pg.wait_for_timeout(500)
+    pg.evaluate("(() => { const s = document.getElementById('t2dstyle'); s.value = 'badge'; s.dispatchEvent(new Event('change')); })()")
+    pg.wait_for_timeout(200)
+    sty = pg.evaluate("({badge: document.querySelectorAll('#t2dmap .pi.st-badge').length, units: document.querySelectorAll('#t2dmap .pi').length, icons: document.querySelectorAll('#t2dmap .pi .pic').length})")
+    if not sty["units"] or sty["badge"] != sty["units"] or sty["icons"] < sty["units"]:
+        bad.append(f"2D map ({scheme}): the Badges style must draw every unit with its icon: {sty}")
+    pg.evaluate("(() => { const s = document.getElementById('t2dstyle'); s.value = 'card'; s.dispatchEvent(new Event('change')); })()")
+    pg.evaluate("document.getElementById('t2d-arch').click()")
+    pg.wait_for_timeout(500)
+    if not pg.evaluate("!!document.querySelector('dialog[open], .sheet:not([hidden])')"):
+        bad.append(f"2D map ({scheme}): the Cluster architecture button must open the architecture sheet")
+    for _ in range(20):  # the sheet draws its preview once the options are read
+        if pg.evaluate("document.querySelectorAll('#pl-preview .pi').length > 0"):
+            break
+        pg.wait_for_timeout(250)
+    pg.evaluate("document.querySelector('[data-step=pl-cpu][data-d=\"1\"]').click()")
+    pg.wait_for_timeout(300)
+    pv = pg.evaluate("({units: document.querySelectorAll('#pl-preview .pi').length, added: document.querySelectorAll('#pl-preview .pi[data-diff=new]').length, plus: document.querySelectorAll('#pl-preview .pvplus').length, meter: document.querySelectorAll('#pl-meter rect').length})")
+    if not pv["units"] or not pv["added"] or pv["plus"] != pv["added"] or pv["meter"] < 1:
+        bad.append(f"2D map ({scheme}): the architecture sheet must preview the cluster, mark a node it adds with a + and show the memory meter: {pv}")
+    pg.evaluate("document.querySelector('[data-step=pl-cpu][data-d=\"-1\"]').click()")
+    pg.keyboard.press("Escape")
+    pg.evaluate("document.getElementById('vw-list').click()")
+    pg.wait_for_timeout(300)
+    lst = pg.evaluate("({map: document.getElementById('t2dwrap').hidden, list: getComputedStyle(document.getElementById('nodesmain')).display, nav: document.querySelector('.shell').dataset.nav, seg: document.getElementById('viewseg').parentElement.className})")
+    if not lst["map"] or lst["list"] == "none" or lst["nav"] != "open":
+        bad.append(f"2D map ({scheme}): List must hide the map and show the list: {lst}")
+    pg.evaluate("document.getElementById('vw-2d').click()")
+    pg.wait_for_timeout(300)
+    if pg.evaluate("document.getElementById('t2dwrap').hidden || document.querySelectorAll('#t2dmap .pi').length === 0"):
+        bad.append(f"2D map ({scheme}): the map must come back after the list")
+    bad += [f"2D map ({scheme}): page error {e}" for e in errs]
+    pg.close()
+    fresh = browser.new_page(viewport={"width": 1280, "height": 900}, color_scheme=scheme)  # a first visit: nothing stored but the layout choice
+    fresh.add_init_script("try { localStorage.setItem('workbench-m3d', '2d'); } catch (e) {}")
+    fresh.goto(login_url(base_url, ui_token))
+    fresh.wait_for_timeout(1500)
+    land = fresh.evaluate("({tab: document.getElementById('main').dataset.tab, map: !document.getElementById('t2dwrap').hidden})")
+    if land != {"tab": "nodes", "map": True}:
+        bad.append(f"2D map ({scheme}): the tool must open on the Topology dashboard: {land}")
+    fresh.close()
+    return bad
+
+
+def check_switch(browser, base_url: str, ui_token: str, scheme: str) -> list[str]:
+    """One tool, three layouts (issue 1055): the part chosen on the 2D map is chosen in the scene and the other way round, the map stays as a
+    picture while the scene builds (never a second canvas), the scene shows the same measured and declared counts, and a node chosen on the map
+    opens in the list. Needs WebGL: run in a browser started with GL_ARGS."""
+    bad, errs = [], []
+    pg = browser.new_page(viewport={"width": 1280, "height": 900}, color_scheme=scheme)
+    pg.on("pageerror", lambda e: errs.append(str(e.stack)[:420]))
+    pg.add_init_script("window.__WB_TEST = true; try { sessionStorage.setItem('workbench-tab', 'nodes'); localStorage.setItem('workbench-m3d', '2d'); } catch (e) {}")
+    sample = json.loads((ROOT / "webui/tests/js/fixtures/topo-clusters.json").read_text())["access"]
+    pg.route("**/api/cluster", lambda r: r.fulfill(json={**sample, "actions": []}))
+    pg.goto(login_url(base_url, ui_token))
+    for _ in range(60):
+        if pg.evaluate("document.querySelectorAll('#t2dmap .pi[data-kind=cpu]').length > 0"):
+            break
+        pg.wait_for_timeout(250)
+    pg.evaluate("document.querySelector('#t2dmap .pi[data-id=n-cn002]').dispatchEvent(new MouseEvent('click', {bubbles: true})); document.getElementById('vw-3d').click()")
+    ghost = pg.evaluate("({ghost: !!document.getElementById('m3dghost'), reduced: matchMedia('(prefers-reduced-motion: reduce)').matches})")
+    if not ghost["ghost"] and not ghost["reduced"]:
+        bad.append(f"switch ({scheme}): the map must stay as a picture while the scene builds: {ghost}")
+    mounted = "(() => { const h = document.getElementById('m3dhost'), w = document.getElementById('m3dwrap'); return !!(h && h.shadowRoot && h.shadowRoot.querySelector('canvas')) && !w.dataset.busy && !w.hidden; })()"
+    if not wait_mounted(pg, mounted):
+        pg.close()
+        return bad + [f"switch ({scheme}): the scene did not mount {errs[:2]}"]
+    pg.wait_for_timeout(900)
+    st = pg.evaluate("""() => ({canvases: document.querySelectorAll('canvas').length + document.getElementById('m3dhost').shadowRoot.querySelectorAll('canvas').length,
+        ghost: !!document.getElementById('m3dghost'), sel: v2dSel, chip: (document.getElementById('m3dlinks') || {}).textContent || ''})""")
+    if st["canvases"] != 1 or st["ghost"] or st["sel"] != "n-cn002" or not re.search(r"[1-9]\d* measured", st["chip"]) or "declared" not in st["chip"]:
+        bad.append(f"switch ({scheme}): one canvas, the picture gone, the same part chosen and the link counts in the scene's bar: {st}")
+    pg.evaluate("window.__wb && window.__wb.select('n-gpu001')")
+    pg.wait_for_timeout(300)
+    if pg.evaluate("v2dSel") != "n-gpu001":
+        bad.append(f"switch ({scheme}): a part chosen in the scene must become the map's selection: {pg.evaluate('v2dSel')}")
+    pg.evaluate("document.getElementById('vw-2d').click()")
+    pg.wait_for_timeout(500)
+    back = pg.evaluate("({sel: (document.querySelector('#t2dmap .pi.sel') || {dataset: {}}).dataset.id, canvases: document.getElementById('m3dhost').shadowRoot ? document.getElementById('m3dhost').shadowRoot.querySelectorAll('canvas').length : 0})")
+    if back != {"sel": "n-gpu001", "canvases": 0}:
+        bad.append(f"switch ({scheme}): back on the map the scene's choice must be selected and the scene disposed: {back}")
+    pg.evaluate("document.getElementById('vw-list').click()")
+    pg.wait_for_timeout(500)
+    if pg.evaluate("document.getElementById('nodepane').hidden || openNode !== 'gpu001'"):
+        bad.append(f"switch ({scheme}): the node chosen on the map must open in the list")
+    bad += [f"switch ({scheme}): page error {e}" for e in errs]
+    pg.close()
+    return bad
+
+
+def check_map2d_links(pg, scheme: str) -> list[str]:
+    """The 2D map's connections (issue 1055): lanes with arrows, measured solid and declared dashed, live packets and counters on measured links only,
+    a declared link never lit, the plane filter, the legend toggle, a link's card, and a selected unit's whole way."""
+    bad = []
+    shape = pg.evaluate("""() => { const pe = [...document.querySelectorAll('#t2dmap .pe')];
+        return {n: pe.length, drawn: pe.every(g => (g.querySelector('.pk-l').getAttribute('d') || '').startsWith('M')), arrows: pe.every(g => /url\\(#t2a-/.test(g.querySelector('.pk-l').getAttribute('marker-end') || '')),
+          dashed: pe.filter(g => g.dataset.measured === 'false').every(g => getComputedStyle(g.querySelector('.pk-l')).strokeDasharray !== 'none'),
+          solid: pe.filter(g => g.dataset.measured === 'true').every(g => getComputedStyle(g.querySelector('.pk-l')).strokeDasharray === 'none')} }""")
+    if not (shape["n"] and shape["drawn"] and shape["arrows"] and shape["dashed"] and shape["solid"]):
+        bad.append(f"2D map ({scheme}): every link needs a routed path with an arrow, solid when measured and dashed when declared: {shape}")
+    pg.evaluate("""trHist.push({t: Date.now(), from: 'teleport', to: 'login2', n: 50}); paintMapTraffic();
+        onFlow({level: 0, cursor: 5, events: [{from: 'clients', to: 'bmc-farm', n: 4, err: 1}], totals: {}, errors: {}, reachable: {}})""")
+    pg.wait_for_timeout(400)
+    tr = pg.evaluate("""() => { const c = document.querySelector('#t2dmap .pcnt[data-id="clients>bmc-farm:api"]');
+        return {declared: (document.querySelector('#t2dmap .pe[data-from=teleport][data-to=login2]') || {dataset: {}}).dataset.hot, pills: [...document.querySelectorAll('#t2dmap .pk')].filter(p => p.getAttribute('visibility') === 'visible').map(p => p.textContent),
+          counter: c && c.getAttribute('visibility') === 'visible' ? c.textContent : null, err: (document.querySelector('#t2dmap .pe[data-id="clients>bmc-farm:api"]') || {dataset: {}}).dataset.err} }""")
+    if tr["declared"] not in ("0", None):
+        bad.append(f"2D map ({scheme}): a declared link must never show traffic: {tr}")
+    if not tr["counter"] or "✗" not in tr["counter"] or tr["err"] != "1":
+        bad.append(f"2D map ({scheme}): a busy measured link needs its count, with errors marked ✗ and the link red: {tr}")
+    if not pg.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches") and not any("Redfish" in p for p in tr["pills"]):
+        bad.append(f"2D map ({scheme}): a request must ride its link as a labelled packet: {tr}")
+    pg.evaluate("document.querySelector('#t2dplanes [data-plane=management]').click()")
+    off = pg.evaluate("[...document.querySelectorAll('#t2dmap .pe')].every(g => (g.dataset.plane === 'management') !== (g.dataset.off === '1'))")
+    pg.evaluate("document.querySelector('#t2dplanes [data-plane=all]').click()")
+    if not off:
+        bad.append(f"2D map ({scheme}): the Management filter must step every other plane back and only those")
+    pg.evaluate("document.getElementById('t2d-leg').click()")
+    hid = pg.evaluate("[document.getElementById('t2dlegend').hidden, document.getElementById('t2d-leg').getAttribute('aria-expanded')]")
+    pg.evaluate("document.getElementById('t2d-leg').click()")
+    if hid != [True, "false"] or pg.evaluate("document.getElementById('t2dlegend').hidden"):
+        bad.append(f"2D map ({scheme}): the Legend button must hide and show the legend: {hid}")
+    pg.evaluate("document.querySelector('#t2dmap .pe[data-id=\"clients>bmc-farm:api\"] .pw').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
+    pg.wait_for_timeout(200)
+    card = pg.evaluate("document.getElementById('t2ddetail').hidden ? '' : document.getElementById('t2ddetail').textContent")
+    if "BMC farm" not in card or "measured" not in card.lower():
+        bad.append(f"2D map ({scheme}): clicking a link must open its card (ends, kind, measured or declared): {card[:160]!r}")
+    pg.evaluate("document.querySelector('#t2dmap .pi[data-id=a-login2]').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
+    pg.wait_for_timeout(200)
+    way = pg.evaluate("""() => ({tp: (document.querySelector('#t2dmap .pe[data-id="teleport>login2:teleport"]') || {dataset: {}}).dataset.on, bmc: document.querySelector('#t2dmap .pe[data-id="clients>bmc-farm:api"]').dataset.on,
+        links: document.querySelectorAll('#t2ddetail [data-link]').length})""")
+    if way["tp"] != "1" or way["bmc"] or not way["links"]:
+        bad.append(f"2D map ({scheme}): a selected unit must light its own way only and list its links: {way}")
+    pg.evaluate("document.getElementById('t2d-x').click()")
+    return bad
 
 
 def free_port() -> int:
@@ -821,35 +737,14 @@ def capture(out: Path) -> dict:
                 if fp.evaluate("document.documentElement.dataset.theme") != theme:
                     result["a11y"].append(f"theme flash: saved {theme}, but the first paint has no theme (theme-init.js did not run)")
                 fp.close()
-            for theme in ("light", "dark"):      # the Circuit view draws with the canvas tokens on hosts that are not .canvas elements (issue 648)
-                cp = browser.new_page(viewport={"width": 1280, "height": 900}, bypass_csp=True)
-                cp.add_init_script(TEST_HOOK.replace("sessionStorage.setItem('workbench-circuit', '0');", "sessionStorage.setItem('workbench-circuit', '1');"))
-                cp.add_init_script(f"localStorage.setItem('workbench-theme','{theme}')")
-                cp.goto(login_url(base_url, ui_token))
-                cp.wait_for_timeout(1500)
-                cp.wait_for_function("typeof setTree === 'function'", timeout=15000)
-                cp.evaluate(SYNTH_CLUSTER)
-                cp.wait_for_timeout(800)
-                for problem in cp.evaluate("""() => { const out = [];
-                    for (const el of document.querySelectorAll('#flow[data-cv], .cvlayer, .cvcap, .cvstack, .zoomrail, .canvas'))
-                      if (!getComputedStyle(el).getPropertyValue('--cv-ground').trim()) out.push((el.id || el.className.baseVal || el.className) + ' has no --cv-ground');
-                    if (!document.querySelector('#flow[data-cv]')) out.push('the circuit did not draw');
-                    for (const r of document.querySelectorAll('#flow[data-cv] .cv-box')) if (getComputedStyle(r).fill === 'rgb(0, 0, 0)') { out.push('a box is filled black'); break; }
-                    return out; }"""):
-                    result["a11y"].append(f"circuit {theme}: {problem}")
-                cp.click("#zoomrail [data-level=traffic]")      # Traffic shows the links, one level deeper Requests shows the river, never both (issue 650)
-                cp.wait_for_timeout(1200)
-                seen = [cp.evaluate("document.getElementById('tab-traffic').dataset.tl")]
-                cp.click("#zr-in")
-                cp.wait_for_timeout(900)
-                seen.append(cp.evaluate("document.getElementById('tab-traffic').dataset.tl"))
-                shown = cp.evaluate("getComputedStyle(document.querySelector('#tab-traffic .tan')).display !== 'none'")
-                cp.click("#tr-back")
-                cp.wait_for_timeout(700)
-                seen.append(cp.evaluate("document.getElementById('tab-traffic').dataset.tl"))
-                if seen != ["links", "requests", "links"] or not shown:
-                    result["a11y"].append(f"circuit {theme}: zoom levels Traffic -> Requests -> Back gave {seen}, river shown {shown}")
-                cp.close()
+            gl = p.chromium.launch(args=GL_ARGS)
+            for scheme in ("light", "dark"):
+                result["a11y"].extend(check_3d(gl, base_url, ui_token, scheme))
+                result["a11y"].extend(check_switch(gl, base_url, ui_token, scheme))
+            gl.close()
+            for scheme in ("light", "dark"):
+                result["a11y"].extend(check_map2d(browser, base_url, ui_token, scheme, str(out / f"map2d-desktop-{scheme}.png")))
+                result["shots"].append(str(out / f"map2d-desktop-{scheme}.png"))
             for scheme in ("light", "dark"):
                 for vp, (w, h) in VIEWPORTS.items():
                     page = browser.new_page(viewport={"width": w, "height": h}, color_scheme=scheme, bypass_csp=True)
@@ -867,8 +762,7 @@ def capture(out: Path) -> dict:
                                 raise
                             time.sleep(0.3)
                     page.wait_for_timeout(2000)
-                    page.wait_for_function("typeof setTree === 'function'", timeout=15000)  # main.js loads the test hook after its own imports
-                    page.evaluate("setTree(true, false)")  # a 1280 px window starts with the list folded; the checks below look at the list
+                    page.wait_for_function("typeof selectTab === 'function'", timeout=15000)  # main.js loads the test hook after its own imports
                     for problem in check_wire(page):
                         result["a11y"].append(f"wire component {vp} {scheme}: {problem}")
                     path = out / f"dashboard-{vp}-{scheme}.png"
@@ -876,7 +770,7 @@ def capture(out: Path) -> dict:
                     result["shots"].append(str(path))
                     if page.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth"):
                         result["overflow"].append(f"dashboard {vp} {scheme}")
-                    for sel in ("#banner", "#attn", "#list .btn", "#services .er", "#flow", ".node"):
+                    for sel in ("#banner", "#attn", "#list .btn", "#services .er", ".node"):
                         if page.locator(sel).count() == 0:
                             result["a11y"].append(f"dashboard is missing {sel}")
                     down = "simulation stack is not running" in page.locator("#attn").inner_text()  # stack down: one notice, nothing repeating it
@@ -895,12 +789,6 @@ def capture(out: Path) -> dict:
                     page.click("#theme")
                     if page.evaluate("document.documentElement.dataset.theme") != "dark":
                         result["a11y"].append("theme toggle did not switch to dark")
-                    for problem in check_circuit(page):
-                        result["a11y"].append(f"circuit {vp} {scheme}: {problem}")
-                    rpath = out / f"runlayer-{vp}-{scheme}.png"
-                    for problem in check_runlayer(page, str(rpath), vp):
-                        result["a11y"].append(f"run layer {vp} {scheme}: {problem}")
-                    result["shots"].append(str(rpath))
                     for problem in check_shell(page):
                         result["a11y"].append(f"shell {vp} {scheme}: {problem}")
                     for problem in check_home(page):
@@ -940,65 +828,17 @@ def capture(out: Path) -> dict:
                     result["shots"].append(str(cpath))
                     if page.locator("#conn-rows tr").count() < 8:
                         result["a11y"].append("connections tab lists fewer than 8 parts")
-                    page.click("#tb-nodes")  # traffic sits beside the nodes: clients, services and node tiles in one diagram
-                    page.wait_for_selector("#flow rect.blk")
-                    if page.locator("#flow .nd").count() < 1 or page.locator("#flow text:has-text('Monitoring app')").count() != 1:
-                        result["a11y"].append("Infrastructure architecture is missing the node tiles or the clients")
-                    page.wait_for_timeout(450)  # the diagram fits itself to the panel once it has settled (#319); a rebuild would drop packets already in flight
+                    page.click("#tb-nodes")  # the Topology tab in its list view (check_3d covers the scene): the node list, the services, one switcher
+                    page.evaluate(SYNTH_CLUSTER)
+                    page.wait_for_timeout(300)
+                    if page.get_attribute("#vw-list", "aria-pressed") != "true" or page.locator("#nodesmain:visible").count() != 1 or page.locator("#nodes-compute .node").count() < 1:
+                        result["a11y"].append(f"Topology list view ({vp} {scheme}) is missing the node list or the switcher state")
                     page.evaluate("""onFlow({level: 0, cursor: 9, events: [{from: 'clients', to: 'bmc-farm', n: 3, err: 2, label: 'requests', nodes: []},
                         {from: 'clients', to: 'jira-mock', n: 2, label: 'requests', nodes: []}, {from: 'clients', to: 'teleport', n: 2, label: 'requests', nodes: []}, {from: 'injector', to: 'bmc-farm', n: 1, label: 'overheat on cn002', nodes: ['cn002']}],
                         errors: {'bmc-farm': 2}, totals: {'bmc-farm': 3, 'bcm-mock': 0, 'jira-mock': 2, 'gpu-exporter': 0, teleport: 2}, reachable: {'bmc-farm': true, 'bcm-mock': true, 'jira-mock': true, 'jira-real': true, 'gpu-exporter': true, teleport: true}})""")
-                    page.wait_for_timeout(450)  # packets in flight
-                    if not page.evaluate("flowPaused || reduced.matches") and page.locator("#dots .pk").count() < 1:
-                        result["a11y"].append("traffic animation drew no packets for synthetic events")
-                    if not page.evaluate("flowPaused || reduced.matches") and page.locator("#dots polygon.pk.err").count() < 1:
-                        result["a11y"].append("an error answer was not drawn as a triangle dot (#314)")
-                    if "2 errors" not in page.text_content("#timeline-feed") or "2 errors" not in page.evaluate("document.getElementById('fc-bmc-farm').textContent"):
-                        svc_text = page.evaluate("document.getElementById('fc-bmc-farm').textContent")
-                        result["a11y"].append(f"errors have no text equivalent in the feed and the service box (#314): {page.text_content('#timeline-feed')[:80]!r} / {svc_text!r}")
-                    b = page.evaluate("({marked: document.querySelectorAll('#flow [data-blast]').length, lanes: document.querySelectorAll('#flow path.lane[data-blast]').length, text: $('blastpane').hidden ? '' : $('blastpane').textContent})")
-                    if b["marked"] < 3 or b["lanes"] < 1 or "declared" not in b["text"] or "BMC farm" not in b["text"]:
-                        result["a11y"].append(f"blast radius did not mark the affected parts and say it is declared (#315): {b}")
-                    drawn = set(page.evaluate("[...document.querySelectorAll('#flow [data-edge]')].map(e => e.dataset.edge)"))
-                    declared = set(page.evaluate("JSON.parse(lastCluster).graph.edges.map(e => e.id)"))  # the model the page was given
-                    if drawn != declared:  # the drawing and the declared graph must agree (#312)
-                        result["a11y"].append(f"architecture draws {sorted(drawn ^ declared)} differently from the declared graph")
-                    tpath = out / f"architecture-{vp}-{scheme}.png"
-                    page.locator("#trafficpanel").screenshot(path=str(tpath))
-                    result["shots"].append(str(tpath))
-                    page.click("#keybtn")  # the key is a popover under the Key button: opens, shows the line styles, Escape closes it and gives the focus back
-                    if page.locator("#ckey:visible").count() != 1 or page.get_attribute("#keybtn", "aria-expanded") != "true" or page.locator("#ckey .ls").count() != 4:
-                        result["a11y"].append("the key did not open with its four line samples")
-                    page.locator("#trafficpanel").screenshot(path=str(out / f"key-{vp}-{scheme}.png"))  # not in "shots": the count of reviewed screens stays
-                    page.keyboard.press("Escape")
-                    if page.locator("#ckey:visible").count() or page.evaluate("document.activeElement.id") != "keybtn":
-                        result["a11y"].append("Escape did not close the key and return the focus to its button")
-                    page.click("#lg-login")  # every part opens a pop-up with its details; Escape closes it and gives the focus back
-                    if page.locator("#pop:visible dl").count() != 1:
-                        result["a11y"].append("clicking a login node did not open its pop-up")
-                    page.keyboard.press("Escape")
-                    if page.locator("#pop:visible").count() != 0 or not page.evaluate("document.activeElement.id === 'lg-login'"):
-                        result["a11y"].append("Escape did not close the pop-up and return the focus")
-                    if vp == "desktop":
-                        page.hover("#lg-login")
-                        if page.locator("#tip:visible").count() != 1:
-                            result["a11y"].append("hovering a part showed no tip")
-                        page.mouse.move(2, 2)
-                        page.evaluate(SYNTH_CLUSTER)  # with the stack down (a --full run, after the other modules tore theirs down) the list is hidden for want of nodes
-                        page.wait_for_timeout(300)
-                        page.click("[data-sub=topo]")  # the node list folds away, the diagram keeps the width
-                        if page.locator("#nodesmain:visible").count() != 0:
-                            result["a11y"].append("the node list did not fold away")
-                        page.click("[data-sub=all]")
-                        if page.locator("#nodesmain:visible").count() != 1:
-                            result["a11y"].append("the node list did not come back")
-                    if vp == "phone" and page.evaluate("document.querySelector('#nodeswrap').getBoundingClientRect().width < 300 || getComputedStyle(document.querySelector('#nodeswrap')).gridTemplateColumns.split(' ').length > 1"):
-                        result["a11y"].append("phone layout must stack traffic and the list in one column")
-                    if vp == "desktop":  # one screen: with six nodes drawn, traffic and tree both fit without page scrolling
-                        page.evaluate(SYNTH_CLUSTER)
-                        page.wait_for_timeout(300)
-                        if page.evaluate("document.documentElement.scrollHeight > window.innerHeight + 2"):
-                            result["a11y"].append("dashboard needs page scrolling at desktop size")
+                    page.wait_for_timeout(300)
+                    if "2 errors" not in page.text_content("#timeline-feed"):
+                        result["a11y"].append(f"errors have no text equivalent in the Timeline (#314): {page.text_content('#timeline-feed')[:80]!r}")
                     page.click("#menubtn")  # the top menu: opens as a disclosure, stays on screen, Escape closes it and returns focus
                     if page.get_attribute("#menubtn", "aria-expanded") != "true" or page.locator("#menu:visible").count() != 1:
                         result["a11y"].append("menu did not open")
@@ -1017,6 +857,15 @@ def capture(out: Path) -> dict:
                     result["shots"].append(str(sdpath))
                     for problem in check_services_count(browser, base_url, ui_token, vp, (w, h), scheme):
                         result["a11y"].append(problem)
+                    for problem in check_run_link(browser, base_url, ui_token, vp, (w, h), scheme):
+                        result["a11y"].append(problem)
+                    for problem in check_help_copy(browser, base_url, ui_token, vp, (w, h), scheme):
+                        result["a11y"].append(problem)
+
+                    hmpath = out / f"helpmap-{vp}-{scheme}.png"
+                    for problem in check_help_map(browser, base_url, ui_token, vp, (w, h), scheme, str(hmpath)):
+                        result["a11y"].append(problem)
+                    result["shots"].append(str(hmpath))
                     spath = out / f"testrun-{vp}-{scheme}.png"
                     for problem in check_run(page, str(spath)):
                         result["a11y"].append(problem)
@@ -1038,7 +887,7 @@ def capture(out: Path) -> dict:
                     if not (ak["row"] and ak["blocked"] and ak["stop"]) or page.evaluate("document.querySelector('#pl-apply').disabled"):
                         result["a11y"].append(f"plan review: running jobs must block Apply until ticked ({vp} {scheme}): {ak}")
                     page.evaluate("planStates = null; paintReview()")
-                    page.evaluate("(() => { change = {job: 7, label: 'apply-plan', state: 'running', started: 1, finished: null, stages: [{name: 'Build images', state: 'done', secs: 12.4}, {name: 'Nodes', state: 'running', secs: null}, {name: 'Login node', state: 'waiting', secs: null}]}; paintProgress(7); })()")  # U5: the governor's stages, not the log text
+                    page.evaluate("(() => { change = {job: 7, label: 'apply-plan', state: 'running', started: 1, finished: null, stages: [{name: 'Build images', state: 'done', secs: 12.4}, {name: 'Nodes', state: 'running', secs: null}, {name: 'Login node', state: 'waiting', secs: null}]}; changes = []; paintProgress(7); })()")  # U5: the governor's stages, not the log text
                     pg = page.evaluate("({shown: !document.querySelector('#pl-prog').hidden, rows: [...document.querySelectorAll('#pl-stages li')].map(l => [...l.children].map(c => c.textContent).join(' ')), msg: document.querySelector('#pl-apply-msg').textContent})")
                     if not pg["shown"] or pg["rows"] != ["✓ Build images 12 s", "▶ Nodes running", "○ Login node waiting"] or "1 of 3 stages done" not in pg["msg"]:
                         result["a11y"].append(f"apply progress ({vp} {scheme}): {pg}")
@@ -1059,11 +908,11 @@ def capture(out: Path) -> dict:
                     dpath = out / f"node-details-{vp}-{scheme}.png"
                     page.screenshot(path=str(dpath), full_page=True)
                     result["shots"].append(str(dpath))
-                    if page.locator("dialog[open]").count() or not page.locator("#flow").is_visible() and vp == "desktop":
-                        result["a11y"].append("node panel must not cover the Infrastructure architecture")
-                    sm = page.evaluate("({keys: [...document.querySelectorAll('#nodesum dt')].map(e => e.textContent), reach: $('nodereach').hidden, chips: [...document.querySelectorAll('#lens [data-lens]')].map(b => b.getAttribute('aria-pressed'))})")  # 6c: summary first, a reach command, one pressed lens chip
-                    if not {"Reason", "Hardware", "Power", "Address", "BMC"} <= set(sm["keys"]) or sm["reach"] or sm["chips"].count("true") != 1:
-                        result["a11y"].append(f"node summary or lens chips: {sm}")
+                    if page.locator("dialog[open]").count():
+                        result["a11y"].append("node panel must not open a dialog over the page")
+                    sm = page.evaluate("({keys: [...document.querySelectorAll('#nodesum dt')].map(e => e.textContent), reach: $('nodereach').hidden})")
+                    if not {"Reason", "Hardware", "Power", "Address", "BMC"} <= set(sm["keys"]) or sm["reach"]:
+                        result["a11y"].append(f"node summary: {sm}")
                     if vp == "desktop" and page.locator("#nodeacts-fault .btn").count() < 3:
                         result["a11y"].append("node panel is missing its fault actions")
                     page.click("#node-back")
@@ -1072,113 +921,16 @@ def capture(out: Path) -> dict:
                     if vp == "desktop" and scheme == "dark":
                         result["a11y"].extend(check_hidden(page))
                     page.close()
-            for w, h, count in ((1280, 900, 6), (1920, 1080, 50)):  # the architecture is the page (#319): it fills the width, the page itself never scrolls, the rails scroll
+            for w, h in ((1280, 900), (1920, 1080), (375, 812)):  # the Topology list view never overflows sideways
                 page = browser.new_page(viewport={"width": w, "height": h}, bypass_csp=True)
                 page.add_init_script(TEST_HOOK)
                 page.goto(login_url(base_url, ui_token))
-                page.wait_for_selector("#flow rect.blk")
-                page.wait_for_timeout(1200)  # the first real poll has landed: it must not overwrite the sample
-                page.evaluate(SYNTH_CLUSTER)
-                page.evaluate("""n => { const c = JSON.parse(lastCluster); c.nodes = Array.from({length: n}, (_, i) => ({name: 'cn' + String(i + 1).padStart(3, '0'), kind: 'compute', state: 'ok', label: 'Healthy', temp: 45, power: 'On', gpus: 0}));
-                    c.graph.entities = c.graph.entities.filter(e => !e.group).concat(c.nodes.map(x => ({id: x.name, type: 'compute-node', group: 'nodes'}))); lastCluster = JSON.stringify(c); renderCluster(c); buildFlow(); }""", count)
-                page.wait_for_timeout(400)
-                m = page.evaluate("""() => ({scroll: document.documentElement.scrollHeight - innerHeight, flow: document.querySelector('#flow').getBoundingClientRect().width,
-                    list: document.querySelector('#nodesmain').getBoundingClientRect().height, insp: document.querySelector('#inspector').getBoundingClientRect().width,
-                    fit: (() => { const f = document.querySelector('#flow'), v = f.viewBox.baseVal, r = f.getBoundingClientRect(); return (v.width / v.height) / (r.width / r.height); })()})""")
-                if count == 6 and not 0.85 <= m["fit"] <= 1.18:  # the drawing is built from the panel's shape (#319): a ratio far from 1 means bars of empty space beside or above it
-                    result["a11y"].append(f"the diagram does not fit its panel at {w}x{h}: drawing/panel aspect ratio {m['fit']:.2f}")
-                if m["scroll"] > 2:
-                    result["a11y"].append(f"dashboard scrolls the page at {w}x{h} with {count} nodes")
-                if m["flow"] < w * (0.42 if w < 1500 else 0.48):
-                    result["a11y"].append(f"the architecture is only {round(m['flow'])} px wide at {w}x{h}: the canvas should use the free space")
-                if m["list"] < 120 or m["insp"] < 300:
-                    result["a11y"].append(f"node list or inspector too small at {w}x{h}: {m}")
-                if count == 6:  # focus view (#313): a part and its neighbours stay, the rest dims, nothing moves, Esc returns
-                    rel0 = page.evaluate("[...document.querySelectorAll('#flow [data-ent]')].map(e => { const r = e.getBoundingClientRect(), o = document.querySelector('#flow').getBoundingClientRect(); return [e.getAttribute('data-ent'), Math.round(r.x - o.x), Math.round(r.y - o.y)]; })")  # positions inside the diagram: clicking a chip may scroll the page, which is not a move
-                    before = page.evaluate("[...document.querySelectorAll('#flow [data-ent]')].map(e => { const r = e.getBoundingClientRect(); return [e.getAttribute('data-ent'), Math.round(r.x), Math.round(r.y)]; })")
-                    page.locator("#flow g[data-ent='login']").dblclick(); page.wait_for_timeout(300)
-                    f = page.evaluate("({dim: document.querySelectorAll('#flow [data-dim]').length, crumb: !!document.querySelector('#crumb:not([hidden])'), rows: document.querySelectorAll('#focuspane tbody tr').length, faulted: document.querySelectorAll('#flow [data-dim] .nd.fault').length})")
-                    after = page.evaluate("[...document.querySelectorAll('#flow [data-ent]')].map(e => { const r = e.getBoundingClientRect(); return [e.getAttribute('data-ent'), Math.round(r.x), Math.round(r.y)]; })")
-                    if f["dim"] < 3 or not f["crumb"] or f["rows"] < 2 or f["faulted"]:
-                        result["a11y"].append(f"focus view: {f}")
-                    if before != after:
-                        result["a11y"].append("focus view moved a part of the diagram")
-                    page.keyboard.press("Escape"); page.wait_for_timeout(200)
-                    for choice in ("management", "client"):  # lenses (#316): the layout never moves; the client's eye reads only real counters
-                        page.click(f"#lens [data-lens={choice}]"); page.wait_for_timeout(250)
-                        li = page.evaluate("({dim: document.querySelectorAll('#flow [data-ldim]').length, eye: $('eyepane').hidden ? '' : $('eyepane').textContent, pos: [...document.querySelectorAll('#flow [data-ent]')].map(e => { const r = e.getBoundingClientRect(), o = document.querySelector('#flow').getBoundingClientRect(); return [e.getAttribute('data-ent'), Math.round(r.x - o.x), Math.round(r.y - o.y)]; })})")
-                        if li["dim"] < 2 or li["pos"] != rel0:
-                            result["a11y"].append(f"lens {choice} dimmed nothing or moved a part (dimmed {li['dim']}, moved {[(a, b) for a, b in zip(rel0, li['pos']) if a != b][:3]})")
-                        if choice == "client" and ("not measured" not in li["eye"] or "BMC farm" not in li["eye"] or "Verdict" not in li["eye"]):
-                            result["a11y"].append("client's-eye lens did not list the services with a verdict and 'not measured' where nothing counts")
-                    page.click("#lens [data-lens=all]"); page.wait_for_timeout(200)
-                    if page.evaluate("document.querySelectorAll('#flow [data-ldim]').length"):
-                        result["a11y"].append("lens All planes left parts dimmed")
-                    page.locator("#flow g[data-ent='login']").dblclick(); page.wait_for_timeout(200)  # focus again for the checks below
-                    page.click("#vw-cv"); page.wait_for_timeout(300)  # the view switcher: the circuit and the classic diagram; the focus stays
-                    if page.evaluate("focusId") != "login" or page.get_attribute("#vw-cv", "aria-pressed") != "true":
-                        result["a11y"].append("switching to the circuit lost the focus or did not change the view")
-                    page.click("#vw-iso"); page.wait_for_timeout(400)
-                    if page.locator("#flow .nd").count() != 6 or page.get_attribute("#vw-iso", "aria-pressed") != "true":
-                        result["a11y"].append("the classic button of the view switcher did not return to the 2.5D diagram")
-                    page.locator("#flow g[data-ent='login']").dblclick(); page.wait_for_timeout(200)  # focus again for the Esc check
-                    page.keyboard.press("Escape"); page.wait_for_timeout(200)
-                    if page.evaluate("document.querySelectorAll('#flow [data-dim]').length") or page.evaluate("focusId"):
-                        result["a11y"].append("Esc did not leave the focus view")
-                level = page.evaluate("document.querySelector('#flow .ovcard') ? 'overview' : 'full'")  # the global view (#321): small clusters open at the full diagram, large ones at the overview
-                if level != ("full" if count == 6 else "overview"):
-                    result["a11y"].append(f"{count} nodes opened at the {level} level")
-                if count == 50:
-                    if not 0.9 <= m["fit"] <= 1.1:
-                        result["a11y"].append(f"the overview does not fill its panel at {w}x{h}: ratio {m['fit']:.2f}")
-                    page.hover("#flow .ovcard"); page.wait_for_timeout(150)
-                    if not page.locator("#ovprev:visible").count():
-                        result["a11y"].append("hovering the cluster card showed no preview of the design underneath")
-                    page.mouse.move(2, 2); page.dblclick("#flow .ovcard"); page.wait_for_timeout(500)
-                    if page.locator("#flow [data-gtile]").count() != 1 or page.locator("#flow .nd").count() or page.locator("#crumb:visible").count() != 1:  # 50 nodes: the group level (issue 335)
-                        result["a11y"].append("double-click did not open the full diagram, with its node group collapsed, and a breadcrumb")
-                    page.keyboard.press("Escape"); page.wait_for_timeout(400)
-                    if not page.locator("#flow .ovcard").count():
-                        result["a11y"].append("Esc did not return to the overview")
-                    page.focus("#flow .ovcard"); page.keyboard.press("Enter"); page.wait_for_timeout(400)
-                    if page.locator("#flow [data-gtile]").count() != 1:
-                        result["a11y"].append("Enter on the cluster card did not open the full diagram")
-                    page.click("#crumb-all"); page.wait_for_timeout(300)
-                    if not page.locator("#flow .ovcard").count() or not page.locator("#ovtable table").count():
-                        result["a11y"].append("the breadcrumb did not return to the overview, or the cluster table is missing")
-                page.close()
-            for w, h in ((1280, 900), (1920, 1080), (375, 812)):  # one very large cluster (issue 335): node groups collapse to group tiles
-                page = browser.new_page(viewport={"width": w, "height": h}, bypass_csp=True)
-                page.add_init_script(TEST_HOOK)
-                page.goto(login_url(base_url, ui_token))
-                page.wait_for_selector("#flow rect.blk")
+                page.wait_for_selector("#nodesmain", state="attached")
                 page.wait_for_timeout(1200)
                 page.evaluate(SYNTH_CLUSTER)
-                gshot = str(out / f"node-groups-{w}x{h}.png")
-                result["a11y"].extend(check_node_groups(page, (w, h), gshot))
-                result["shots"] += [gshot.replace(".png", "-collapsed.png"), gshot.replace(".png", "-open.png")]
-                page.close()
-            for w, h, count in ((1280, 900, 2), (1280, 900, 12), (1920, 1080, 12)):  # several clusters (#327): a grid of cards that fits the panel; entering one shows that cluster
-                page = browser.new_page(viewport={"width": w, "height": h}, bypass_csp=True)
-                page.add_init_script(TEST_HOOK)
-                page.goto(login_url(base_url, ui_token))
-                page.wait_for_selector("#flow rect.blk")
-                page.wait_for_timeout(1200)
-                page.evaluate(SYNTH_CLUSTER)
-                page.evaluate("""n => { const c = JSON.parse(lastCluster), base = c.nodes;
-                    c.clusters = Array.from({length: n}, (_, i) => ({name: 'cluster-' + (i + 1), nodes: base.slice(0, i === 1 ? 3 : base.length), logins: c.logins, services: c.services}));
-                    lastCluster = JSON.stringify(c); renderCluster(c); setLevel('overview', false); }""", count)
-                page.wait_for_timeout(400)
-                m = page.evaluate("() => ({scroll: document.documentElement.scrollHeight - innerHeight, cards: document.querySelectorAll('#flow .ovcard').length, rows: document.querySelectorAll('#ovtable tbody tr').length, over: curLevel()})")
-                if m["scroll"] > 2 or m["cards"] != count or m["rows"] != count or m["over"] != "overview":
-                    result["a11y"].append(f"{count} clusters at {w}x{h}: {m}")
-                page.locator("#flow .ovcard").nth(1).dblclick(); page.wait_for_timeout(500)
-                m = page.evaluate("() => ({nodes: document.querySelectorAll('#flow .nd').length, crumb: document.querySelector('#crumb-name').textContent, list: document.querySelectorAll('#tree .er.node, #tree [data-node]').length})")
-                if m["nodes"] != 3 or m["crumb"] != "cluster-2":
-                    result["a11y"].append(f"entering cluster-2 of {count} at {w}x{h} did not show its own diagram: {m}")
-                page.keyboard.press("Escape"); page.wait_for_timeout(300)
-                if page.locator("#flow .ovcard").count() != count:
-                    result["a11y"].append(f"Esc did not return to the {count}-cluster overview")
+                page.wait_for_timeout(300)
+                if page.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth"):
+                    result["overflow"].append(f"topology list {w}x{h}")
                 page.close()
             browser.close()
     finally:

@@ -3,10 +3,8 @@
 import { S } from './state.js';
 import { $, H, esc, announce } from './util.js';
 import { ICON } from './governor.js';
-import { ENT_NAME } from './focus.js';
-import { buildReport, expectWords, eyeRows, runVerdict, timelineRows } from './testrunmodel.js';
-import { watchRun } from './runlayer.js';
-import { fromCli, sourceWords } from './runlayermodel.js';
+import { buildReport, expectWords, eyeRows, fromCli, runVerdict, sourceWords, timelineRows } from './testrunmodel.js';
+import { ENT_NAME } from './flowstate.js';
 
 const ON_RUN = () => !$('tab-run').hidden;
 const same = s => !!(s && S.trPrev && s.name === S.trPrev.name);
@@ -34,8 +32,6 @@ export function paintPreview(s) {
   const word = { running: `Running · step ${done}/${rows.length}`, stopped: 'Stopped', passed: 'Passed', failed: 'Failed', 'passed with skips': 'Passed, with skipped steps' };
   $('runresult').innerHTML = verdict ? `<span class="result ${verdict === 'passed with skips' ? 'passed' : verdict}">${word[verdict]}</span>` : '<span class="result">Not run yet</span>';
   $('runctl').innerHTML = on && s.running ? (cli ? '<span class="small dim">Stop it with Ctrl+C in its terminal.</span>' : '<button class="btn stop" id="stopbtn">■ Stop</button>') : '';
-  $('run-watch').hidden = !on;  // decision 5 (ADR 0086): Play stays here; one click shows the run on the diagram
-  $('run-show').hidden = on;    // before it has run: one click shows where it will act (phase 2: ghost badges, the declared blast)
   $('bar').style.width = (rows.length && on ? (done / rows.length) * 100 : 0) + '%';
   const only = p.cli_only, failed = rows.filter(x => x.status === 'failed').length;
   $('runcli').hidden = !only || (on && s.running) || cli;
@@ -77,5 +73,4 @@ export function exportRun(kind) {
 
 export function init() {
   $('run-md').onclick = () => exportRun('md'); $('run-json').onclick = () => exportRun('json');
-  $('run-watch').onclick = watchRun; $('run-show').onclick = watchRun;
 }

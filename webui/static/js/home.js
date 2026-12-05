@@ -5,6 +5,7 @@ import { LEVELS } from './governor.js';
 import { attentionItems, homeNodeCard, homeServices, homeSummary } from './homemodel.js';
 import { selectTab } from './shell.js';
 import { showNode } from './node.js';
+import { setM3d } from './m3d.js';
 import { scnOpen } from './scenarios.js';
 
 // Overview (screen 1): the first view answers the four jobs: is it up, break something, what did my client call, how do I connect.
@@ -27,7 +28,7 @@ export function paintHome() {
   $('home-svcs').innerHTML = svcs.map(s => `<li class="hs ${s.up ? 'ok' : 'fault'}"><b class="ic ${s.up ? 'good' : 'bad'}" aria-hidden="true">${s.icon}</b><span>${esc(s.name)}</span><span class="dim small">${s.text}</span><span class="tag">${s.real ? 'real' : 'simulated'}</span></li>`).join('');
 }
 
-export function openNodeInTopology(name) { selectTab('nodes'); showNode(name); }
+export function openNodeInTopology(name) { setM3d(false, false); selectTab('nodes'); showNode(name); }  // the node panel is in the list view
 
 export function init() {
   $('home-run').onclick = () => scnOpen(true);

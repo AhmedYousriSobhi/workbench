@@ -294,3 +294,7 @@ export function firstSentence(text) {  // the card's line: what the client shoul
   for (let m; (m = re.exec(t));) { if (!/(?:e\.g|i\.e|etc|vs)$/i.test(t.slice(0, m.index))) return t.slice(0, m.index + 1); }
   return t;
 }
+
+// A run started from the CLI (ADR 0086 phase 4): said in words; the page cannot stop it.
+export const fromCli = r => !!(r && r.source === 'cli');
+export const sourceWords = r => fromCli(r) ? 'run from the CLI' : '';

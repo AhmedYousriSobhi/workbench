@@ -21,7 +21,7 @@ By hand: `.venv/bin/python -m webui [port]` serves the page on `127.0.0.1:8088` 
 - Anyone with the link on this machine can use the page, so keep it private.
 - The page listens on `127.0.0.1` only.
 
-![The dashboard: the Infrastructure architecture fills the left column, the node list is top right and the connections bottom right](img/web-infrastructure-light.png)
+![The Topology tab: the 3D model of the cluster fills the page, with a compact health panel on the left and a traffic panel on the right](img/web-topology-3d-light.png)
 
 *A healthy cluster with Teleport on: L0 Normal, 5 of 5 services answering, 6 of 6 nodes healthy, "All clear" under Needs attention (sample data; the numbers on your page are live).*
 
@@ -31,17 +31,14 @@ By hand: `.venv/bin/python -m webui [port]` serves the page on `127.0.0.1:8088` 
 |---|---|
 | **Overview cards** | in the left rail on **Overview** only: nodes healthy, services up, GPUs busy (only with GPU nodes), faults applied. Every other workspace has the same counts in the top strip |
 | **Services count** | one definition everywhere (top strip `Services 7/7`, the Overview tile, the header line, the Services list): it counts every part the page draws, each with its own reachability test (the four mocks, the real Jira, Kubernetes API, DCGM and GPU exporters, Teleport, the jump host and the controller, when built). 7/7 means all seven drawn parts answer |
-| **View choice** | under the nav on Infrastructure: **All** (diagram and node list), **Topology** (diagram only, wider) or **Nodes** (list and details only); remembered in this browser |
-| **Left nav** | the workspaces: **Overview**, **Test run**, **Topology** (the Infrastructure diagram), **Traffic & Communication** |
+| **View choice** | on Topology: **3D** or **List**, in the scene's top bar; remembered in this browser |
+| **Left nav** | the workspaces: **Overview**, **Test run**, **Topology** (the 3D view and the list), **Traffic & Communication** |
 | **Top strip** | governor level, free memory, healthy services and nodes, the running scenario; then **☰ Menu**, help and the theme switch |
-| **Tabs and Needs attention** | the tabs *Nodes* and *Connections*, and one slim bar with every item that needs you. When nothing needs you there is no bar: the top strip shows a **✓ All clear** chip |
+| **Tabs and Needs attention** | the tabs *Nodes* and *Connections*, and one slim bar with every item that needs you, including one line per firing Prometheus alert (its name and nodes, as Alertmanager has it). The bar is one row: its heading counts the items and the rest scroll inside it; *Overview* lists them all. When nothing needs you there is no bar: the top strip shows a **✓ All clear** chip |
 
-The **stage** on Infrastructure has three areas that fill the window:
-- **Left:** the **Infrastructure architecture**. Clients are across the top, the access layer under them, the cluster nodes below that and the services in a column at the right.
-- **Top right:** the **node list** (Compute, GPU and Services).
-- **Bottom right:** **Connections**, which shows how to reach each part (address and a Copy button). Click a part and it shows that part instead. A **Timeline** tab lists recent traffic and faults. A **Run** tab lists the steps of a scenario run ([a scenario run on the diagram](#a-scenario-run-on-the-diagram)).
-
-**Topology** in the left rail gives the whole right column to Connections. The choice is remembered.
+**Topology** is the 3D view by default, which fills the page under the top strip (the left menu shrinks to icons to give it room). The **List** view has two areas:
+- **Left:** the **node list** (Compute, GPU, Kubernetes and Services).
+- **Right:** **Connections**, which shows how to reach each part (address and a Copy button), and a **Timeline** tab that lists recent traffic and faults. A node opens here, in place of the list.
 
 ### The top strip and the menu
 
@@ -53,13 +50,15 @@ The **stage** on Infrastructure has three areas that fill the window:
   - *Share:* **⇩ Export**
 - Press the level or memory chip to open the **Governor** panel.
 
-**Cluster architecture** and **Governor** open on top of the page. Close them with **✕ Close**, Esc or a click outside. A node opens in the **Connections** area instead, so the diagram and the list stay in view.
+**Cluster architecture** and **Governor** open on top of the page. Close them with **✕ Close**, Esc or a click outside. A node opens in the **Connections** area instead, so the list stays in view.
 
-On a phone, and under 1100 px, the diagram, the list and Connections stack in one column. The page has a skip link and landmarks, and it honours reduced motion.
+On a phone, and under 1100 px, the list and Connections stack in one column. The page has a skip link and landmarks, and it honours reduced motion.
 
 ![The dashboard on a phone, panels stacked (one phone screen: the panels stack in one column)](img/web-phone-light.png)
 
-## Overview: where the page opens
+## Overview: the summary, one tab away
+
+The tool opens on **Topology** (a dashboard of the cluster itself), not on Overview. Overview stays in the left menu for the summary below, and the Topology dashboard carries its needs-attention list, **Run a test** and **Cluster architecture** buttons.
 
 Overview answers four questions without a click:
 - **Is everything up?** **Needs attention** is the same list as the top strip, or "All clear".
@@ -85,289 +84,96 @@ Healthy cards are quiet. Warning, fault and off cards are tinted and bold.
 
 Slurm node states and CPU load are not shown, because the page has no Docker access by design. Use `benchctl describe node NAME`.
 
-## Infrastructure architecture
+## Topology: the 3D view and the list
 
-The main view. Everything on it is a part you can point at.
+The **Topology** tab is the cluster itself. It opens on the **3D** view when the browser can draw WebGL.
 
-![Infrastructure architecture: clients, the access layer with three login nodes, the services and the nodes, every line labelled](img/web-infrastructure-light.png)
+- Three layouts of the same cluster: **3D**, a flat **2D** map and a **List**.
+- The switcher (`3D | 2D | List`) is in the scene's top bar (in the map's bar, or above the list); your choice is remembered.
+- The three layouts are one tool. A part you choose in one stays chosen in the others: switch from the map to 3D and the scene flies to it; choose a part in the scene and the map has it selected; a node chosen on the map opens in the list. The plane chips and a chosen link carry into 3D too.
+- Going from the map to 3D, the map tilts back into the scene while it builds; going back, the map lands flat. With reduced motion set, nothing moves.
+- The scene uses the map's words for links: a lit cable core is measured, a dashed, dim one is declared and never carries traffic. Its top bar counts them (`━ 10 measured · ┅ 12 declared · 3 busy`), and key logins and Teleport connections the counters see pulse their cables.
+- Only the parts your cluster has are drawn. Without Kubernetes there is no Kubernetes rack, `kubectl` or API server; Teleport and the jump host appear only when built.
 
-Read it from left to right:
+![Topology, the 3D view: the cluster as a model with its health and traffic panels, the Test run dock and a timeline](img/web-topology-3d-light.png)
 
-| Box | What it is |
+### The 3D view
+
+The cluster as a 2.5D model you zoom through, on the same API and login as this page.
+- It keeps all its panels: health, traffic, details, Test run and the timeline.
+- It is drawn inside the page, so it shares the page's cluster snapshot and governor status.
+- The **3D view** link in the header opens the same view on its own, full screen.
+- The **⛶** button in the scene's top bar shows it full screen in the browser.
+
+To give the scene room:
+- The left menu shrinks to icons while the 3D view shows. Point at it, or Tab into it, to read the labels. **Keep menu open** pins it; the choice is remembered.
+- The view's health and traffic panels start compact below 1500 px wide, still showing their counts. Press `[` or `]`, or the arrow on each, to open one; that choice is remembered too.
+
+| Zoom level | What it shows |
 |---|---|
-| **Clients** | the monitoring app, Prometheus, curl and scripts, and *You: ssh · tsh* (a terminal) |
-| **Faults** | scenarios and buttons; a diamond travels from here to the node it hits |
-| **Access: how users get in** | the **login nodes** (one box each, with how it authenticates: *Direct SSH*, *Teleport only* or *Direct SSH + Teleport*) and the **Teleport proxy** when that part is on |
-| **Cluster nodes** | every compute and GPU node as a tile with its state |
-| **Services: what clients call** | BMC farm, BCM, Jira, GPU exporter (all simulated) and, when the real Jira is on, **Jira DC** |
-
-A login node that is selected but not running is drawn **dashed with "✗ not running"**. The page checks whether anything answers on its port 22, so the diagram shows what runs, not only what you picked.
-
-With the whole stack down, every part shows one word, **– offline**, and no tick. Only the **Needs attention** entry says why and gives the command to start it.
-
-### Colours and marks
-
-The boxes do not say *mock*; colour does. The **Key** button above the diagram opens a panel with every colour, mark and line style.
-
-- A **dashed outline** marked *sim* is simulated. A **solid outline** marked *real* is real (a neutral colour, never a hue).
-- The **border** is the state: teal with a ✓ is up, red dashed is not reachable, grey dotted is off.
-- Two overlays combine with everything else:
-  - A pulsing dot means traffic now (on a node tile: GPU work running).
-  - A red ring with a red triangle means a fault was applied in the last 30 seconds.
-- Amber means a part needs attention, never a plane.
-- The real Jira has no request counter, so it shows up or down only.
-
-Lines follow their **plane**. Each plane has one colour and one line type in every view, so they stay apart without colour. All colours are in the [colour system](../guides/colour-system.md).
-
-| Plane | Line |
-|---|---|
-| access | solid |
-| control | long dash |
-| Kubernetes | dash-dot |
-| data | dotted |
-| monitoring | short dash |
-| management | dash-dot-dot |
+| Fleet | every cluster as one plate (one today), with its node, service and alarm counts |
+| Overview | the Slurm and Kubernetes areas, outlined on the floor, with health counts |
+| Area | every node, service and access point with its status |
+| Detail | live numbers on each server face; scroll onto a rack and it unfolds flat in 2D |
+| Inside | one part's address, how to connect (copyable commands) and full status |
 
-Every line says **how** it connects:
+- **Mouse:** click selects, drag turns and tilts, right-drag pans, scroll zooms where the pointer is.
+- **Keys:** Ctrl K or `/` searches nodes, IPs, services, jobs and scenarios; `?` shows every shortcut; Esc goes back one step.
+- **Timeline:** the strip along the bottom keeps the last 5 minutes of events; drag it back to replay them on the model, **LIVE** returns.
+- **Actions:** the break-it buttons send the same node actions as this page (`/api/nodes/<node>/<action>`); scenarios run through `/api/scenarios/<name>/run`.
+- **Looks:** Studio, Cartoon (six palettes) and Terminal, kept per browser.
 
-| Line | Meaning |
-|---|---|
-| `direct SSH` (solid, arrow) | a client with the cluster key connects to a login node on its published port (login nodes set to *Direct SSH* or *both*) |
-| `Teleport` between the Teleport box and a login node (long dashes) | the login node is reached through the Teleport proxy (*Teleport only* or *both*) |
-| `jump host` (short dashes) | from a login node you `ssh` on to the nodes: the login node is the jump host |
-| `ssh` from Clients to the **Jump host** or **Controller** box | a key login to the bastion (`--access jump`) or to the controller (`--controller`); each box is drawn only when it is built, shows `✓ up`, `✗ not reachable` or `– offline` in words, and opens a pop-up with its address and command |
-| `ssh -J` (dashes) from the Jump host to a login node or the Controller | the bastion forwards to key-login nodes and the controller; Teleport-only logins get no such line. The lines to a login node, and the direct SSH lines, light and carry dots when their counter sees sessions (see *SSH sessions in the diagram*) |
-| **DCGM (real)** box in Services, and `dcgm-exporter` in Monitoring on the Traffic & Communication diagram | the opt-in real exporter (`--with dcgm`, port 9402): up or down only, no request counter, so its line is declared wiring, never drawn as traffic; each box appears only when the part is built |
-| **GPU card** box in Services, and `real-gpu` in Monitoring | the host's own NVIDIA card with the real exporter (`--with real-gpu`, port 9403): up or down only, declared wiring like DCGM (real); drawn only when built; the node `rgpu001` sits with the GPU nodes and its state comes from the card's exporter |
-| `ssh` (short dashes) from a login node to the Controller | an admin hops on to the controller; sshd lets only whitelisted users in |
-| `Teleport` from the Teleport box to the nodes (long dashes) | the nodes are also reachable through the proxy (agentless OpenSSH) |
-| `HTTP …` and `tsh · HTTPS` (thin) | an API call from a client to a service, or the `tsh` connection to the proxy |
+Opened without the web UI (the file on its own), it says **SAMPLE** and runs on built-in sample data. Source: `webui/static/model3d/` (plain ES modules, three.js r160 vendored, no build step), route `/3d` in `webui/app.py`.
 
-### Dots, diamonds and the Key
+**No WebGL.** The 3D view needs WebGL 2. Where the browser has none (some remote desktops and headless tools), the **3D** button is disabled, one line says why, and the tab shows the 2D map.
 
-- A round dot travels along a line for each real request.
-- A **triangle** is an answer the mock counted as an error, such as a 404 or an injected 503. The service box and the Timeline also say "2 errors". A service that keeps no error counter shows none.
-- A diamond travels from *Faults* to the node it hits, and a ring flashes on that tile.
-- **Pause** stops the dots. They also stop at governor L3 and under reduced motion.
-- The live feed runs only while the page is visible and the Infrastructure workspace is open.
-- **Key** (top right of the diagram) opens the legend: kinds, states, the dot, diamond and ring, the node marks, and a sample of each line style.
+### The 2D map
 
-### Point at a part
+A flat map of the same cluster, for when 3D is hard to run or control. It needs no WebGL.
 
-- **Hover** (or Tab to it) for a one-line tip: its state and how it is reached.
-- **Click** (or press Enter or Space) for a pop-up with its address, the credential file, a command to copy, and buttons for details.
-- Esc closes the pop-up and returns the focus to the part.
-- For a node, **Actions and details** opens its panel. **Connections** opens that part's row in the Connections tab.
+- The map reads left to right the way a request travels: Clients, Gateways (Teleport, jump host), Login nodes, the controllers (Slurm, then Kubernetes), then the node zones. The services (Management, Monitoring) sit in a band underneath.
+- Only the parts that exist are drawn. Under 700 px wide the zones stack in one column.
+- Each unit is a tile whose state is shown by a mark and a word, not colour alone.
+- Click a unit for its panel on the right: what it is and its state.
+- For a node the panel adds temperature, GPUs, the **Break it** and **Fix it** buttons (the same actions as the list) and **Open in the list**.
+- Escape closes the panel, and every tile is a button you can reach with the keyboard.
+- **Units** in the map's bar picks how a unit is drawn: **Badges** (an icon for what it is, the default), **Cards** (name and state words) or **Compact** (for a large cluster).
+- Items that need you are listed above the map, each with a **Show** button that selects the node on the map.
+- **Run a test** opens Test run, and **Cluster architecture** opens the sheet where you change what the cluster is made of. The 3D view's top bar has the same **Architecture** button.
 
-![Hovering login2 shows a tip: Teleport only, no direct port](img/web-architecture-hover-light.png)
+![Topology, the 2D map with a GPU node selected and its panel](img/web-topology-2d-light.png)
 
-![Clicking gpu001 opens a pop-up: address, how it is reached, the ssh command, and the actions](img/web-architecture-popup-light.png)
+#### Connections and traffic
 
-### Focus, blast radius and lenses
+Every connection of the cluster runs in its own lane between the zones, so lines never cross a unit or sit on top of each other. The colour is the plane (Access, Management, Monitoring), named in the legend, and the arrow points the way requests go.
 
-**Focus**
-1. Double-click a part, or Tab to it and press **F**.
-2. The part and its direct neighbours stay lit. Everything else dims. Faulted parts stay visible. Nothing moves.
-3. Connections lists what it connects to: plane, kind, and whether the link is *measured* by a counter or only *declared*.
-4. To leave, double-click it again, press Esc, or use the breadcrumb under the diagram.
+- **Solid** means something counts it: a mock's request counter, a login node's or the jump host's key logins, Teleport's connections.
+- **Dashed** means declared wiring: how the parts are joined. Nothing counts it, so it never shows traffic.
+- The clients reach the services on one trunk per plane, under the map, that branches down to each service.
+- A request rides its line as a small labelled packet (`Redfish ×3`, `ssh`, `ssh -J`). A failed answer is a red packet marked ✗.
+- A line that carried requests in the last 10 seconds thickens, its core flows, and a badge on it gives the count (errors as `2✗`). Errors or an answer slower than 1.5 s turn it red.
+- A fault you inject rings the unit it lands on.
+- Hover a line to see what it is: its two ends, what it carries, the plane, measured or declared, and its count. Click it for the same as a card with buttons to its two ends.
+- Select a unit to light its whole way: every link from the clients to it and every link from it onwards. The rest steps back. Its panel lists its links; hover or focus one to find it on the map.
+- The chips above the map (**All links**, **Access**, **Management**, **Monitoring**) show one plane and step the others back. **Legend** hides or shows the key.
+- With reduced motion set, packets and flowing cores stay still; the counts and colours still update.
 
-**Blast radius**
-- When a fault is applied (a node button or a scenario step), the parts a client reads that the fault changes get a **dashed** outline.
-- Connections shows one plain sentence of what a client would observe. Example: *the BMC reports the node Off, the BCM marks it down and its GPU metric series stop*.
-- Every caption says it is **declared from the simulator's rules, not measured**.
-- It clears after 45 seconds or with **Dismiss**.
-- The table behind it is `webui/blast.py`, checked against the edge model by `tests/test_graph.py`.
+![Topology, the 2D map: connections in lanes, measured and declared, live packets and counts](img/web-topology-links-light.png)
 
-**Lenses**
-- The **Lens** chips sit in a row under the view switcher. One is pressed at a time, with a ✓.
-- They restyle the same layout by plane: *All*, *Access* (how users get in), *Management* (BMC and BCM), *Monitoring* (GPU metrics), *Tickets* (Jira) and *Faults*.
-- Everything outside the plane dims. Nothing moves.
+### The list view
 
-**Client's eye** shows, for every service a client should call:
-- how many calls the mocks counted;
-- how many were errors;
-- the rate per minute;
-- a verdict: *called*, *not called yet* or *not reachable*.
+![Topology, the list view: compute nodes, GPU nodes and services with their state](img/web-topology-list-light.png)
 
-It says *not measured* where nothing counts (the real Jira, a service with no error counter). It is built only from the per-mock counters, so it tells you whether the client is reading everything, not which endpoint it used. With the stack down it shows one message instead.
+One row per part, grouped as **Compute nodes**, **GPU nodes**, **Kubernetes nodes** and **Services**, each with its state as a word and a mark (never colour alone).
 
-### The view switcher
+- Open a node to see its **Summary**, its **Actions** (power off, overheat, fan failure, GPU error, then recover) and its **Info**; the panel replaces the list in place. **← All nodes** returns.
+- **Connections** lists every part with its address and the command to try; **Timeline** lists what the page was told, newest first (requests to the services and the faults you apply).
+- With the whole stack down the page shows one notice, **Needs attention**, and the command to start it; the list is hidden because nothing can answer.
+- The Overview tab's node cards open the node here, in the list view.
 
-The switcher under the title (*2.5D*, *Flat*, *Overview*) picks how the diagram is drawn and at what level. Focus, selection and the node list stay as they are when you switch.
+The old Circuit and 2.5D diagrams, with their zoom levels, lenses and run layer, were retired with the 3D view (ADR 0092). They are kept in the branch `archive/old-topology-diagram`.
 
-*Overview* condenses the cluster to one card: clients, access, the node groups with a health bar, the services and the fault count. Above 24 nodes the page opens there.
-- Hover the card (or Tab to it) to see the design underneath.
-- To enter: double-click it, press Enter or use **Open full design**.
-- To go back: use the **All clusters** link or Esc.
-- With several clusters, the overview is a grid of cards. Each shows the cluster's name, nodes healthy, services and faults, and a condensed *access → nodes* picture when the card is big enough. A card with a failing part is marked with ▲.
-- On a phone, tap the card. A table of clusters is in the page for screen readers.
-
-![The overview: one card for the cluster, with a preview of the design underneath](img/web-global-view-light.png)
-
-**A very large cluster: node groups.** From 50 nodes, the full diagram (2.5D and Flat) draws each node group (compute, GPU, Kubernetes) as one group tile instead of a tile per node.
-- A group tile shows the count, how many are healthy, a health bar (a taller outlined segment for each node that is not healthy) and the nodes that need attention, in words and as marks (✗ cn007, ⏻ cn019).
-- Press a mark (or Tab to it and press Enter) to open that node. Failing nodes are never hidden: past 12 marks the tile says *+N more*.
-- To show a group's nodes: double-click its tile, press Enter on it or use **Show nodes**. They appear under the group tiles, a page at a time (**◂ Previous**, **Next ▸**). Nothing else moves.
-- To hide them: press Esc, use the tile again or the cluster's name in the breadcrumb (*All clusters › workbench › Slurm compute nodes*).
-- One group is open at a time. On a phone or tablet one tap opens it. Every node is also in the node list beside the diagram.
-- The Circuit view needs no group level: a large pool is drawn in squares of eight nodes and opens at the Pool level.
-
-*2.5D* and *Flat* are drawing styles. Flat is the plain baseline and the default on every device. 2.5D draws the same diagram as raised slabs on a tiled floor with glowing lines, and a lens also lifts its plane (ADR 0030). Choosing 2.5D is remembered in the browser and then wins over the default.
-
-### Fold the list away
-
-The list is a second way to the same parts. **Topology** in the view choice hides it and gives the whole right column to Connections and the selected part.
-
-![The Infrastructure architecture with the node list folded away](img/web-architecture-wide-light.png)
-
-On a phone the diagram scrolls sideways inside its panel and the list sits below it.
-
-### A hidden tab does nothing
-
-While the browser tab is hidden or minimised, the page:
-- closes its governor feed;
-- stops polling the cluster;
-- pauses every animation.
-
-Showing the tab again reopens the feed and reads the cluster at once. Status text that a screen reader announces is rewritten only when its content changes. After an applied plan finishes, the Connections table and node panels read again, so new parts and nodes show without a reload.
-
-### Teleport in the diagram
-
-The Teleport box and lines appear only when the Teleport part is built. The node list gets a `teleport` card with it (`answering` or `not answering`).
-
-Its rate is **connections per minute**. Every `tsh ssh` or web terminal session makes the proxy connect to a node, and Teleport counts that (`teleport_connect_to_node_attempts_total` on its diagnostics port, 127.0.0.1:3434). With no connections there are no dots.
-
-### SSH sessions in the diagram
-
-The direct SSH lines (Clients to a login node), the line to the **Jump host** and the jump host's `ssh -J` line to a login node show real traffic too.
-
-Each login container and the jump container run a small counter (`images/login/ssh_counter.py`, ADR 0088). It counts the **authenticated key logins** sshd accepts, per source address, and serves the number on 127.0.0.1: the jump host on 2320, the login nodes on 2322 and up (the sshd port plus 100). The page polls it like a mock's counter.
-
-- A dot runs along the line for each new session, and the line lights while sessions were seen in the last minute; the Timeline says "1 SSH session to login". The rate is **sessions per minute**.
-- A login that arrives from the jump host (`ssh -J`) lights the jump host's line to that login node, not the direct line.
-- Not counted: a bare TCP connect (a port check never logs in), a refused login, and a Teleport login (the Teleport box counts those). Nothing is read from a session: no user name, no command, only a number per source address.
-- With no counter answering (a cluster started before this change, the container stopped) the lines stay still and say *declared*: no counter, no dots. The controller's SSH line and the hops to compute nodes have no counter and stay declared.
-
-The login nodes come from the saved workbench: `benchctl start --login ssh,teleport,both`, or the Login nodes rows of the sheet.
-
-### The Circuit view
-
-![The Circuit view: Slurm lane with its racks, the Kubernetes lane faded because this cluster has none, the services under the HTTP bus and the layer row](img/web-circuit-light.png)
-
-**Circuit** is the default view. **2.5D (classic)** is the other choice in the view switch, and it lasts for that visit.
-
-It draws the cluster as a live circuit:
-- a Slurm lane: login, slurmctld or the controller, slurmdbd, CPU and GPU racks;
-- a Kubernetes lane: kubectl, kube-apiserver, etcd, KWOK, racks;
-- the services under an HTTP bus.
-
-One square in a rack is one node (one per 8 nodes above 64). A square that needs attention carries a ▲, and the rack says why in words.
-
-- **A wire that pulses is a wire something counted.** The pulse speed follows requests a minute, and a red dash marks errors. A wire that is lit but still is wiring nothing counts ("declared wiring, not measured"). A dark dashed wire carries nothing. Hover or focus a wire for its words.
-- **The counters over the diagram** say the traffic in numbers: requests and SSH sessions in the last minute, errors the mocks have counted, and faults in the last minute. Errors and faults get a ▲ and an amber edge when they are above 0.
-- **A pill on a wire is one event the page was told about.** It rides only a wire the event used.
-  - It says what moved, in the words the part's box uses: `Redfish`, `CMDaemon`, `DCGM`, `REST`, `tsh`, `ssh`, `ssh -J`; `×3` is several at once.
-  - ✗ with a red edge: answers the mock counted as errors. ◆ with an amber edge: a fault from a scenario or a button.
-  - A ring marks where it lands; the part's border pulses while pills arrive. The Timeline says each one in words.
-  - Pills stop with **Pause**, at governor L3 and under reduced motion.
-- **A part the cluster lacks stays where it is, faded.** A lane gets a note such as "Not in this cluster: no Kubernetes".
-- **With a controller node,** the controller chip says so and an admin SSH wire is drawn. Without one, the login node wears **HEAD NODE · cmsh**.
-- **Layers** (the row under the drawing) show one plane at a time: Access, Control, Data, Monitoring or Management. The other wires fade to 10 %.
-- **Click** a part or a square for its details. Focus (double-click or **F**), the lens and the blast radius work here too.
-- **The node list folds away** while Circuit is on, so the drawing has the width. Choosing another view brings it back.
-
-#### Zoom: Fleet, Cluster, Pool
-
-One **zoom rail** above the panels (− FLEET CLUSTER POOL TRAFFIC REQUESTS +) is the way up and down. It shows on **Topology** and **Traffic & Communication** only; Overview and Test run have nothing to zoom. On a phone it shows the current level with **−** and **+**.
-
-- **Traffic** is the fourth stop: the Traffic & Communication page of the cluster you are in. **Back to the cluster** returns.
-- **Requests** is one stop deeper: the request analysis (below). **Back to the links** returns. The two are never stacked on one page.
-- The left bar still opens the same pages.
-
-Other ways to move:
-- **Ctrl + scroll** (or a pinch on a trackpad) zooms in on the card or rack under the pointer, and out from anywhere.
-- **+** and **-** step a level.
-- **Escape** steps out of a pool or Traffic.
-
-Each move takes about 0.7 s (none under reduced motion). The old level is gone afterwards.
-
-![Animation: a pointer zooms out to the Fleet, clicks the cluster to zoom in, picks the Access, Management and Monitoring layers one at a time, opens a pool and zooms back out](img/circuit-zoom-light.gif)
-
-*The zoom and the layers in turn (sample data).*
-
-**Pool.** Click a rack's **N nodes ›** button.
-- The side panel says what feeds the pool, how many nodes are in service, the average GPU use and a bar of node states.
-- Filters show All, Busy, Idle or Needs attention. A CPU pool has no Busy or Idle filter.
-- Tiles (16 a page) show the node's state in words, its busy GPUs and temperature, and a heartbeat wire.
-- What the page cannot measure says "not measured".
-- **Wire in Traffic ↗** opens the Traffic tab.
-
-![The Pool level: side panel with KPIs, a state bar and filters, and a grid of node tiles](img/web-pool-light.png)
-
-**Fleet.** One card per cluster.
-- Each card shows health, what the cluster has (Slurm, Kubernetes, controller, accounting), nodes in service, requests a minute, a square per node for each lane, and a footer: only the monitoring client connects to a cluster.
-- Click a card to open it.
-- Only the running cluster has a request rate.
-
-![The Fleet level: a card per cluster](img/web-fleet-light.png)
-
-### A scenario run on the diagram
-
-![The Circuit view during node-down at step 3: numbered badges on BMC farm, BCM, the controller and node cn002, an E1 pin, and the step strip over the diagram](img/web-run-layer-light.png)
-
-Press **Watch on the diagram** in Test run, during or after a run. The Topology tab opens on the Circuit view with the run drawn on it. Pressing **Play** keeps you in Test run.
-
-- **Badges.** Each part a step acted on gets a badge: the step number and a glyph. ✓ done, ● now, ◐ in progress, ○ next, ↷ CLI only or skipped, ✗ failed. Badge text stays at least 14 px on screen however small the diagram is drawn, and each badge is a 40 px tap target.
-- **+N.** A part that several steps touch shows the newest step and **+N** for the others.
-- **The ring.** The current step's parts (or the step you picked) get an outline. The blast radius keeps its red dashes.
-- **Focus.** While a step plays, is replayed or is picked, the parts it does not touch fade back and the wires dim. A preview before Play keeps everything at full strength.
-- **Blocks.** In the same focus every part shows as a block with a top and a side face; the step's own parts are coloured blocks that rise out of the drawing. Outside a run the diagram stays flat.
-- **Pins.** An expectation gets a pin such as **E1 ↷** on the part it checks.
-- **The strip** over the diagram says the step in words, with **◀ Previous**, **Steps** and **Next ▶**. On a phone it is a sheet at the bottom of the screen, and the diagram scrolls to the step's parts.
-- **The Run tab** in the inspector lists every step in order: what it does in one sentence (for example *Freeze the login node (SSH hangs)* or *Add 200 ms delay and 5% packet loss on cn001 for 60 s*), its time, its parts and its state in words. A step that lands on no part says why.
-- **Keyboard.** Tab goes through the badges in step order. Enter or Space picks that step.
-- **Take off the diagram** removes a finished run's badges. The run itself lives in the page's memory until the next Play or a page restart.
-- **Stop.** Pressing **■ Stop** in Test run ends the run and leaves the plain diagram. The Run tab then offers **Replay the last run** ([replay](#after-the-run-replay)); **Watch on the diagram** brings the stopped run back as it ended.
-
-Badges are drawn on the Circuit view only; the 2.5D view keeps its diamonds. A run started with `benchctl scenario run` is drawn too ([a run from the CLI](#a-run-from-the-cli)).
-
-#### Before Play: where a scenario will act
-
-![The Circuit view before node-down runs: dashed badges 1, 2 and 3 on BMC farm, BCM, the controller and node cn002, dotted rings on those parts, an E1 ↷ pin, ◎ on the services whose clients may see a change, and step 1's blast radius in red dashes](img/web-run-preview-light.png)
-
-Pick a scenario in Test run and press **Show on the diagram**. The Topology tab opens on the Circuit view with the scenario drawn as a preview. Nothing has run yet. Picking a scenario alone keeps you in Test run.
-
-- **Dashed badges** (○, said as *planned*) sit on every part a step will act on: the first step there, and **+N** for the others. A part that only CLI steps reach shows **↷**.
-- **Dotted rings** outline every part the scenario will touch.
-- **Pins** such as **E1 ↷** mark the expectations; ↷ means only `benchctl scenario run` can check it.
-- **◎** marks a part whose clients may see a change during the scenario. This is the declared blast radius, not a measurement.
-- **The strip and the Run tab** walk the steps with **◀ Previous** and **Next ▶**. The step you pick gets a solid ring, and the parts its clients read get the blast radius's red dashes. The Run tab says, for each step, *Clients may see a change on ...* and why.
-- **Play** turns the dashed badges into the live badges on the same parts, with no jump. **Take the preview off the diagram** leaves the plain diagram.
-
-#### After the run: replay
-
-![The Circuit view replaying node-down at step 3: steps 1 and 2 done, step 3 now on the controller and cn002, the later steps next, and the player strip with its slider over the diagram](img/web-run-replay-light.png)
-
-When a run has ended (passed, failed or stopped), press **Replay the run** in the Run tab. After **■ Stop** the diagram is plain, and the Run tab offers **Replay the last run**. The strip over the diagram becomes a player.
-
-- **The slider** has one tick per recorded step, in the order they ran. Drag it, click a tick, or use the keys: ← → (or ↑ ↓) one step, Home the first, End the last. A screen reader hears the step, its result and when it ran.
-- **What moves.** The badges, the ring, the pins and the Run tab's selection go back to that step. Earlier steps keep their result, this step is ● now, later ones are ○ next. Picking a recorded step in the Run tab moves the slider too.
-- **What does not.** Replay walks the recorded steps only, and the strip says so. Node states on the diagram stay live. Steps a stopped run never reached are not on the slider.
-- **▶ Play** moves one step every 1.2 s; **⏸ Pause** stops it. With reduced motion there is no Play: each step changes in place.
-- **End replay**, or ✕, shows the run as it ended. On a phone the player is the sheet at the bottom of the screen.
-- **Memory only.** The last run lives in the page's process until the next Play or a page restart. Export the report to keep it.
-
-#### A run from the CLI
-
-`./scripts/benchctl scenario run NAME` sends each step's result to the page while the page runs. The page draws it like its own runs: badges, strip, Run tab, Test run and replay. Each of them says **run from the CLI**.
-
-- **Real results.** The CLI runs every step on the host. A step the page marks ↷ CLI only shows its real result: ✓ done, ✗ failed or ↷ skipped.
-- **One run at a time.** While the page plays a scenario, it refuses the CLI's run. The CLI says so once and plays on.
-- **Stop** it with Ctrl+C in its terminal; the page has no Stop for it. A CLI run that sends nothing for 30 s ends on the page as *No word from the CLI*.
-- **Best effort.** With no page running, the command does and prints exactly what it did before. A page that does not answer within 1 s gets one notice, and the rest of the run is not shown there.
-- **Nothing on disk.** The page keeps the run in memory, like its own runs. The post carries step results only; the page token goes in a header.
-
-### Traffic & Communication
+## Traffic & Communication
 
 This workspace lists the documented links: protocol, port, real or simulated, observed or configured, and the measured probe latency.
 
@@ -380,15 +186,15 @@ The links are also drawn as a diagram, where the plane is the line's colour and 
 
 - Filter by plane, software or evidence. Click a link's source to open its inspector.
 - A toolbar has plane chips, zoom, Fit and full screen.
-- Below the diagram, a **Traffic activity timeline** shows requests and faults this page was told about, from 1 m to 1 h. It is kept only while the page is open.
-- **The Kubernetes API box counts requests per user** (issue 384, ADR 0087):
-  - The box shows `N req/min · nodes and pods only`; its pop-up lists each user and the last requests.
+- Below the map, a **Traffic activity timeline** shows requests and faults this page was told about, from 1 m to 1 h. It is kept only while the page is open.
+- **The Kubernetes API counts requests per user** (issue 384, ADR 0087), in the inspector when you click *k8s-api* in the map:
+  - The inspector lists each user's requests a minute (`nodes and pods only`) and the last requests.
   - The count comes from the API server's audit log, read by the governor (the page never reads Docker).
   - It covers only what the audit policy records: **nodes and pods only** (nodes, pods and their status, leases). Secrets, config maps and other objects are not counted.
   - A request made through Teleport counts for the Teleport user.
   - It covers the last 60 seconds, polled every 5 seconds, at memory levels L0-L1 only.
-  - From L2 up, with the governor down, or with a governor service not restarted since this feature, the pop-up says "not measured" and why, never 0.
-  - The "Seen" figure in the same pop-up is still the API server's own total for all callers.
+  - From L2 up, with the governor down, or with a governor service not restarted since this feature, the inspector says "not measured" and why, never 0.
+  - The API server's own total for all callers is still shown as before.
 - The diagram is one fixed architecture, so every group is always drawn. A part is grayed, never dropped, when:
   - this cluster lacks it;
   - the page cannot read it yet (slurmdbd, until it answers a query);
@@ -461,14 +267,14 @@ Teleport is a part like the others, so you control it from the **Cluster archite
 1. Open **left nav → ⚙ Cluster architecture**.
 2. Under **Access**, tick **Teleport** (+256 MB). The memory bar shows whether it fits.
 3. Press **Apply to the running workbench**, then press it again to confirm.
-4. When the apply finishes, the `teleport` card appears in the list and the box in the diagram.
+4. When the apply finishes, the `teleport` card appears in the list and the part in the 3D view.
 5. Open **Connections**. The **Teleport (SSH through a proxy)** row has the address, a copy-ready `tsh` command and the identity file to use.
 
 ![The Connections tab: the Teleport row has the address, a command to copy and the identity file](img/web-teleport-connection-light.png)
 
 To turn it off, untick it and apply again.
 
-Two things stay in a terminal, because the page has no Docker access by design (SPEC W-3):
+Two things stay in a terminal, because the page has no Docker access by design:
 - the one-time link for a `tsh login` password and code: `./scripts/benchctl add invite alice`;
 - the `tsh` commands themselves.
 
@@ -476,7 +282,7 @@ The full walk-through is in [Nodes and shells](04-nodes-and-shells.md#teleport-t
 
 ## A node: actions and info
 
-Click a node card, or a node tile in the diagram and then **Actions and details**. The panel opens in the **Connections** area, not as a pop-up. That area grows to make room, so you can watch the diagram and the list while you act.
+Click a node card in the list, or use **Actions** on a node in the 3D view. In the list the panel opens in the **Connections** area, not as a pop-up, and that area grows to make room, so you can watch the list while you act.
 
 The selected node is outlined in the list. The header has **← All nodes** (Esc does the same), the node's name and its live state.
 
@@ -561,6 +367,12 @@ It is the same text as `benchctl describe node NAME`, minus the Docker and Slurm
 
 **▦ Cluster architecture** opens a wide sheet with one card per concern. A summary beside it stays in view (on a phone it stacks under the cards).
 
+**See it before you build it.** The top of the sheet draws the cluster your choices would build, with the same zones and icons as the 2D map, and redraws as you change anything.
+- A unit Apply adds is marked **+** with a bold ring; a unit it removes is struck through and faded; the rest is as it runs now. The badge counts them.
+- Hover or focus a line of **Review changes** to light the units it is about.
+- Presets fill the form in one press: **Slurm only**, **Slurm + Kubernetes**, **+ Teleport and jump host**. They change nothing until you review and apply.
+- The memory meter fills with what the plan needs out of the free memory; the dashed mark is the 1 GB that must stay free. It turns red when the plan does not fit.
+
 | Card | What you set |
 |---|---|
 | **Slurm cluster** | steppers for CPU nodes, GPU nodes and GPUs per node, each with what one node is (for example 8 CPUs, 4 GB; H200) |
@@ -581,7 +393,7 @@ It is the same text as `benchctl describe node NAME`, minus the Docker and Slurm
 - It shows the change against what runs now ("GPU nodes 2 → 3 (+1)"). Editing the numbers only estimates.
 - **Projected memory** (under the memory bar, read-only) states the budget (free memory minus the 1 GB safety floor), the projected need and what is left. A table gives the expected use and cap per part.
 - When the selection needs more than the budget, a **▲ Over budget** notice says by how much, in words and an icon.
-- The page only shows the projection. The governor still refuses an over-budget Apply (GV-9).
+- The page only shows the projection. The governor still refuses an over-budget Apply.
 
 ### Review, then apply
 
@@ -592,6 +404,8 @@ It is the same text as `benchctl describe node NAME`, minus the Docker and Slurm
 2. If a node to be removed is `allocated` or `mixed` in Slurm, the sheet says jobs will stop. **Apply** stays disabled until you tick **I understand**.
 3. Press **Apply to the running workbench**, then press it again to confirm. The governor rebuilds the workbench: new nodes start and unwanted nodes are removed.
 4. Watch the **Progress** list. It shows the governor's stages (Build images, each start stage, Restart slurmctld) as waiting, running, done with seconds, or failed. The sheet names the job, for example `Job #7: nodes (1 of 3 stages done)`.
+5. When the build is done the sheet shows a tick, closes by itself after a moment and a line says **Cluster built**. On a failure it stays open with the reason.
+6. The Topology tab follows: the 2D map redraws at once, and the 3D scene is built again from the new cluster.
 
 **Good to know**
 - Slurm's states are read once with `sinfo` when the sheet opens. If they cannot be read, the sheet says so. It does not guess, and it does not list job ids.
@@ -610,13 +424,13 @@ See [choose the workbench](../guides/choose-workbench.md).
 
 **▶ Test run** opens one workspace for a whole test, with the library on the left and the chosen scenario on the right. Open it from the left nav, or with **Open Test run** on Overview. While a scenario runs, its chip in the top strip (name and step count) also opens it. A long scenario name wraps inside its card, so **▶ Play** is always whole.
 
-1. **Pick.** Click a scenario's name. You see its description, its length and every step as it will play, **before anything starts**. **Show on the diagram** shows where each step will act ([before Play](#before-play-where-a-scenario-will-act)).
+1. **Pick.** Click a scenario's name. You see its description, its length and every step as it will play, **before anything starts**.
 2. **Play.**
    1. Pick a group chip (**Auth**, **Kubernetes**, **Jira**, **SSH**, **Network**, **Hardware**, **Slurm**; each shows how many scenarios it holds) and type in *Filter scenarios*. A scenario sits in the first of those groups, in that order, that one of its steps targets; the card shows the first sentence of its description, and the full text is in the detail pane.
    2. Pick a speed. It applies to all.
    3. Tick **Slurm trace** if you want what the jobs and Slurm's logs did around each step ([Slurm resilience](../guides/slurm-resilience.md)).
    4. Press **▶ Play**.
-3. **Watch.** The steps, a progress bar, **Stop**, the expectations (pending, then passed or failed) and **Client's eye** update live. **Watch on the diagram** shows the same run on the Infrastructure architecture ([a scenario run on the diagram](#a-scenario-run-on-the-diagram)).
+3. **Watch.** The steps, a progress bar, **Stop**, the expectations (pending, then passed or failed) and **Client's eye** update live.
 4. **Read Client's eye.** For each service it shows the calls the mock counted during the run, and the errors where the mock counts them.
 5. **Export.** When the run ends, **Markdown** or **JSON** downloads a report built in the browser.
    - It has the run's start, end and length.
@@ -670,7 +484,7 @@ The last column, **Open**, has one-click actions for the parts that have one:
 - Links to an API say so (**Open jira-mock API (JSON)**, **Open Redfish API (JSON, certificate warning)**). You get raw JSON, not a page. The browser warns about the Redfish self-signed certificate. Both are expected.
 - Not every desktop has an `ssh://` handler, so the browser may ask which app to use. **Copy benchctl ssh**, the first action of the row, works everywhere.
 - `benchctl ssh <node>` without a user is a root shell. A node's panel has the same command with the node filled in.
-- The page never opens a terminal itself (it has no Docker or root access, W-3). A part with nothing to open shows "none".
+- The page never opens a terminal itself (it has no Docker or root access). A part with nothing to open shows "none".
 - The row **This page** also says whether the optional desktop-helper title token is on (issue 983): "Desktop helper switch on" when the page started with `WORKBENCH_DESKTOP_HELPER=1`, or, when only your browser's key is set, that the page started without it and the command to restart it. With neither, it says nothing. How to turn it on: [getting-started](../guides/getting-started.md#let-a-desktop-helper-see-only-this-tab-optional).
 
 ## Health checks: what drains a node
@@ -710,13 +524,23 @@ If the cluster is down, the page shows one notice and one *Needs attention* entr
 
 **? Help** in the header opens this manual, the guides, the architecture notes and the decisions as linked pages at `/help/`. It has a sidebar, a search box and **← Dashboard** to go back. It needs the same login as the page.
 
+The help opens on **What do you want to do?**, a short list of common tasks. In the sidebar, Manual and Tutorials are open; click Guides, Architecture, Decisions or For AI agents to unfold them.
+
+Each sidebar group says what it holds. A tutorial is one task, step by step, shown with its step number and how long it takes. A guide is one topic in depth. Each manual chapter and tutorial ends with **Previous** and **Next** links.
+
+Long tables read as cards in the help: the command or name on its own line, the description under it. A card for a scenario also shows its timeline, its steps in words, and how to run it. **open it in Test run** opens this page's Test run with the scenario picked; press **Play** yourself. A scenario that needs the terminal says so.
+
+Every code block in the help has a **Copy** button in its corner.
+
 Start with [Which command do I use?](11-which-command.md) when the commands are new.
+
+[What workbench is](01-what-it-is.md) opens with a clickable map of the cluster. Pick a part to see whether it is real, simulated or a workbench tool, what it is, and how to reach it. The same parts are listed as a table under the map.
 
 ![The help pages: the manual's sidebar on the left and the "Which command do I use?" table on the right](img/web-help-light.png)
 
 ## Text size and security
 
-- **Text size:** text is sized in `rem`, so the browser's own font-size setting (and zoom) scales it. Running text is at least 14 px at the default setting. The diagrams' labels are drawn in fixed units inside the picture and scale with the picture.
+- **Text size:** text is sized in `rem`, so the browser's own font-size setting (and zoom) scales it. Running text is at least 14 px at the default setting. The Traffic map's labels are drawn in fixed units inside the picture and scale with the picture.
 - **Content-Security-Policy:** the page, its files and the help pages (`/help`, stylesheet `static/help.css`) are served with a strict policy. Scripts and styles come only from the page's own origin. There is no inline script or style, no framing, no objects.
 - **If you add a template:** set sizes through classes or the `data-w`, `data-flex`, `data-p` and `data-bg` attributes (`paintDyn` applies them). A `style="..."` attribute is blocked, and a test fails.
 
@@ -735,9 +559,9 @@ The screenshots in this chapter come from sample data, so the numbers differ fro
 The page is a small Starlette server (`webui/app.py`) and static ES modules, with no build step. It never gets Docker or root. It talks to the governor's Unix socket (`/run/workbench/gov.sock`) and to the mocks' HTTP endpoints. Scenarios it plays run with `host=False`, so steps that need Docker are skipped, not failed.
 
 > [!HOOD]
-> The traffic dots come from the mocks' request counters and the login and jump containers' SSH session counters (ADR 0088), not from packet capture, and the live feed (server-sent events) is open only while the tab is visible; animation stops at governor level L3 and under reduced motion.
+> The traffic counts come from the mocks' request counters and the login and jump containers' SSH session counters (ADR 0088), not from packet capture, and the live feed (server-sent events) is open only while the tab is visible; animation stops at governor level L3 and under reduced motion.
 
-Source: `webui/app.py`, `webui/flow.py`, `webui/cluster.py`, SPEC W-3 and W-11, ADR 0007, ADR 0009, ADR 0088.
+Source: `webui/app.py`, `webui/flow.py`, `webui/cluster.py`, SPEC W-3, W-11 and GV-9, ADR 0007, ADR 0009, ADR 0088.
 
 ## Tips and gotchas
 

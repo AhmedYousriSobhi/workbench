@@ -17,11 +17,15 @@ Notifications are off by default per cluster for Slurm, Kubernetes, storage and 
    ./scripts/benchctl scenario run drain-ticket
    ```
 
+   **On the web page:** **Test run** → **▶ Play** on the `drain-ticket` card. One expectation is checked only by the CLI, so the page ends with **Passed, with skipped steps**.
+
 2. Engineers work tickets in the background. This also turns the job load on (about 6 jobs a minute); step 6 stops both. It prints `ticket bot on jira-mock: about one action every 30 s`.
 
    ```bash
    ./scripts/benchctl load on --tickets --ticket-every 30 --ticket-resolve 120
    ```
+
+   Terminal only: the page cannot start the ticket bot or the job load.
 
 3. Speed them up for a test.
 
@@ -32,11 +36,15 @@ Notifications are off by default per cluster for Slurm, Kubernetes, storage and 
 
    It prints `{"every": 10.0, "resolve_after": 30.0}`.
 
+   **On the web page:** **☰ Menu** → **Ticket bot**. Set *Seconds between actions* to 10 and *Seconds In Progress before Resolved* to 30, then press **Apply**.
+
 4. Make Jira rate-limit the client: the next 5 calls get 429 (the scenario returns at once; the fault stays until 5 calls were refused).
 
    ```bash
    ./scripts/benchctl scenario run jira-429
    ```
+
+   **On the web page:** **Test run** → **▶ Play** on the `jira-429` card.
 
 5. Make Jira go down, then come back: 503 for the next 20 calls, cleared at 60 s.
 
@@ -44,11 +52,15 @@ Notifications are off by default per cluster for Slurm, Kubernetes, storage and 
    ./scripts/benchctl scenario run jira-outage
    ```
 
+   **On the web page:** **Test run** → **▶ Play** on the `jira-outage` card.
+
 6. Stop the background load.
 
    ```bash
    ./scripts/benchctl load off
    ```
+
+   Terminal only, like step 2.
 
 ## You should see
 

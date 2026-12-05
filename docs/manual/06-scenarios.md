@@ -38,8 +38,7 @@ The command exits 1 when a step errors or an `expect` line does not hold.
 - Steps the caller cannot run are reported as **skipped**, not failed.
 - From the web page ([chapter 5](05-web-page.md)) the `slurm` steps go through the governor.
 - Tick **Slurm trace** there for the same trace (see the [resilience guide](../guides/slurm-resilience.md)).
-- On the page, **Watch on the diagram** puts each step's number on the parts it touches ([a scenario run on the diagram](05-web-page.md#a-scenario-run-on-the-diagram)).
-- Before Play, **Show on the diagram** draws where each step will act and whose clients may see a change ([before Play](05-web-page.md#before-play-where-a-scenario-will-act)).
+- On the page, **Test run** shows every step as a sentence before anything starts, then follows the run live with its expectations and **Client's eye** ([Test run](05-web-page.md#test-run)).
 - While the web page runs, `scenario run` also shows its steps there, marked *run from the CLI* ([a run from the CLI](05-web-page.md#a-run-from-the-cli)). With no page it does exactly what it did before.
 
 ## The scenarios shipped

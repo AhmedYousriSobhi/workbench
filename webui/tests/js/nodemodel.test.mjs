@@ -1,7 +1,7 @@
 import './setup.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LENSES, nodeSummary } from '../../static/js/nodemodel.js';
+import { nodeSummary } from '../../static/js/nodemodel.js';
 
 const gpu = (extra = {}) => ({ name: 'gpu001', kind: 'gpu', state: 'warn', label: 'drained', gpus: 8, temp: 88.4, fans_failed: 0, xid: 79, power: 'On', ...extra });
 const get = (rows, k) => rows.find(r => r.k === k);
@@ -30,11 +30,6 @@ test('a Kubernetes node shows its machine (power, temperature, BCM) but no BMC o
   assert.match(get(rows, 'Reason').v, /^NotReady \(Powered off\); /);
   assert.equal(get(nodeSummary({ name: 'k', kind: 'k8s', state: 'unknown' }, null), 'Power').v, 'not measured');
   assert.deepEqual(nodeSummary(null, null), []);
-});
-test('lens chips: Telemetry is shown as Monitoring, ids are the plane ids, All is first', () => {
-  assert.equal(LENSES[0].id, 'all');
-  assert.equal(LENSES.find(l => l.id === 'telemetry').label, 'Monitoring');
-  assert.deepEqual(LENSES.map(l => l.id), ['all', 'access', 'management', 'telemetry', 'tickets', 'faults', 'client']);
 });
 test('Slurm reason and running jobs are shown when the stats are readable', () => {
   const rows = nodeSummary(gpu(), null, { reason: 'Kill task failed', jobs: [{ id: '12', user: 'alice' }, { id: '13_4', user: 'bob' }] });

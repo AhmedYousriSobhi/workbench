@@ -18,6 +18,8 @@
 
 **A simulated HPC and AI cluster on one 16 GB laptop, built for testing monitoring software.**
 
+New here? [Start here, by role](docs/guides/start-here.md): client tester, config lab user or AI agent.
+
 Point your monitoring client at it, then power off a node, drain it, expire a certificate or make Jira refuse, and check
 that the client notices. Slurm is real; the BMCs, BCM, Jira and GPU metrics are faithful stand-ins; a memory governor
 outside the cluster keeps your laptop usable. No sudo and no data centre: about 0.5 to 1.5 GB of RAM ([what it uses](docs/guides/memory.md)).
@@ -40,18 +42,11 @@ outside the cluster keeps your laptop usable. No sudo and no data centre: about 
 ## See it in 20 seconds
 
 <p align="center"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/manual/img/architecture-demo-dark.gif">
-  <img src="docs/manual/img/architecture-demo-light.gif" alt="A pointer tours the web page in six numbered steps: wires pulse with live requests, the Client's eye lens and the 2.5D view, a click on node cn003 shows how to reach it, Power off and its blast radius, zoom out to the Fleet and back in, then a slide to Traffic and Communication" width="820">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/manual/img/web-topology-3d-dark.png">
+  <img src="docs/manual/img/web-topology-3d-light.png" alt="The web page's Topology tab: a 3D model of the cluster with its health and traffic panels, the Test run dock and a timeline along the bottom" width="820">
 </picture></p>
 
-*A tour of the web page (sample data): every step is a real click. Wires pulse with requests, red dashes are errors, and a fault outlines what a client would notice.*
-
-<p align="center"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/manual/img/circuit-zoom-dark.gif">
-  <img src="docs/manual/img/circuit-zoom-light.gif" alt="A pointer zooms out to the Fleet, clicks the cluster to zoom in, picks the Access, Management and Monitoring layers one at a time, opens a pool and zooms back out" width="820">
-</picture></p>
-
-*Zoom and layers, clicked through: Fleet, Cluster, one layer at a time, then a Pool (sample data).*
+*The 3D topology (sample data): zoom from the fleet down to one node, break something and watch the model react. A List view and Traffic & Communication sit beside it.*
 
 ## Quick start: three commands, no sudo
 
@@ -137,7 +132,9 @@ Read [AGENTS.md](AGENTS.md) first (under 2,000 tokens); recipes are in [docs/age
 
 | I want | Go to |
 |---|---|
-| A 10 minute walk-through | [Getting started](docs/guides/getting-started.md) |
+| To know where to start (client tester, lab user, agent) | [Start here, by role](docs/guides/start-here.md) |
+| A 10 minute walk-through | [1. Your first cluster](docs/tutorials/01-first-cluster.md) |
+| Only the commands, no explanations | [Getting started](docs/guides/getting-started.md) |
 | Everything, in order | [User manual](docs/manual/README.md), also on the [wiki](https://github.com/AhmedYousriSobhi/workbench/wiki) and in the web page's **? Help** |
 | Every command and its limits | [The verbs guide](docs/guides/benchctl-verbs.md) |
 | What works today | [Progress](docs/PROGRESS.md) |

@@ -57,7 +57,3 @@ function pushTickets(rows, tickets, name) {
 }
 
 // the lens chips, in order: [{id, label}]; `telemetry` is shown as Monitoring, the plane id is unchanged
-export const LENSES = [
-  { id: 'all', label: 'All' }, { id: 'access', label: 'Access' }, { id: 'management', label: 'Management' },
-  { id: 'telemetry', label: 'Monitoring' }, { id: 'tickets', label: 'Tickets' }, { id: 'faults', label: 'Faults' }, { id: 'client', label: "Client's eye" },
-];

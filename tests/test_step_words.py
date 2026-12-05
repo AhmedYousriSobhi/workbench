@@ -21,7 +21,6 @@ import pytest
 import yaml
 
 from benchctl import authfaults, faultmodel, k8s, netemfaults, scenario
-from webui import blast
 
 ROOT = Path(__file__).resolve().parent.parent
 MODEL = ROOT / "webui/static/js/testrunmodel.js"
@@ -154,12 +153,3 @@ def test_every_expectation_kind_the_engine_knows_has_words():
     bad = [(k, w) for k, w in zip(sorted(kinds), got, strict=True) if BAD.search(w) or "{" in w]
     assert not bad, f"expectation kinds with no words in expectWords(): {bad}"
 
-
-def test_every_part_the_engine_names_reads_as_words():
-    ids = {*scenario.TARGET_PART.values(), *scenario.AUTH_PART.values(), *scenario.UPGRADE_PART.values(),
-           *(p for t in blast.TARGETS.values() for p in t["parts"]), *(p for ps in blast.AUTH_PARTS.values() for p in ps)}
-    ids |= {p for kind in ("jira.issue_count", "k8s.pod_status", "storage.mount") for p in scenario.expect_touches({kind: {"target": "real", "node": "cn001"}})} - {"cn001"}
-    ids.add("jira-mock")
-    ids = sorted(ids)
-    raw = [i for i, w in zip(ids, _js(RUNMODEL, "partWords", ids), strict=True) if w == i]
-    assert not raw, f"part ids the Run tab would show raw (add them to PART_WORDS in runlayermodel.js): {raw}"

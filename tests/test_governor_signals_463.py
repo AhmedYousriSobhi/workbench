@@ -118,3 +118,25 @@ def test_a_vanished_cgroup_is_skipped(tmp_path):
     ev.unlink()
     g.step(0)
     assert g.events == {}
+
+
+def test_a_signals_file_caught_mid_rewrite_keeps_the_last_reading(tmp_path):
+    """Issue 1027: a writer truncates the file before writing; a read in that gap must not take the governor down."""
+    import json
+
+    import pytest
+
+    f = tmp_path / "sig.json"
+    f.write_text("")
+    with pytest.raises(ValueError):  # no good reading yet: the error is raised as before
+        FileSampler(f).sample(0)
+    s = FileSampler(f)
+    f.write_text(json.dumps({"mem_available": 4 * GB, "psi_some": 40, "psi_full": 9}))
+    first = s.sample(0)
+    for broken in ("", '{"mem_available": 1', '{"psi_some": 1}'):
+        f.write_text(broken)
+        assert s.sample(1) == first
+    f.unlink()
+    assert s.sample(2) == first
+    f.write_text(json.dumps({"mem_available": 8 * GB, "psi_some": 0, "psi_full": 0}))
+    assert s.sample(3).mem_available == 8 * GB

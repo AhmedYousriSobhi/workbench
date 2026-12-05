@@ -88,8 +88,8 @@ So no plugin set saves memory, and the part does not offer one.
 
 ## On the page
 
-With the part built, the Infrastructure architecture draws a **Jira DC** box next to **Jira** (the simulated one) under *Services: what
-clients call*. The word "mock" is not in the boxes: **colour says it**, and the colour legend under the diagram explains it.
+With the part built, the Topology tab shows **jira-real** next to **jira-mock** (the simulated one), in the 3D view and in the list, and
+**Traffic & Communication** marks each as real or simulated.
 
 - **What it is:** violet with a dashed stripe = simulated; blue with a solid stripe = real. (Hover or click for the words.)
 - **State (the border):** green = up, red dashed = not reachable, grey dotted = off.

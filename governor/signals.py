@@ -129,13 +129,27 @@ class FileSampler:
 
     def __init__(self, path: Path):
         self.path = path
+        self._last: Signals | None = None
+        self._warned = False
 
     def sample(self, now: float) -> Signals:
+        """The file's values; while it is being rewritten (empty or half written, issue 1027) the last good reading, so a writer that
+        does not replace the file atomically cannot stop the governor. With no good reading yet the error is raised as before."""
         import json
 
-        d = json.loads(self.path.read_text())
-        return Signals(int(d["mem_available"]), float(d["psi_some"]), float(d["psi_full"]),
-                       float(d.get("swap_out_rate", 0.0)), int(d.get("compressed_swap", 0)))
+        try:
+            d = json.loads(self.path.read_text())
+            self._last = Signals(int(d["mem_available"]), float(d["psi_some"]), float(d["psi_full"]),
+                                 float(d.get("swap_out_rate", 0.0)), int(d.get("compressed_swap", 0)))
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            if self._last is None:
+                raise
+            if not self._warned:  # once: a file that stays broken would otherwise freeze the reading silently
+                import logging
+
+                logging.getLogger("governor").warning("signals file %s unreadable (%s): keeping the last reading", self.path, e)
+                self._warned = True
+        return self._last
 
 
 class CgroupSampler:

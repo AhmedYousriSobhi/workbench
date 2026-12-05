@@ -59,6 +59,19 @@
    ./scripts/benchctl remove check gpu-hot
    ```
 
+## On the web page
+
+**☰ Menu** → **Health checks** opens the *Node health checks* sheet, which does every step but step 6.
+
+1. The sheet lists the checks in run order (step 1).
+2. Press **✚ metric-above** (or drag it into the list). Name it `gpu-hot`, set *metric* to `DCGM_FI_DEV_GPU_TEMP` and *max* to `85`, then press **Add check** (step 2).
+3. There is no separate validate: the sheet checks every change before it saves it, and a refusal shows one line (step 3).
+4. Change *max* to `90` and leave the field (step 4).
+5. Press **↑** until `gpu-hot` is first; untick it to switch it off, tick it to switch it on (step 5).
+6. Press **✕** on its row and confirm (step 7).
+
+Terminal only: step 6. The node panel's **Overheat (92 °C)** sets the BMC's temperature, which this check does not read.
+
 ## You should see
 
 - Every change is validated on a copy and written only if it is valid.
