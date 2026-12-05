@@ -102,8 +102,6 @@ def slurm_lines(sim: dict) -> list[str]:
         lines.append("AccountingStorageEnforce=limits,qos")  # without it Slurm records the limits and enforces none; users need an association (accounting.sh makes them)
     if "weight_qos" not in pr and declared(sim):
         lines.append("PriorityWeightQOS=1000")  # without a weight a QOS priority changes nothing
-    if any("max_gpus_per_user" in q for q in declared(sim)):
-        lines.append("AccountingStorageTRES=gres/gpu")  # slurmdbd refuses a gres/gpu limit until the controller has registered the TRES
     if preempts(sim):
         lines += ["PreemptType=preempt/qos", "PreemptMode=REQUEUE"]
     return lines

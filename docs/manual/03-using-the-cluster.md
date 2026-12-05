@@ -95,7 +95,7 @@ Three tools watch the cluster: Prometheus collects the numbers, Grafana draws th
   - One job per selected part that has metrics: real DCGM, real GPU, the Kubernetes control plane, Teleport.
 - **The governor** is scraped as the `governor` job (`workbench_governor_level`, `workbench_host_mem_available_bytes`, and more).
 - **Slurm's own metrics** (`MetricsType=metrics/openmetrics`): the controller serves `/metrics/jobs`, `nodes`, `partitions` and `scheduler` on port 6817, scraped as the `slurm-*` jobs.
-- Per job, `sstat` and `sacct` show CPU and memory use (`jobacct_gather/linux`).
+- Per job, `sstat` and `sacct` show CPU and memory use (`jobacct_gather/linux`). With the accounting part, GPUs are a tracked resource (`AccountingStorageTRES=gres/gpu`): `sacct -X -o JobID,AllocTRES` shows `gres/gpu=N` for a GPU job, and `sreport` counts GPU hours.
 
 ### Alertmanager: problems become tickets
 

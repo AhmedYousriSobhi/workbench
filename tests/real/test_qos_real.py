@@ -68,6 +68,13 @@ def test_a_job_over_the_gpu_limit_waits_with_the_real_reason(cluster):
     run(LOGIN, "scancel", job, user="bob")
 
 
+def test_a_gpu_job_is_accounted_in_gpu_tres(cluster):
+    """GPU hours (issue 1015): slurmdbd records the job's GPUs, so `sacct -o AllocTRES` and sreport count them."""
+    job = sbatch("alice", "scavenger", "--gres=gpu:1", "--partition=gpu", seconds=30)
+    assert wait_for(lambda: "gres/gpu=1" in "".join(sacct(job, "AllocTRES")), timeout=60), (squeue(job), sacct(job, "State,AllocTRES"))
+    run(LOGIN, "scancel", job, user="alice")
+
+
 def test_an_urgent_job_requeues_a_scavenger_job(cluster):
     node = "cn001"
     low = sbatch("bob", "scavenger", f"--nodelist={node}", "--cpus-per-task=8")
