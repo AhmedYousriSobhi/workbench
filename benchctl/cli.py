@@ -47,5 +47,31 @@ app.add_typer(commands.scenario.scenario_app, name="scenario")
 app.add_typer(commands.measure.measure_app, name="measure")
 
 
+# `--help` panels (issue 1018, ADR 0015 addendum). Typer lists panels in order of first appearance, commands inside a panel in
+# registration order; the panel changes only how the list is drawn, not which verbs exist or in what order they register.
+# A new top-level verb picks a panel here: `tests/test_cli_order.py` fails when one has none.
+PANELS = {
+    "Start and stop": ["start", "stop", "open", "up", "down", "apply", "plan", "scale"],
+    "Look": ["status", "get", "describe", "wait", "logs", "exec", "ssh", "measure"],
+    "Break and fix": ["scenario", "set", "clear", "load", "submit"],
+    "Lab": ["import", "diff"],
+    "Agents": ["serve", "export"],
+    "Setup": ["check", "doctor", "preflight", "diag", "compose", "add", "remove", "validate", "reload", "refresh", "setup",
+              "run", "completion", "ssh-key"],
+}
+
+
+def _apply_panels() -> None:
+    panel = {verb: name for name, verbs in PANELS.items() for verb in verbs}
+    for info in app.registered_commands:
+        verb = info.name or info.callback.__name__.replace("_", "-")
+        info.rich_help_panel = panel.get(verb)
+    for info in app.registered_groups:
+        info.rich_help_panel = panel.get(info.name)
+
+
+_apply_panels()
+
+
 if __name__ == "__main__":
     app(prog_name="benchctl")

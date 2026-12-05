@@ -349,13 +349,12 @@ Everything is on one screen:
 |---|---|
 | Top strip | governor level, free memory, healthy services and nodes, any running scenario, then **☰ Menu** (**✚ Health checks**, **✎ Ticket bot**, **⇩ Export**), help and a theme switch (auto, light, dark). Press the level or memory chip for the **Governor** panel |
 | *Needs attention* | anything that needs you |
-| **Infrastructure architecture** | login nodes, the Teleport proxy, the services and every node, one labelled line per way in (*direct SSH*, *Teleport*, *jump host*). A round dot travels from *Clients* to a service for each real request; a diamond travels from *Faults* to the node it hits |
-| **Entity list** | one card per node and per service with its status and quick facts; click a node to open its panel in place of the list |
+| **Topology** | the cluster as a 3D model you zoom through (fleet, overview, area, detail, inside), with a health panel, a traffic panel, a Test run dock and a timeline; **List** shows the same parts as a table |
+| **List** (on Topology) | one card per node and per service with its status and quick facts; click a node to open its panel in place of the list |
 
 What you can do on it:
-- **Diagram:** hover a part for a tip, click it for a pop-up with its address and command. **Hide node list** gives the diagram the whole width.
-- **Dots:** *Pause animation* stops them. They stop by themselves at governor L3 or for reduced motion.
-- **Teleport:** when on, it is a box in the diagram and a card in the list. Turn it on with `./scripts/benchctl start --access teleport`, or tick it under **Access** in **▦ Cluster architecture**.
+- **3D view:** click a part for its address and command, drag to turn, scroll to zoom, Ctrl K to search. The ⛶ button shows it full screen.
+- **Teleport:** when on, it is a part in the 3D view and a card in the list. Turn it on with `./scripts/benchctl start --access teleport`, or tick it under **Access** in **▦ Cluster architecture**.
 - **A node's panel:** **Actions** power it off, overheat it, fail its fans or inject a GPU error (then *Recover*). **Info** shows how to reach it.
 - **▶ Test run** (left navigation): pick a speed, press Play, and watch each step turn ok, skipped or failed. Press Stop to abort.
 - **▦ Cluster architecture:** change the number of nodes and apply it.

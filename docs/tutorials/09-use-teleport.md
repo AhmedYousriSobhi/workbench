@@ -17,11 +17,15 @@
    ./scripts/benchctl up --with teleport --with k8s
    ```
 
+   **On the web page:** **Cluster architecture** → under **Optional parts** tick **Teleport** (group *access*) → on the **Kubernetes cluster** card switch **Enabled** on → **Apply to the running workbench**, then **Confirm: rebuild now**.
+
 2. Make a one-time link for `alice`. It prints one `https://10.141.255.30:3080/web/reset/...` link.
 
    ```bash
    ./scripts/benchctl add invite alice
    ```
+
+   Terminal only for steps 2, 4, 5 and 6: the invite, `tsh` and the Teleport scenarios need Docker or your own shell, and the web page has neither. **Connections** → *Teleport (SSH through a proxy)* has the address, a `tsh` command to copy and the identity file.
 
 3. Open the link in a browser once. Choose a password and scan the code.
 

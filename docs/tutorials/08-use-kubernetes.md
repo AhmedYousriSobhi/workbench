@@ -14,11 +14,15 @@
    ./scripts/benchctl up --with k8s
    ```
 
+   **On the web page:** **Cluster architecture** → on the **Kubernetes cluster** card switch **Enabled** on → **Apply to the running workbench**, then **Confirm: rebuild now**.
+
 2. Run `kubectl` as `alice` on the login node (port 2222; a second login node, port 2223, exists only if you configured one). The first time, ssh asks you to accept the host key: answer `yes`. Rebuilding the cluster makes a new key; delete the old line from `~/.ssh/known_hosts` if ssh refuses.
 
    ```bash
    ssh -i compose/generated/secrets/ssh/id_ed25519 -o IdentitiesOnly=yes -p 2222 alice@127.0.0.1 kubectl get nodes
    ```
+
+   Terminal only for steps 2, 3 and 5: `kubectl` runs over SSH, and the web page opens no shell. **Connections** → *Kubernetes (kubectl)* → **Copy kubectl over SSH** copies a ready command.
 
 3. List the pods of every namespace.
 
@@ -32,17 +36,23 @@
    ./scripts/benchctl scenario run k8s-node-notready
    ```
 
+   **On the web page:** **Test run** → **▶ Play** on the `k8s-node-notready` card. Its expectation is checked only by the CLI, so the page ends with **Passed, with skipped steps**.
+
 5. Make the API server answer 429 to the user `viewer` (what `alice` is on Kubernetes). It takes 2 minutes. Run `kubectl get nodes` as in step 2 meanwhile, in a burst, to see it.
 
    ```bash
    ./scripts/benchctl scenario run k8s-api-throttled
    ```
 
+   Terminal only: every step of `k8s-api-throttled` is marked **↷ CLI only** in Test run.
+
 6. See which user sent how many API requests. The command prints one JSON record per request (hundreds of lines); count them by user.
 
    ```bash
    ./scripts/benchctl get kube-audit | jq -r '.[].user' | sort | uniq -c | sort -rn
    ```
+
+   **On the web page:** **Traffic & Communication** → click *k8s-api* in the map. The inspector gives *Requests per user* (a rate a minute, nodes and pods only) and the last few requests.
 
 ## You should see
 

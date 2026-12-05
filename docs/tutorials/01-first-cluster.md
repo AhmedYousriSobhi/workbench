@@ -9,6 +9,8 @@
 
 ## Steps
 
+Terminal only: steps 1, 2 and 6. The web page starts and stops with the cluster, and it has no Docker access.
+
 1. Check the machine. Each line starts `[ok  ]`, `[WARN]` or `[FAIL]`; a fix follows each WARN and FAIL. `[FAIL] memlock` and a swap WARN do not stop a start.
 
    ```bash
@@ -33,11 +35,15 @@
    ./scripts/benchctl get nodes
    ```
 
+   **On the web page:** **Overview** has one card per node, with its state in words. **Topology** → **Nodes** lists them under *Compute nodes* and *GPU nodes*.
+
 5. Read the governor level and the cluster state. The first line is `level L0  [root mode]  avail ... GB`; recent governor actions follow, and the last two lines are `cluster: N containers running` and `web page: http://127.0.0.1:8088/login`.
 
    ```bash
    ./scripts/benchctl status
    ```
+
+   **On the web page:** the top strip shows the governor level and free memory. Press either chip to open the **Governor** panel; *Governor activity* lists the recent actions.
 
 6. Stop everything. It takes about 10 s and prints `stack is down` and `web page stopped`.
 

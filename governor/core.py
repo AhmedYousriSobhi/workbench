@@ -475,7 +475,7 @@ class Governor:
                 return self._change(f"node-state={req['node']}:{req['state']}", args)
             if cmd == "submit-job":
                 args = ["submit", req["node"], "--gpus", str(req["gpus"]), "--duration", str(req["duration"])] + (
-                    ["--user", req["user"]] if req.get("user") else [])
+                    ["--user", req["user"]] if req.get("user") else []) + (["--work", req["work"]] if req.get("work") else [])
                 return self._change(f"submit-job={req['node']}:{req['gpus']}gpu", args)
             if cmd == "ticket-bot-set":  # the page's Ticket bot sheet: `benchctl set ticket-bot`, applied by the running bot within one cycle
                 args = ["set", "ticket-bot"]

@@ -7,19 +7,14 @@
 ## Do it
 
 ```bash
-./scripts/benchctl up --profile min
-./scripts/benchctl scenario run slurmd-restart-mid-job --trace
-```
-
-Real Slurm is worth its cost for cases a mock cannot reproduce (ADR 0025). These four scenarios start a real job on a
-node and then break something under it, and `--trace` prints what Slurm logged and what the job did at every step.
-
-## Run one
-
-```bash
 ./scripts/benchctl up --profile min                          # first run after an update rebuilds the node image (slurmd-run)
 ./scripts/benchctl scenario run slurmd-restart-mid-job --trace
 ```
+
+Real Slurm is worth its cost for cases a mock cannot reproduce. The scenarios below start a real job on a
+node and then break something under it, or change a node's state around it, and `--trace` prints what Slurm logged and what the job did at every step.
+
+## The scenarios
 
 | Scenario | What it does | What to learn |
 |---|---|---|
@@ -27,18 +22,20 @@ node and then break something under it, and `--trace` prints what Slurm logged a
 | `slurmd-disabled-mid-job` | keeps `slurmd` down for 45 s, then starts it | the node turns not-responding, then `down*` after about twice `SlurmdTimeout`, and the job is requeued (a 45 s outage does not keep it; the orphaned `slurmstepd` is gone when `slurmd` returns); the node then returns |
 | `slurmctld-restart-mid-job` | restarts the `slurmctld` container with a real job on `cn001` and a simulated GPU job on `gpu001` | the nodes keep the work; slurmctld recovers state from `StateSaveLocation` |
 | `drain-mid-job` | drains `cn001` under a 40 s job | the job finishes; the node shows `draining`, then `drained` |
+| `slurmctld-outage` | stops the `slurmctld` container for 60 s with a job running on `cn001`, then starts it | every client command fails with `Unable to contact slurm controller`; the node keeps the job; slurmctld comes back from its saved state (CLI only) |
+| `slurm-node-states` | puts `cn002` in a maintenance reservation, `cn001` in a plain one, marks `cn003` `FAIL`; all back at 120 s | `sinfo` shows `maint`, `reserved` and `fail`; a job pinned to `cn002` pends with `ReqNodeNotAvail, May be reserved for other job` (CLI only) |
 
 Two job kinds, both made like `benchctl submit` (a `sleep` for `duration` seconds): a **real** job is a process on
 `cn001` under a real `slurmstepd`. A **simulated** job is one on `gpu001` with `gpus: 2`: its GPU figures come from
 the exporter following the Slurm allocation ([GPU metrics follow Slurm](client-testing.md)). Keep real jobs inside the
 governor's memory budget.
 
-The command refuses to start when the governor admits no new work (memory level L2 and above, GV-9) and says so; free memory
+The command refuses to start when the governor admits no new work (memory level L2 and above) and says so; free memory
 and run it again.
 
 ## Run one from the web page
 
-Open **Test run**, tick **Slurm trace**, press **Play**. The page has no Docker access (SPEC W-3), so everything
+Open **Test run**, tick **Slurm trace**, press **Play**. The page has no Docker access, so everything
 goes through the governor: the job and daemon steps (`slurm-step`, `submit-job`) and the read-only trace
 (`slurm-trace`, which runs `benchctl get trace`). Kubernetes steps (`down`, `up`, `cordon`, `uncordon`, `pod`, `delete_pod`, `scale`) go the same way (`k8s-step`); the rest of the `k8s` keys stay CLI only. The governor must have been started with `--workdir` (`benchctl start`
 does that); without it the steps show **skipped** and the Slurm trace box is refused with that reason.
@@ -113,9 +110,12 @@ The first run's output did not name the skipped test (since issue 639 `verify.sh
 | `slurmd_restart: [nodes]` | kill `slurmd`; the supervisor starts it again |
 | `slurmd_stop: [nodes]` / `slurmd_start: [nodes]` | keep it down / let it start |
 | `slurmctld_restart: true` | restart the `slurmctld` container |
+| `slurmctld_stop: true` / `slurmctld_start: true` | a controller outage: stop the container; start it and wait for `scontrol ping` (CLI only) |
+| `fail: [nodes]` | `scontrol update state=FAIL reason=...`; `resume` clears it (CLI only) |
+| `maint: [nodes]` / `reserve: [nodes]` / `unreserve: true` | a maintenance (`maint`) or plain (`reserved`) reservation for `users=root`, ending by itself after `duration` (default 1h); `unreserve` deletes both (CLI only) |
 | `power_down: [nodes]` / `power_up: [nodes]` / `reboot: [nodes]` | Slurm's own power save and reboot (`scontrol power down|up`, `scontrol reboot ASAP`), through the BMC farm: [power-and-reboot.md](power-and-reboot.md). Not the same as `power_off`/`power_on` above, which kill and revive a node behind Slurm's back |
 
-`expect` adds `slurm.job_state: {node, state, within}` and `slurm.stepd: {node, alive, within}`. From the page they are done by the governor (see above); with no governor `--workdir` they are skipped.
+`expect` adds `slurm.job_state: {node, state, reason, within}` and `slurm.stepd: {node, alive, within}`; `slurm.node_state` takes `flags: true` to match a state flag such as `maint` ([scenarios](../manual/06-scenarios.md)). The CLI-only keys are skipped on the page with a reason. From the page they are done by the governor (see above); with no governor `--workdir` they are skipped.
 
 ## Under the hood
 
@@ -125,7 +125,7 @@ The first run's output did not name the skipped test (since issue 639 `verify.sh
 > Real Slurm is worth its cost for cases a mock cannot reproduce (ADR 0025). The four scenarios use steps on target `slurm` (`submit`, `slurmd_restart`, `slurmd_stop`, `slurmd_start`, `slurmctld_restart`) and the read-only trace (`benchctl get trace`, `benchctl/slurmtrace.py`) prints `before:` and `after:` with job states and process ids plus the new log lines between them.
 > `slurmd` runs under a small supervisor (`slurmd-run`), not as PID 1, so it can restart without its container. The cgroup plugins are off (ADR 0002), so step cleanup and out-of-memory kills differ from a production site.
 
-Source: `benchctl/slurmtrace.py`, `benchctl/scenario.py`, `images/node-base/slurmd-run`, [ADR 0025](../adr/0025-slurm-is-real-the-rest-is-simulated.md), [ADR 0002](../adr/0002-slurm-from-source-no-extra-privileges.md)
+Source: `benchctl/slurmtrace.py`, `benchctl/scenario.py`, `images/node-base/slurmd-run`, [ADR 0025](../adr/0025-slurm-is-real-the-rest-is-simulated.md), [ADR 0002](../adr/0002-slurm-from-source-no-extra-privileges.md), SPEC GV-9 and W-3
 
 ## Tips
 
@@ -139,6 +139,7 @@ Source: `benchctl/slurmtrace.py`, `benchctl/scenario.py`, `images/node-base/slur
 | The command refuses to start | the governor admits no new work (L2 and above); free memory and run it again |
 | On the page the steps show skipped | the governor was not started with `--workdir`; use `./scripts/benchctl start` |
 | `squeue: no answer from slurmctld` | expected for a few seconds after `slurmctld_restart` |
+| `Unable to contact slurm controller` after a stopped run of `slurmctld-outage` | the controller is still stopped: run a one-step scenario with `{slurmctld_start: true}`, or `benchctl up` |
 
 ## Learn more
 

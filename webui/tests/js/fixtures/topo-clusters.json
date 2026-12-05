@@ -1,0 +1,983 @@
+{
+ "access": {
+  "graph": {
+   "edges": [
+    {
+     "from": "clients",
+     "id": "clients>teleport:api",
+     "kind": "api",
+     "measured": true,
+     "plane": "access",
+     "to": "teleport"
+    },
+    {
+     "from": "clients",
+     "id": "clients>login:ssh",
+     "kind": "ssh",
+     "measured": true,
+     "plane": "access",
+     "to": "login"
+    },
+    {
+     "from": "teleport",
+     "id": "teleport>login2:teleport",
+     "kind": "teleport",
+     "measured": false,
+     "plane": "access",
+     "to": "login2"
+    },
+    {
+     "from": "clients",
+     "id": "clients>login3:ssh",
+     "kind": "ssh",
+     "measured": true,
+     "plane": "access",
+     "to": "login3"
+    },
+    {
+     "from": "teleport",
+     "id": "teleport>login3:teleport",
+     "kind": "teleport",
+     "measured": false,
+     "plane": "access",
+     "to": "login3"
+    },
+    {
+     "from": "clients",
+     "id": "clients>jump:ssh",
+     "kind": "ssh",
+     "measured": true,
+     "plane": "access",
+     "to": "jump"
+    },
+    {
+     "from": "jump",
+     "id": "jump>login:jump",
+     "kind": "jump",
+     "measured": true,
+     "plane": "access",
+     "to": "login"
+    },
+    {
+     "from": "jump",
+     "id": "jump>login3:jump",
+     "kind": "jump",
+     "measured": true,
+     "plane": "access",
+     "to": "login3"
+    },
+    {
+     "from": "jump",
+     "id": "jump>controller:jump",
+     "kind": "jump",
+     "measured": false,
+     "plane": "access",
+     "to": "controller"
+    },
+    {
+     "from": "clients",
+     "id": "clients>controller:ssh",
+     "kind": "ssh",
+     "measured": false,
+     "plane": "access",
+     "to": "controller"
+    },
+    {
+     "from": "login",
+     "id": "login>controller:jump",
+     "kind": "jump",
+     "measured": false,
+     "plane": "access",
+     "to": "controller"
+    },
+    {
+     "from": "login3",
+     "id": "login3>controller:jump",
+     "kind": "jump",
+     "measured": false,
+     "plane": "access",
+     "to": "controller"
+    },
+    {
+     "from": "clients",
+     "id": "clients>bmc-farm:api",
+     "kind": "api",
+     "measured": true,
+     "plane": "management",
+     "to": "bmc-farm"
+    },
+    {
+     "from": "faults",
+     "id": "faults>bmc-farm:inj",
+     "kind": "inj",
+     "measured": true,
+     "plane": "faults",
+     "to": "bmc-farm"
+    },
+    {
+     "from": "clients",
+     "id": "clients>bcm-mock:api",
+     "kind": "api",
+     "measured": true,
+     "plane": "management",
+     "to": "bcm-mock"
+    },
+    {
+     "from": "faults",
+     "id": "faults>bcm-mock:inj",
+     "kind": "inj",
+     "measured": true,
+     "plane": "faults",
+     "to": "bcm-mock"
+    },
+    {
+     "from": "clients",
+     "id": "clients>jira-mock:api",
+     "kind": "api",
+     "measured": true,
+     "plane": "tickets",
+     "to": "jira-mock"
+    },
+    {
+     "from": "faults",
+     "id": "faults>jira-mock:inj",
+     "kind": "inj",
+     "measured": true,
+     "plane": "faults",
+     "to": "jira-mock"
+    },
+    {
+     "from": "clients",
+     "id": "clients>gpu-exporter:api",
+     "kind": "api",
+     "measured": true,
+     "plane": "telemetry",
+     "to": "gpu-exporter"
+    },
+    {
+     "from": "faults",
+     "id": "faults>gpu-exporter:inj",
+     "kind": "inj",
+     "measured": true,
+     "plane": "faults",
+     "to": "gpu-exporter"
+    },
+    {
+     "from": "login",
+     "id": "login>nodes:jump",
+     "kind": "jump",
+     "measured": false,
+     "plane": "access",
+     "to": "nodes"
+    },
+    {
+     "from": "login2",
+     "id": "login2>nodes:jump",
+     "kind": "jump",
+     "measured": false,
+     "plane": "access",
+     "to": "nodes"
+    },
+    {
+     "from": "login3",
+     "id": "login3>nodes:jump",
+     "kind": "jump",
+     "measured": false,
+     "plane": "access",
+     "to": "nodes"
+    },
+    {
+     "from": "teleport",
+     "id": "teleport>nodes:teleport",
+     "kind": "teleport",
+     "measured": false,
+     "plane": "access",
+     "to": "nodes"
+    }
+   ],
+   "entities": [
+    {
+     "id": "clients",
+     "type": "clients"
+    },
+    {
+     "id": "faults",
+     "type": "injector"
+    },
+    {
+     "id": "login",
+     "kind": "both",
+     "mode": "ssh",
+     "type": "login"
+    },
+    {
+     "id": "login2",
+     "kind": "both",
+     "mode": "teleport",
+     "type": "login"
+    },
+    {
+     "id": "login3",
+     "kind": "both",
+     "mode": "both",
+     "type": "login"
+    },
+    {
+     "id": "teleport",
+     "type": "access"
+    },
+    {
+     "id": "jump",
+     "type": "access"
+    },
+    {
+     "id": "controller",
+     "type": "controller"
+    },
+    {
+     "id": "bmc-farm",
+     "type": "service"
+    },
+    {
+     "id": "bcm-mock",
+     "type": "service"
+    },
+    {
+     "id": "jira-mock",
+     "type": "service"
+    },
+    {
+     "id": "gpu-exporter",
+     "type": "service"
+    },
+    {
+     "id": "nodes",
+     "type": "group"
+    },
+    {
+     "group": "nodes",
+     "id": "cn001",
+     "type": "compute-node"
+    },
+    {
+     "group": "nodes",
+     "id": "cn002",
+     "type": "compute-node"
+    },
+    {
+     "group": "nodes",
+     "id": "cn003",
+     "type": "compute-node"
+    },
+    {
+     "group": "nodes",
+     "id": "cn004",
+     "type": "compute-node"
+    },
+    {
+     "group": "nodes",
+     "id": "gpu001",
+     "type": "gpu-node"
+    },
+    {
+     "group": "nodes",
+     "id": "gpu002",
+     "type": "gpu-node"
+    }
+   ]
+  },
+  "logins": [
+   {
+    "mode": "ssh",
+    "name": "login"
+   },
+   {
+    "mode": "teleport",
+    "name": "login2"
+   },
+   {
+    "mode": "both",
+    "name": "login3"
+   }
+  ],
+  "nodes": [
+   {
+    "gpus": 0,
+    "kind": "compute",
+    "label": "Healthy",
+    "name": "cn001",
+    "state": "ok"
+   },
+   {
+    "gpus": 0,
+    "kind": "compute",
+    "label": "Healthy",
+    "name": "cn002",
+    "state": "ok"
+   },
+   {
+    "gpus": 0,
+    "kind": "compute",
+    "label": "Healthy",
+    "name": "cn003",
+    "state": "ok"
+   },
+   {
+    "gpus": 0,
+    "kind": "compute",
+    "label": "Healthy",
+    "name": "cn004",
+    "state": "ok"
+   },
+   {
+    "gpus": 8,
+    "kind": "gpu",
+    "label": "Healthy",
+    "name": "gpu001",
+    "state": "ok"
+   },
+   {
+    "gpus": 8,
+    "kind": "gpu",
+    "label": "Healthy",
+    "name": "gpu002",
+    "state": "ok"
+   }
+  ],
+  "services": {
+   "bcm-mock": true,
+   "bmc-farm": true,
+   "controller": true,
+   "gpu-exporter": true,
+   "jira-mock": true,
+   "jump": true,
+   "teleport": true
+  }
+ },
+ "full": {
+  "graph": {
+   "edges": [
+    {
+     "from": "clients",
+     "id": "clients>teleport:api",
+     "kind": "api",
+     "measured": true,
+     "plane": "access",
+     "to": "teleport"
+    },
+    {
+     "from": "clients",
+     "id": "clients>login:ssh",
+     "kind": "ssh",
+     "measured": true,
+     "plane": "access",
+     "to": "login"
+    },
+    {
+     "from": "clients",
+     "id": "clients>login2:ssh",
+     "kind": "ssh",
+     "measured": true,
+     "plane": "access",
+     "to": "login2"
+    },
+    {
+     "from": "teleport",
+     "id": "teleport>login2:teleport",
+     "kind": "teleport",
+     "measured": false,
+     "plane": "access",
+     "to": "login2"
+    },
+    {
+     "from": "clients",
+     "id": "clients>jump:ssh",
+     "kind": "ssh",
+     "measured": true,
+     "plane": "access",
+     "to": "jump"
+    },
+    {
+     "from": "jump",
+     "id": "jump>login:jump",
+     "kind": "jump",
+     "measured": true,
+     "plane": "access",
+     "to": "login"
+    },
+    {
+     "from": "jump",
+     "id": "jump>login2:jump",
+     "kind": "jump",
+     "measured": true,
+     "plane": "access",
+     "to": "login2"
+    },
+    {
+     "from": "jump",
+     "id": "jump>controller:jump",
+     "kind": "jump",
+     "measured": false,
+     "plane": "access",
+     "to": "controller"
+    },
+    {
+     "from": "clients",
+     "id": "clients>controller:ssh",
+     "kind": "ssh",
+     "measured": false,
+     "plane": "access",
+     "to": "controller"
+    },
+    {
+     "from": "login",
+     "id": "login>controller:jump",
+     "kind": "jump",
+     "measured": false,
+     "plane": "access",
+     "to": "controller"
+    },
+    {
+     "from": "login2",
+     "id": "login2>controller:jump",
+     "kind": "jump",
+     "measured": false,
+     "plane": "access",
+     "to": "controller"
+    },
+    {
+     "from": "clients",
+     "id": "clients>bmc-farm:api",
+     "kind": "api",
+     "measured": true,
+     "plane": "management",
+     "to": "bmc-farm"
+    },
+    {
+     "from": "faults",
+     "id": "faults>bmc-farm:inj",
+     "kind": "inj",
+     "measured": true,
+     "plane": "faults",
+     "to": "bmc-farm"
+    },
+    {
+     "from": "clients",
+     "id": "clients>bcm-mock:api",
+     "kind": "api",
+     "measured": true,
+     "plane": "management",
+     "to": "bcm-mock"
+    },
+    {
+     "from": "faults",
+     "id": "faults>bcm-mock:inj",
+     "kind": "inj",
+     "measured": true,
+     "plane": "faults",
+     "to": "bcm-mock"
+    },
+    {
+     "from": "clients",
+     "id": "clients>jira-mock:api",
+     "kind": "api",
+     "measured": true,
+     "plane": "tickets",
+     "to": "jira-mock"
+    },
+    {
+     "from": "faults",
+     "id": "faults>jira-mock:inj",
+     "kind": "inj",
+     "measured": true,
+     "plane": "faults",
+     "to": "jira-mock"
+    },
+    {
+     "from": "clients",
+     "id": "clients>gpu-exporter:api",
+     "kind": "api",
+     "measured": true,
+     "plane": "telemetry",
+     "to": "gpu-exporter"
+    },
+    {
+     "from": "faults",
+     "id": "faults>gpu-exporter:inj",
+     "kind": "inj",
+     "measured": true,
+     "plane": "faults",
+     "to": "gpu-exporter"
+    },
+    {
+     "from": "clients",
+     "id": "clients>k8s-api:api",
+     "kind": "api",
+     "measured": false,
+     "plane": "management",
+     "to": "k8s-api"
+    },
+    {
+     "from": "clients",
+     "id": "clients>jira-real:api",
+     "kind": "api",
+     "measured": false,
+     "plane": "tickets",
+     "to": "jira-real"
+    },
+    {
+     "from": "clients",
+     "id": "clients>dcgm-exporter:api",
+     "kind": "api",
+     "measured": false,
+     "plane": "telemetry",
+     "to": "dcgm-exporter"
+    },
+    {
+     "from": "login",
+     "id": "login>nodes:jump",
+     "kind": "jump",
+     "measured": false,
+     "plane": "access",
+     "to": "nodes"
+    },
+    {
+     "from": "login2",
+     "id": "login2>k8s-nodes:kubectl",
+     "kind": "kubectl",
+     "measured": false,
+     "plane": "access",
+     "to": "k8s-nodes"
+    },
+    {
+     "from": "login2",
+     "id": "login2>k8s-api:kubectl",
+     "kind": "kubectl",
+     "measured": false,
+     "plane": "access",
+     "to": "k8s-api"
+    },
+    {
+     "from": "teleport",
+     "id": "teleport>nodes:teleport",
+     "kind": "teleport",
+     "measured": false,
+     "plane": "access",
+     "to": "nodes"
+    }
+   ],
+   "entities": [
+    {
+     "id": "clients",
+     "type": "clients"
+    },
+    {
+     "id": "faults",
+     "type": "injector"
+    },
+    {
+     "id": "login",
+     "kind": "slurm",
+     "mode": "ssh",
+     "type": "login"
+    },
+    {
+     "id": "login2",
+     "kind": "k8s",
+     "mode": "both",
+     "type": "login"
+    },
+    {
+     "id": "teleport",
+     "type": "access"
+    },
+    {
+     "id": "jump",
+     "type": "access"
+    },
+    {
+     "id": "controller",
+     "type": "controller"
+    },
+    {
+     "id": "bmc-farm",
+     "type": "service"
+    },
+    {
+     "id": "bcm-mock",
+     "type": "service"
+    },
+    {
+     "id": "jira-mock",
+     "type": "service"
+    },
+    {
+     "id": "gpu-exporter",
+     "type": "service"
+    },
+    {
+     "id": "k8s-api",
+     "type": "service"
+    },
+    {
+     "id": "jira-real",
+     "type": "service"
+    },
+    {
+     "id": "dcgm-exporter",
+     "type": "service"
+    },
+    {
+     "id": "nodes",
+     "type": "group"
+    },
+    {
+     "group": "nodes",
+     "id": "cn001",
+     "type": "compute-node"
+    },
+    {
+     "group": "nodes",
+     "id": "cn002",
+     "type": "compute-node"
+    },
+    {
+     "group": "nodes",
+     "id": "cn003",
+     "type": "compute-node"
+    },
+    {
+     "group": "nodes",
+     "id": "cn004",
+     "type": "compute-node"
+    },
+    {
+     "group": "nodes",
+     "id": "gpu001",
+     "type": "gpu-node"
+    },
+    {
+     "group": "nodes",
+     "id": "gpu002",
+     "type": "gpu-node"
+    },
+    {
+     "id": "k8s-nodes",
+     "type": "group"
+    },
+    {
+     "group": "k8s-nodes",
+     "id": "kcn001",
+     "type": "k8s-node"
+    },
+    {
+     "group": "k8s-nodes",
+     "id": "kcn002",
+     "type": "k8s-node"
+    },
+    {
+     "group": "k8s-nodes",
+     "id": "kgpu001",
+     "type": "k8s-node"
+    }
+   ]
+  },
+  "logins": [
+   {
+    "kind": "slurm",
+    "mode": "ssh",
+    "name": "login"
+   },
+   {
+    "kind": "k8s",
+    "mode": "both",
+    "name": "login2"
+   }
+  ],
+  "nodes": [
+   {
+    "gpus": 0,
+    "kind": "compute",
+    "label": "Healthy",
+    "name": "cn001",
+    "state": "ok"
+   },
+   {
+    "gpus": 0,
+    "kind": "compute",
+    "label": "Healthy",
+    "name": "cn002",
+    "state": "ok"
+   },
+   {
+    "gpus": 0,
+    "kind": "compute",
+    "label": "Healthy",
+    "name": "cn003",
+    "state": "ok"
+   },
+   {
+    "gpus": 0,
+    "kind": "compute",
+    "label": "Healthy",
+    "name": "cn004",
+    "state": "ok"
+   },
+   {
+    "gpus": 8,
+    "kind": "gpu",
+    "label": "Healthy",
+    "name": "gpu001",
+    "state": "ok"
+   },
+   {
+    "gpus": 8,
+    "kind": "gpu",
+    "label": "Healthy",
+    "name": "gpu002",
+    "state": "ok"
+   },
+   {
+    "gpus": 0,
+    "kind": "k8s",
+    "label": "Healthy",
+    "name": "kcn001",
+    "state": "ok"
+   },
+   {
+    "gpus": 0,
+    "kind": "k8s",
+    "label": "Healthy",
+    "name": "kcn002",
+    "state": "ok"
+   },
+   {
+    "gpus": 8,
+    "kind": "k8s",
+    "label": "Healthy",
+    "name": "kgpu001",
+    "state": "ok"
+   }
+  ],
+  "services": {
+   "bcm-mock": true,
+   "bmc-farm": true,
+   "controller": true,
+   "dcgm-exporter": true,
+   "gpu-exporter": true,
+   "jira-mock": true,
+   "jira-real": true,
+   "jump": true,
+   "k8s-api": true,
+   "teleport": true
+  }
+ },
+ "slurm": {
+  "graph": {
+   "edges": [
+    {
+     "from": "clients",
+     "id": "clients>login:ssh",
+     "kind": "ssh",
+     "measured": true,
+     "plane": "access",
+     "to": "login"
+    },
+    {
+     "from": "clients",
+     "id": "clients>bmc-farm:api",
+     "kind": "api",
+     "measured": true,
+     "plane": "management",
+     "to": "bmc-farm"
+    },
+    {
+     "from": "faults",
+     "id": "faults>bmc-farm:inj",
+     "kind": "inj",
+     "measured": true,
+     "plane": "faults",
+     "to": "bmc-farm"
+    },
+    {
+     "from": "clients",
+     "id": "clients>bcm-mock:api",
+     "kind": "api",
+     "measured": true,
+     "plane": "management",
+     "to": "bcm-mock"
+    },
+    {
+     "from": "faults",
+     "id": "faults>bcm-mock:inj",
+     "kind": "inj",
+     "measured": true,
+     "plane": "faults",
+     "to": "bcm-mock"
+    },
+    {
+     "from": "clients",
+     "id": "clients>jira-mock:api",
+     "kind": "api",
+     "measured": true,
+     "plane": "tickets",
+     "to": "jira-mock"
+    },
+    {
+     "from": "faults",
+     "id": "faults>jira-mock:inj",
+     "kind": "inj",
+     "measured": true,
+     "plane": "faults",
+     "to": "jira-mock"
+    },
+    {
+     "from": "clients",
+     "id": "clients>gpu-exporter:api",
+     "kind": "api",
+     "measured": true,
+     "plane": "telemetry",
+     "to": "gpu-exporter"
+    },
+    {
+     "from": "faults",
+     "id": "faults>gpu-exporter:inj",
+     "kind": "inj",
+     "measured": true,
+     "plane": "faults",
+     "to": "gpu-exporter"
+    },
+    {
+     "from": "login",
+     "id": "login>nodes:jump",
+     "kind": "jump",
+     "measured": false,
+     "plane": "access",
+     "to": "nodes"
+    }
+   ],
+   "entities": [
+    {
+     "id": "clients",
+     "type": "clients"
+    },
+    {
+     "id": "faults",
+     "type": "injector"
+    },
+    {
+     "id": "login",
+     "kind": "both",
+     "mode": "ssh",
+     "type": "login"
+    },
+    {
+     "id": "bmc-farm",
+     "type": "service"
+    },
+    {
+     "id": "bcm-mock",
+     "type": "service"
+    },
+    {
+     "id": "jira-mock",
+     "type": "service"
+    },
+    {
+     "id": "gpu-exporter",
+     "type": "service"
+    },
+    {
+     "id": "nodes",
+     "type": "group"
+    },
+    {
+     "group": "nodes",
+     "id": "cn001",
+     "type": "compute-node"
+    },
+    {
+     "group": "nodes",
+     "id": "cn002",
+     "type": "compute-node"
+    },
+    {
+     "group": "nodes",
+     "id": "cn003",
+     "type": "compute-node"
+    },
+    {
+     "group": "nodes",
+     "id": "cn004",
+     "type": "compute-node"
+    },
+    {
+     "group": "nodes",
+     "id": "gpu001",
+     "type": "gpu-node"
+    },
+    {
+     "group": "nodes",
+     "id": "gpu002",
+     "type": "gpu-node"
+    }
+   ]
+  },
+  "logins": [
+   {
+    "mode": "ssh",
+    "name": "login"
+   }
+  ],
+  "nodes": [
+   {
+    "gpus": 0,
+    "kind": "compute",
+    "label": "Healthy",
+    "name": "cn001",
+    "state": "ok"
+   },
+   {
+    "gpus": 0,
+    "kind": "compute",
+    "label": "Healthy",
+    "name": "cn002",
+    "state": "ok"
+   },
+   {
+    "gpus": 0,
+    "kind": "compute",
+    "label": "Healthy",
+    "name": "cn003",
+    "state": "ok"
+   },
+   {
+    "gpus": 0,
+    "kind": "compute",
+    "label": "Healthy",
+    "name": "cn004",
+    "state": "ok"
+   },
+   {
+    "gpus": 8,
+    "kind": "gpu",
+    "label": "Healthy",
+    "name": "gpu001",
+    "state": "ok"
+   },
+   {
+    "gpus": 8,
+    "kind": "gpu",
+    "label": "Healthy",
+    "name": "gpu002",
+    "state": "ok"
+   }
+  ],
+  "services": {
+   "bcm-mock": true,
+   "bmc-farm": true,
+   "gpu-exporter": true,
+   "jira-mock": true
+  }
+ }
+}

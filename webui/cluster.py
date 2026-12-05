@@ -21,6 +21,9 @@ REAL_GPU = "http://127.0.0.1:9403"  # the real card's exporter (benchctl/real_gp
 DCGM_REAL = "http://127.0.0.1:9402"  # the real DCGM exporter (benchctl/dcgm.py PORT); a service only when the dcgm part is built
 JIRA_REAL = "http://127.0.0.1:8083"  # the real Jira's /status (benchctl/jira_real.py PORT); a service only when the part is built
 TELEPORT = "http://127.0.0.1:3434"  # Teleport's diagnostics endpoint (benchctl/teleport.py DIAG_PORT); a service only when the part is built
+PROMETHEUS, ALERTMANAGER = "http://127.0.0.1:9090", "http://127.0.0.1:9093"  # the monitoring core (C-7); read-only, no Docker (W-3)
+ALERTS_ACTIVE = "/api/v2/alerts?active=true&silenced=false&inhibited=false"
+SEVERITY_RANK = {"page": 0, "critical": 0, "warning": 1}  # the default rules use page and warning (observability/rules.yml)
 HOT_C = 90.0
 # action -> (label, only for gpu nodes, steps as (target, do-template))
 ACTIONS = {
@@ -170,10 +173,34 @@ def classify(n: dict) -> tuple[str, str]:
 
 
 class Cluster:
+    # The nodes are those of the workbench last built (the saved selection), read each time: `sim.yaml` is read once when the page starts, so a
+    # cluster applied from the page (8 CPU nodes, say) must not be hidden behind the count the file had then (issue 1055).
+    def _saved(self):
+        from benchctl import workbench
+
+        try:
+            return workbench.current(self.sim)
+        except (workbench.SpecError, OSError, ValueError):
+            return None
+
+    @property
+    def nodes(self) -> list[tuple[str, str]]:
+        spec = self._saved()
+        if spec is None:
+            return node_names(self.sim)
+        from benchctl import real_gpu
+
+        sim = {**self.sim, "gpu": {**self.sim.get("gpu", {}), "nodes": spec.gpu_nodes},
+               "real_gpu": {"enabled": "real-gpu" in spec.parts, "node": real_gpu.NODE}}
+        return node_names(sim, compute_override=spec.cpu_nodes)
+
+    @property
+    def gpus(self) -> int:
+        spec = self._saved()
+        return spec.gpus_per_node if spec is not None else self.sim.get("gpu", {}).get("gpus_per_node", 0)
+
     def __init__(self, sim: dict, fetch=http_json, poster=scenario.post, kube=None):
         self.sim = sim
-        self.nodes = node_names(sim)
-        self.gpus = sim.get("gpu", {}).get("gpus_per_node", 0)
         self.fetch, self.poster, self.kube = fetch, poster, kube  # `kube(do)`: the governor plays a Kubernetes step (the page has no Docker, issue 386)
         self.probe = port_open  # replaced in tests
 
@@ -231,6 +258,32 @@ class Cluster:
         return [{"key": i["key"], "summary": i["fields"].get("summary", ""), "status": (i["fields"].get("status") or {}).get("name", ""),
                  "priority": (i["fields"].get("priority") or {}).get("name", "")} for i in got["issues"]]
 
+    def alerts(self) -> list[dict] | None:
+        """The firing alerts, one entry per alert name (issue 1017): [{name, severity, nodes, count}], worst severity first.
+
+        Read from Alertmanager (what reaches Jira, after silences and inhibition). None, not [], when Prometheus or Alertmanager does not
+        answer: with Prometheus off nothing evaluates the rules, and Alertmanager may still hold alerts until they time out (W-10)."""
+        if self._try(f"{PROMETHEUS}/-/ready") is None:
+            return None
+        got = self._try(f"{ALERTMANAGER}{ALERTS_ACTIVE}")
+        if not isinstance(got, list):
+            return None
+        by: dict[str, dict] = {}
+        for a in got:
+            if not isinstance(a, dict) or (a.get("status") or {}).get("state", "active") != "active":
+                continue
+            lab = a.get("labels") or {}
+            e = by.setdefault(lab.get("alertname", "unnamed"), {"name": lab.get("alertname", "unnamed"), "severity": lab.get("severity", "warning"),
+                                                                "nodes": set(), "count": 0})
+            e["count"] += 1
+            if SEVERITY_RANK.get(lab.get("severity"), 2) < SEVERITY_RANK.get(e["severity"], 2):
+                e["severity"] = lab["severity"]
+            where = lab.get("node") or lab.get("instance")
+            if where:
+                e["nodes"].add(where.split(":")[0])
+        rows = [{**e, "nodes": sorted(e["nodes"])} for e in by.values()]
+        return sorted(rows, key=lambda e: (SEVERITY_RANK.get(e["severity"], 2), e["name"]))
+
     def snapshot(self) -> dict:
         """{"services": {name: bool}, "nodes": [...]}: one pass over the mocks.
 
@@ -285,7 +338,7 @@ class Cluster:
                 row["state"], row["label"] = merge_k8s_state((api["state"], api["label"]), classify(row))
                 rows.append(row)
         return {"services": dict(zip(names, up, strict=True)), "nodes": rows, "logins": [{**lg, "up": self.probe(lg["ip"])} if lg.get("ip") else lg for lg in saved_logins(self.sim)],
-                "actions": [{"id": a, "label": v[0], "gpu_only": v[1]} for a, v in ACTIONS.items()]}
+                "actions": [{"id": a, "label": v[0], "gpu_only": v[1]} for a, v in ACTIONS.items()], "alerts": self.alerts()}
 
     def act(self, node: str, action: str) -> list[dict]:
         """Apply a fault action to one node; returns each step's outcome. Raises ActionError for bad input."""

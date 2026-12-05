@@ -5,7 +5,7 @@ What you get instead:
 
 | | What it is | Where users meet it |
 |---|---|---|
-| **Declared mounts** | a path, the kind of file system it stands for (`nfs`, `lustre`, `ddn`, `local`), a size, how full it is, its inodes, a per-user quota | `df`, `df -i`, `df -hT`, `lfs df`, `lfs quota -u USER` on every Slurm node and login node; the `node_filesystem_*` series |
+| **Declared mounts** | a path, the kind of file system it stands for (`nfs`, `lustre`, `ddn`, `gpfs`, `local`), a size, how full it is, its inodes, a per-user quota | `df`, `df -i`, `df -hT`, `stat -f -c %T`, `lfs df`, `lfs quota -u USER`, `mmlsquota -u USER` on every Slurm node and login node; the `node_filesystem_*` series |
 | **A shared path** | one real directory on every Slurm node and login node: a Docker volume, or a directory of yours | `/scratch/USER` (and `/home` when you share it): write a file on one node, read it on another; a job's `-o` file appears on the login node |
 
 Two mounts exist with no setup: `/home` (NFS, 20 TB, 35 % full) and `/scratch` (Lustre, 500 TB, 40 % full, **shared**).
@@ -19,6 +19,8 @@ df -hT /scratch /home                  # the declared size, used, free and type
 df -i /scratch                         # inodes
 lfs df -h /scratch                     # MDT, OSTs and a summary
 lfs quota -u alice -h /scratch         # alice's usage against her quota
+stat -f -c %T /scratch                 # the type a client reads first: lustre (nfs for /home)
+lfs quota -q -u alice /scratch         # the same quota as one line, as a client parses it
 echo dataset > /scratch/alice/shard-000
 sbatch -o /scratch/alice/job-%j.out --wrap 'hostname'   # the output file is on the login node too
 ```
@@ -75,7 +77,9 @@ The endpoint, region (`garage`) and key pair come from `/run/workbench/objectsto
 
 ## What is and is not simulated
 
-- Simulated by declaration: sizes, fill levels, inodes, quotas, the Lustre `df`/`quota` layouts (one MDT and four OSTs), a stale handle. The output follows GNU `df` and `lfs` in layout; it is not byte-identical, and only `lfs df` and `lfs quota -u` exist.
+- Simulated by declaration: sizes, fill levels, inodes, quotas, the Lustre `df`/`quota` layouts (one MDT and four OSTs), a stale handle. The output follows GNU `df` and `lfs` in layout; it is not byte-identical, and only `lfs df` and `lfs quota -u` (with `-q` for the data line only) exist.
+- `stat -f` on a declared mount names its type as the real system does (`lustre`, `nfs`, `gpfs`, `ext2/ext3`) for the `%T` and `%n` format tokens; a stale mount fails as the kernel does. Any other `stat` call is the real one.
+- GPFS (IBM Storage Scale): declare a mount with `kind: gpfs`. `df` shows its device name (the last part of the path unless `source` names one) and type `gpfs`; `mmlsquota -u USER` answers with a short table, and `-Y` with the colon-separated form and its HEADER row. Only user quotas (`-u`) are simulated.
 - Real: the shared directory and its permissions. Its performance is a local disk's, not a parallel file system's.
 - Not possible: a kernel NFS or Lustre mount, or a FUSE mount, inside a node (they need `CAP_SYS_ADMIN`; containers stay unprivileged).
 - The metrics are per node and per mount: `node_filesystem_size_bytes`, `_free_bytes`, `_avail_bytes`, `_files`, `_files_free`, `_readonly`, `_device_error`, with `mountpoint`, `device` and `fstype`.

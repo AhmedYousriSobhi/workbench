@@ -136,6 +136,12 @@ function keyed(d, n, t) {
   if (d.submit) return [`Submit a ${d.submit.duration || 600} s job on ${d.submit.node}${d.submit.gpus ? ` holding ${d.submit.gpus} GPUs` : ''}${d.submit.user ? ` as ${d.submit.user}` : ''}`];
   if (d.cancel) return ['Cancel the simulated users\' jobs'];
   for (const k of Object.keys(DAEMON)) if (d[k]) return [`${DAEMON[k]} slurmd on ${d[k].join(', ')}`];
+  if (d.fail) return [`Mark ${list(d.fail)} FAIL in Slurm (${d.reason || 'scenario'})`];
+  if (d.maint) return [`Put ${list(d.maint)} in a Slurm maintenance reservation for ${d.duration || '1h'}`];
+  if (d.reserve) return [`Reserve ${list(d.reserve)} in Slurm for ${d.duration || '1h'}`];
+  if (d.unreserve) return ["Delete the scenario's Slurm reservations"];
+  if (d.slurmctld_stop) return ['Stop slurmctld (the controller stops answering)'];
+  if (d.slurmctld_start) return ['Start slurmctld again and wait until it answers'];
   if (d.slurmctld_restart) return ['Restart slurmctld'];
   if (d.tickets) return [tickets(d.tickets)];
   if (d.activity) return [d.activity.on === false ? 'Stop the background Jira activity' : `Start background Jira activity (a change every ${d.activity.every || 10} s)`];
@@ -177,7 +183,7 @@ const jiraOf = a => a.target === 'real' ? 'real Jira' : 'Jira';
 const pctUsed = (v, what) => `at least ${pct(v)} ${what}`;
 const EXPECT = {
   'slurm.node_state': a => `Slurm shows ${a.node} as ${SLURM_STATE[String(a.state).toLowerCase()] || a.state}`,
-  'slurm.job_state': a => `A job on ${a.node} is ${String(a.state).toLowerCase()} in Slurm`,
+  'slurm.job_state': a => `A job on ${a.node} is ${String(a.state).toLowerCase()}${a.reason ? ` (${a.reason})` : ''} in Slurm`,
   'slurm.stepd': a => a.alive === false ? `No slurmstepd runs on ${a.node}` : `A slurmstepd runs on ${a.node}`,
   'k8s.node_ready': a => `Kubernetes node ${a.node} is ${a.ready === false ? 'NotReady' : 'Ready'}`,
   'k8s.pod_status': a => `Pod ${a.namespace}/${a.name} shows ${a.reason}`,
@@ -288,3 +294,7 @@ export function firstSentence(text) {  // the card's line: what the client shoul
   for (let m; (m = re.exec(t));) { if (!/(?:e\.g|i\.e|etc|vs)$/i.test(t.slice(0, m.index))) return t.slice(0, m.index + 1); }
   return t;
 }
+
+// A run started from the CLI (ADR 0086 phase 4): said in words; the page cannot stop it.
+export const fromCli = r => !!(r && r.source === 'cli');
+export const sourceWords = r => fromCli(r) ? 'run from the CLI' : '';

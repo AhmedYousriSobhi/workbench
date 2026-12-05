@@ -86,3 +86,20 @@ All of it. The shared-volume seeding of user homes and the effect on SSH login a
 Differences from the plan above: `db_engine = "lmdb"` (what the throwaway run used; it started and served); the default key and bucket reach Garage through an `env_file` (`compose/generated/secrets/objectstore/server.env`, mode 600), not through the compose file; the S3 client is `s5cmd` v2.3.0, a static binary checked against the SHA256 in the vendor's `s5cmd_checksums.txt` (`de0fdbfa...c299b4`, also compared with a fresh download), installed by a build stage in `images/node-base`; nodes read the endpoint and key pair from `/run/workbench/objectstore/s3.env` (mode 644: the pair is a simulation credential on the cluster network; the RPC secret and metrics token stay mode 600 and never reach a node); a login shell loads it (`/etc/profile.d/objectstore.sh`), so `s5cmd ls s3://$WORKBENCH_S3_BUCKET/` works.
 
 Not verified yet: `./scripts/verify.sh --unit objectstore --clean` (a file put on one node and read on another, a wrong key refused, `up` 0 after a stop); the memory cap under real load; the node-base rebuild (the s5cmd stage was built alone and its checksum passed). Not done in this change: the part's box on the architecture and traffic diagrams.
+
+## Addendum (2026-12-02, issue 1007): the client's quota path, and GPFS
+
+**Context.** A monitoring client reads storage per path in four steps: `stat -f -c %T PATH` to name the file system, then
+`df -Pk` and `df -Pi`, then the quota tool for that type: `lfs quota -q -u USER PATH` for Lustre, `mmlsquota -u USER -Y
+--block-size 1K` for GPFS. On a node `stat -f` named the container's own file system, so the quota step never ran;
+`lfs quota -q` printed its two header lines; GPFS was not a kind.
+
+**Decision.**
+- `stat` on a node is a sh wrapper. Only `stat -f` goes to the storage shim, which answers `%T` and `%n` for a declared
+  mount and runs the real `stat` for anything else; every other `stat` call is the real one, with no Python started.
+- `lfs quota -q` prints the data line only.
+- `kind: gpfs` joins the storage kinds. `mmlsquota` is the same shim under a third name. Its `-Y` form uses the HEADER row
+  a client reads by name; the field list follows the documented `mmrepquota -Y` header (not confirmed on a real system).
+
+**Options considered.** A Python `stat` for every call was rejected: `stat` is common in scripts and would start Python
+each time. A real GPFS or a FUSE mount is not possible unprivileged (the original decision above).

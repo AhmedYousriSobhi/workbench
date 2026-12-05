@@ -419,7 +419,7 @@ def render_guide(pal: dict) -> str:
          "- **Real and simulated** differ by outline (solid and dashed) and a label, not by hue. Selection is a ring, never only a hue change.",
          "- The three logo colours are fixed. They are for fills, the logo and large graphics; text and buttons use `accent_text`, `accent_fill` and `warn_text`, tuned to 5.5:1.",
          "- The Grafana dashboard's threshold colours (`observability/dashboards/hpc-overview.json`) are written by the generator from `grafana_ok`, `grafana_warn` and `grafana_bad`, moved in lightness to 3:1 on both Grafana themes.",
-         "- Canvases (Circuit, fleet, pool, analysis) follow the page theme: their `--cv-*` names are aliases of the theme's own tokens, so a light page has a light canvas.", "",
+         "- Canvases (the request analysis and the traffic map) follow the page theme: their `--cv-*` names are aliases of the theme's own tokens, so a light page has a light canvas.", "",
          "## Themes", ""]
     for t in th:
         L += [f"### {t}", "", f"![Main colours of the {t} theme](../assets/palette/{t}.svg)", ""]

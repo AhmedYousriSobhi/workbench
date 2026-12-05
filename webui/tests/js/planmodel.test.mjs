@@ -40,3 +40,26 @@ test('Kubernetes nodes: turning the part off removes them and does not restart s
   assert.deepEqual(d.removes, ['kcn001', 'kgpu001', 'login2']); assert.deepEqual(d.restarts, []);
   assert.equal(jobsWarning(d), null);
 });
+
+test('the architecture preview: the form as a cluster snapshot, the union to draw and what is new, gone or the same (issue 1055)', async () => {
+  const { previewCluster, previewDiff, unionCluster } = await import('../../static/js/planmodel.js');
+  const { describeTopology } = await import('../../static/js/topomodel.js');
+  const pre = { cpu: 'cn', gpu: 'gpu', kcpu: 'kcn', kgpu: 'kgpu' };
+  const now = previewCluster({ cpu: 2, gpu: 1, gpus: 8, kcpu: 1, kgpu: 0, k8s: false, parts: new Set(['bmc', 'accounting']), controller: false, logins: ['ssh'] }, pre);
+  const want = previewCluster({ cpu: 1, gpu: 1, gpus: 8, kcpu: 1, kgpu: 1, k8s: true, parts: new Set(['bmc', 'teleport', 'k8s']), controller: true, logins: ['ssh', 'teleport:k8s'] }, pre);
+  assert.deepEqual(Object.keys(want.services).sort(), ['bmc-farm', 'controller', 'gpu-exporter', 'k8s-api', 'teleport']);
+  assert.deepEqual(want.nodes.map(n => n.name), ['cn001', 'gpu001', 'kcn001', 'kgpu001']); assert.equal(want.logins[1].kind, 'k8s');
+  assert.ok(!now.nodes.some(n => n.kind === 'k8s'));  // Kubernetes off: its node counts do not count
+  const ids = c => new Set(describeTopology(c).zones.flatMap(z => z.items.map(i => i.id)));
+  const d = previewDiff(ids(now), ids(want));
+  assert.equal(d['n-cn002'], 'gone'); assert.equal(d['n-cn001'], 'same'); assert.equal(d['a-teleport'], 'new'); assert.equal(d['a-dbd'], 'gone'); assert.equal(d['a-login2'], 'new');
+  const u = ids(unionCluster(now, want));
+  for (const id of Object.keys(d)) assert.ok(u.has(id), id);  // every unit of either side has a place in the drawing
+});
+
+test('review lines carry the units they are about, for the preview (issue 1055)', () => {
+  const d = planDiff({ ...base, want: w({ cpu: 2 }), partsWant: new Set(['jira', 'accounting', 'teleport']) });
+  const l = reviewLines(d);
+  assert.ok(l.find(x => x.kind === 'add').ids.includes('a-teleport'));
+  assert.ok(l.find(x => x.kind === 'remove').ids.every(i => i.startsWith('n-') || i.startsWith('s-') || i.startsWith('a-')));
+});

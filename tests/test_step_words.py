@@ -21,7 +21,6 @@ import pytest
 import yaml
 
 from benchctl import authfaults, faultmodel, k8s, netemfaults, scenario
-from webui import blast
 
 ROOT = Path(__file__).resolve().parent.parent
 MODEL = ROOT / "webui/static/js/testrunmodel.js"
@@ -43,7 +42,9 @@ SAMPLES = [  # (target, do): one per key the engine or a mock's /sim/inject acce
     ("slurm", {"power_off": N}), ("slurm", {"power_on": N}), ("slurm", {"power_down": N}), ("slurm", {"power_up": N}),
     ("slurm", {"reboot": N, "reason": "r"}), ("slurm", {"slurmd_stop": N}), ("slurm", {"slurmd_start": N}),
     ("slurm", {"slurmd_restart": N}), ("slurm", {"slurmctld_restart": True}), ("slurm", {"submit": {"node": "gpu001", "gpus": 2, "user": "bob"}}),
-    ("slurm", {"cancel": True}),
+    ("slurm", {"cancel": True}), ("slurm", {"fail": N, "reason": "failing DIMM"}), ("slurm", {"maint": N, "duration": "30m"}),
+    ("slurm", {"reserve": N, "duration": "30m"}), ("slurm", {"unreserve": True}), ("slurm", {"slurmctld_stop": True}),
+    ("slurm", {"slurmctld_start": True}),
     ("slurm-upgrade", {"to": "26.05.5", "daemons": ["slurmctld", "login", "cn001"]}),
     ("switch", {"leaf": "leaf1", "state": "down"}), ("switch", {"leaf": "leaf1", "state": "up"}),
     ("ssh", {"state": "down"}), ("ssh", {"state": "up"}), ("ssh", {"state": "hung"}), ("ssh", {"rotate_host_key": True}),
@@ -116,7 +117,7 @@ def test_every_shipped_step_reads_as_words():
 def test_every_step_key_the_engine_accepts_has_words():
     have = {(t, k) for t, do in SAMPLES for k in do} | {(t, do["fault"]) for t, do in SAMPLES if t == "jira-real" and "fault" in do}
     have |= {(t, do["tickets"]["action"]) for t, do in SAMPLES if "tickets" in do}
-    need = ({("slurm", k) for k in (*scenario.SLURM_STATES, *scenario.DAEMON_KEYS, "power_down", "power_up", "reboot")}
+    need = ({("slurm", k) for k in (*scenario.SLURM_STATES, *scenario.DAEMON_KEYS, *scenario.SLURM_CLI_KEYS, "power_down", "power_up", "reboot")}
             | {("ssh", k) for k in scenario.SSH_KEYS} | {("k8s", k) for k in k8s.STEP_KEYS} | {("auth", k) for k in authfaults.KEYS}
             | {("netem", k) for k in netemfaults.KEYS} | {("jira-real", m) for m in scenario.JIRA_REAL_MODES}
             | {("jira", a) for a in scenario.JIRA_ACTIONS} | {("jira-real", a) for a in scenario.JIRA_REAL_TICKET_ACTIONS}
@@ -152,12 +153,3 @@ def test_every_expectation_kind_the_engine_knows_has_words():
     bad = [(k, w) for k, w in zip(sorted(kinds), got, strict=True) if BAD.search(w) or "{" in w]
     assert not bad, f"expectation kinds with no words in expectWords(): {bad}"
 
-
-def test_every_part_the_engine_names_reads_as_words():
-    ids = {*scenario.TARGET_PART.values(), *scenario.AUTH_PART.values(), *scenario.UPGRADE_PART.values(),
-           *(p for t in blast.TARGETS.values() for p in t["parts"]), *(p for ps in blast.AUTH_PARTS.values() for p in ps)}
-    ids |= {p for kind in ("jira.issue_count", "k8s.pod_status", "storage.mount") for p in scenario.expect_touches({kind: {"target": "real", "node": "cn001"}})} - {"cn001"}
-    ids.add("jira-mock")
-    ids = sorted(ids)
-    raw = [i for i, w in zip(ids, _js(RUNMODEL, "partWords", ids), strict=True) if w == i]
-    assert not raw, f"part ids the Run tab would show raw (add them to PART_WORDS in runlayermodel.js): {raw}"

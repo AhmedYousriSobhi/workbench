@@ -105,3 +105,14 @@ def test_scenario_quota_exceeded_marks_the_user_and_stale_mount_breaks_df_on_one
     assert series("node_filesystem_size_bytes", "cn002") is None and series("node_filesystem_device_error", "cn002") == 1.0
     inject("cn002", {"mount": "/scratch", "reset": True})
     assert wait_for(lambda: run(CN2, "df", "/scratch").returncode == 0, timeout=20)
+
+
+def test_the_clients_usage_path_reads_lustre_and_its_quota_line(live):
+    """What a monitoring client runs per path (issue 1007): stat -f names the type, then lfs quota -q prints one data line."""
+    for c in ("workbench-login-1", "workbench-cn001-1"):
+        assert run(c, "stat", "-f", "-c", "%T", "/scratch").stdout.strip() == "lustre", c
+        assert run(c, "stat", "-f", "-c", "%T", "/home").stdout.strip() == "nfs", c
+    r = run("workbench-login-1", "lfs", "quota", "-q", "-u", "alice", "/scratch", user="alice")
+    assert r.returncode == 0 and len(r.stdout.strip().splitlines()) == 1 and r.stdout.split()[0] == "/scratch", r.stdout
+    assert run("workbench-cn001-1", "stat", "-c", "%U", "/etc/hostname").stdout.strip() == "root"  # every other stat is the real one
+    assert run("workbench-login-1", "mmlsquota", "-u", "alice", "-Y").returncode == 1  # the default mounts have no GPFS

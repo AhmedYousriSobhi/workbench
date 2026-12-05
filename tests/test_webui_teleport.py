@@ -47,13 +47,6 @@ def test_connections_row_names_the_proxy_identity_and_invite():
     assert row["credential"].endswith("teleport/identity/alice") and "benchctl add invite" in row["how"]
 
 
-def test_the_diagram_is_called_infrastructure_architecture_and_can_draw_teleport():
-    html = page_source()
-    assert '<h2 class="u-m0" id="traffic-h">Infrastructure architecture</h2>' in html and ">Traffic<" not in html
-    assert "const TELEPORT_BOX = ['teleport'" in html and "'teleport': 'teleport'" in html  # a box, and a click to its Connections row
-    assert "...(hasTeleport() ? [TELEPORT_BOX] : [])" in html                       # only when the part is built
-
-
 def test_snapshot_carries_the_login_nodes_of_the_saved_workbench(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert cluster.saved_logins() == [{"name": "login", "mode": "ssh", "kind": "both", "port": 2222}]   # nothing saved: the one login that takes a key
@@ -66,14 +59,6 @@ def test_snapshot_carries_the_login_nodes_of_the_saved_workbench(tmp_path, monke
                                       {"name": "login3", "mode": "ssh", "kind": "slurm", "port": 2224}]  # a Teleport-only node publishes no port
     f.write_text("not: [valid")
     assert cluster.saved_logins() == [{"name": "login", "mode": "ssh", "kind": "both", "port": 2222}]   # a broken file does not break the page
-
-
-def test_the_diagram_draws_access_paths_and_every_part_has_a_tip_and_a_pop_up():
-    html = page_source()
-    for needle in ("'direct SSH'", "'jump host'", "'Teleport'", "MODE_TEXT", "loginList()",     # one labelled line per way in
-                   'id="tip"', 'role="tooltip"', 'id="pop"', 'role="dialog"', "function openPop(", "function showTip(",
-                   'id="subseg"', "function setTree(", "workbench-tree"):                   # the node list folds away
-        assert needle in html, needle
 
 
 def test_the_options_sheet_survives_a_backend_without_logins():
@@ -106,8 +91,3 @@ def test_snapshot_marks_a_login_node_that_nothing_answers_for(tmp_path, monkeypa
     assert [(lg["name"], lg["up"]) for lg in logins] == [("login", True), ("login2", False)] and seen == ["10.141.255.254", "10.141.255.252"]
     assert cluster.port_open("127.0.0.1", 1) is False                       # nothing listens there
 
-
-def test_the_diagram_draws_a_login_that_is_not_running_dashed_and_says_so():
-    html = page_source()
-    for needle in ("loginRuns(l)", "'✗ not running'", "#flow .blk.lgn.down", "stackUp()", "l.up === false"):
-        assert needle in html, needle

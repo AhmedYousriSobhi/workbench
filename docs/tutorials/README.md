@@ -2,9 +2,11 @@
 
 Each tutorial gets you one result in a few minutes: what you need, numbered steps, what you should see, how to undo it.
 
-Not sure where to start? Do **1. Your first cluster**, then pick the goal you have.
+Not sure where to start? Pick your role on [Start here](../guides/start-here.md), or do **1. Your first cluster**, then pick the goal you have.
 
 Commands run from the repository root. `./scripts/benchctl` needs no virtualenv activation (see [install](../manual/02-install-and-start.md)).
+
+Where the web page can do a step too, a line **On the web page:** follows the command, naming the tab and button as the page shows them. Open the page with `./scripts/benchctl open` (a one-time login link). The page has no Docker or root access by design, so shells, `docker exec` and most host commands stay in the terminal; each tutorial says which ([The web page](../manual/05-web-page.md)).
 
 ## Find your goal
 

@@ -16,6 +16,9 @@ def metrics(node="gpu001", gpus=2, xid=None):
     return "\n".join(lines) + "\n"
 
 
+NO_REAL_SMI = "/nonexistent/nvidia-smi"  # the real-gpu check reads the real tool by path (issue 1002); a developer machine may have one
+
+
 def no_smi_path(tmp_path):
     """PATH with the runner's tools but never a host nvidia-smi: the real-gpu check only runs where the card's CDI device gives a node one."""
     tools = tmp_path / "tools"
@@ -34,7 +37,7 @@ def run(tmp_path, text, expected=2, show="", mode=None, ib=0):
     log.unlink(missing_ok=True)  # a test may run it several times in one directory
     stub.write_text(f'#!/bin/sh\nif [ "$1" = show ]; then printf %s "{show}"; else echo "$@" >> {log}; fi\n')
     stub.chmod(0o755)
-    env = {**os.environ, "PATH": no_smi_path(tmp_path), "NHC_METRICS_FILE": str(mf), "NHC_SCONTROL": str(stub), "NHC_NODE": "gpu001",
+    env = {**os.environ, "PATH": no_smi_path(tmp_path), "NHC_NVIDIA_SMI": NO_REAL_SMI, "NHC_METRICS_FILE": str(mf), "NHC_SCONTROL": str(stub), "NHC_NODE": "gpu001",
            "NHC_EXPECTED_GPUS": str(expected), "NHC_EXPECTED_IB": str(ib),
            "NHC_STATE_DIR": str(tmp_path)}
     r = subprocess.run(["bash", str(NHC), *([mode] if mode else [])], check=False, env=env, capture_output=True, text=True, timeout=10)
@@ -140,7 +143,7 @@ def test_the_expectations_come_from_the_node_file_when_slurmd_gives_a_bare_envir
     stub.chmod(0o755)
     envfile = tmp_path / "node.env"
     envfile.write_text("WORKBENCH_GPUS=2\nWORKBENCH_IB=2\n")
-    bare = {"PATH": no_smi_path(tmp_path), "NHC_METRICS_FILE": str(tmp_path / "m.txt"), "NHC_SCONTROL": str(stub), "NHC_NODE": "gpu001",
+    bare = {"PATH": no_smi_path(tmp_path), "NHC_NVIDIA_SMI": NO_REAL_SMI, "NHC_METRICS_FILE": str(tmp_path / "m.txt"), "NHC_SCONTROL": str(stub), "NHC_NODE": "gpu001",
             "NHC_STATE_DIR": str(tmp_path), "NHC_ENV_FILE": str(envfile)}
     r = subprocess.run(["bash", str(NHC)], check=False, env=bare, capture_output=True, text=True, timeout=10)
     reason = (tmp_path / "calls.txt").read_text()

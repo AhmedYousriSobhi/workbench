@@ -70,7 +70,7 @@ class CSPMiddleware:
 
     async def __call__(self, scope, receive, send):
         path = scope.get("path", "")
-        if scope["type"] != "http" or not (path == "/" or path.startswith(("/static/", "/help"))):
+        if scope["type"] != "http" or not (path in ("/", "/3d") or path.startswith(("/static/", "/help"))):
             return await self.app(scope, receive, send)
 
         async def send_with_csp(msg):
@@ -380,6 +380,10 @@ def create_app(token: str, socket: str = checks.GOV_SOCKET, scenarios: Path = Pa
 
     async def index(request: Request):
         return FileResponse(STATIC / "index.html")
+
+    async def model3d(request: Request):
+        """The 3D view: one page from the fleet down to a node, on the same API as the main page (static/model3d)."""
+        return FileResponse(STATIC / "model3d" / "index.html")
 
     async def static_file(request: Request):
         """The page's stylesheet and ES modules (ADR 0007: native modules, no build step). Same token as the page; only
@@ -962,6 +966,7 @@ def create_app(token: str, socket: str = checks.GOV_SOCKET, scenarios: Path = Pa
             Route("/login", login, methods=["GET", "POST"]),
             Route("/api/login-code", protected(login_code, write=True), methods=["POST"]),
             Route("/", protected(index)),
+            Route("/3d", protected(model3d)),
             Route("/static/{rel:path}", protected(static_file)),
             Route("/help", protected(help_home)),
             Route("/help/", protected(help_home)),

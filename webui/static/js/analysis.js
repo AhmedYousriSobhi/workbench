@@ -189,8 +189,7 @@ function paintFocus() {
     <svg id="an-tube" class="an-tube" viewBox="0 0 700 120" role="img" aria-label="The last messages on this wire: requests to the node on the upper lane, what the node sends on the lower lane"></svg>
     <div class="an-logwrap"><table id="an-log" class="an-log"><caption class="srtable">Captured messages, newest first</caption><thead><tr><th>Time</th><th><span class="srtable">Direction</span></th><th>Message</th><th>Peer</th><th>Size</th><th>Answered in</th><th>Result</th></tr></thead><tbody></tbody></table></div>
     <dl class="an-decoded" id="an-decoded" aria-live="off"></dl>
-    <div class="row"><button type="button" class="btn small" id="an-capstop">Stop capture</button><button type="button" class="btn small" id="an-capagain" hidden>Capture again</button><button type="button" class="btn small" id="an-back">‹ Back to the pool</button><button type="button" class="btn small" id="an-clear">Clear focus</button></div>`;
-  $('an-back').onclick = () => import('./zoom.js').then(m => { clearWire(); m.zoomTo('pool', { pool: node && node.kind === 'k8s' ? (node.gpus ? 'kg' : 'kc') : node && node.kind !== 'compute' ? 'sg' : 'sc' }); });
+    <div class="row"><button type="button" class="btn small" id="an-capstop">Stop capture</button><button type="button" class="btn small" id="an-capagain" hidden>Capture again</button><button type="button" class="btn small" id="an-clear">Clear focus</button></div>`;
   $('an-clear').onclick = clearWire;
   $('an-capstop').onclick = () => captureStop(true);
   $('an-capagain').onclick = () => captureStart(w.node);
@@ -198,10 +197,6 @@ function paintFocus() {
   if (node && f) captureStart(w.node); else { C.node = null; C.err = null; paintCapture(); }
 }
 function clearWire() { captureStop(false); history.replaceState(null, '', location.pathname + location.search); paintFocus(); }
-export function openWireInTraffic(node) {
-  location.hash = wireHash(clusterList().length > 1 ? clusterTitle() : clusterList()[0], node);
-}
-
 // ---- the whole screen --------------------------------------------------------------------------------------------------
 export function paintAnalysis() {
   if (!$('an-river')) return;

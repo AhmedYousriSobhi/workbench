@@ -19,6 +19,6 @@ export const JIRA_REAL_BOX = ['jira-real', 'Jira DC', 'Data Center'],
   REAL_GPU_BOX = ['real-gpu', 'GPU card', 'this machine\'s card'];  // the opt-in real exporter on a mock NVML (issue 426) and the host's own card (issue 428)  // the opt-in real exporter on a mock NVML (issue 426)
 export function hasService(k) { try { return !!(S.lastCluster && k in scoped().services); } catch (e) { return false; } }
 export function svcList() { return [...BASE_SERVICES, ...(hasService('jira-real') ? [JIRA_REAL_BOX] : []), ...(hasService('k8s-api') ? [K8S_API_BOX] : []), ...(hasService('dcgm-exporter') ? [DCGM_BOX] : []), ...(hasService('real-gpu') ? [REAL_GPU_BOX] : []), ...(hasTeleport() ? [TELEPORT_BOX] : [])]; }  // Teleport only when the part is built: no phantom box
-export const G = { clients: { x: 8, y: 8, w: 164, h: 272 }, injector: { x: 8, y: 300, w: 164, h: 124 }, cluster: { x: 668, y: 8, w: 504 } };  // set by buildFlow from the panel's shape
 export let svcFit = {};  // svcFit: the width a box's text may use
 export const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+export const ENT_NAME = id => ({ clients: 'Clients', faults: 'Faults', nodes: 'Cluster nodes', teleport: 'Teleport proxy', jump: 'Jump host', controller: 'Controller' })[id] || (svcList().find(x => x[0] === id) || [])[1] || id;

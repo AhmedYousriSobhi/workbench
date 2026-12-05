@@ -36,11 +36,9 @@ Run these two while the problem is happening: `diag` records the memory pressure
 | `doctor` fails on privileged containers | a container was changed by hand | remove it and run `benchctl up` again |
 | Everything is slow, then things stop | memory pressure; the governor is doing its job | `benchctl status`; free host memory |
 
-## Developers: tests that look like failures
+## Working on workbench itself
 
-If every module in `tests/real` errors at once in the `stack.up` fixtures, the governor probably refused `up` because host
-memory is low. That is not a code failure and not a pass; check `./scripts/benchctl status` and free memory, then rerun.
-Also keep throwaway test containers **unlabelled** (`workbench.class`), or the installed root governor freezes or stops them.
+Test results that look like failures, and how to read them: [Running the tests](../guides/developer-tests.md).
 
 ## Still stuck
 

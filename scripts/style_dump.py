@@ -37,7 +37,7 @@ def dump(out):
                 pg = b.new_page(viewport={"width": 1280, "height": 900}, reduced_motion="reduce", bypass_csp=True)
                 pg.add_init_script(U.TEST_HOOK); pg.add_init_script(f"localStorage.setItem('workbench-theme','{theme}')")
                 pg.goto(login_url(base, tok)); pg.wait_for_timeout(1500)
-                pg.wait_for_function("typeof setTree === 'function'", timeout=15000)
+                pg.wait_for_function("typeof selectTab === 'function'", timeout=15000)
                 pg.evaluate(U.SYNTH_CLUSTER); pg.add_style_tag(content="*,*::before,*::after{transition:none!important;animation:none!important}"); pg.wait_for_timeout(1500)
                 res[f"{theme}|home"] = pg.evaluate(JS, PROPS)
                 for i, tab in enumerate(pg.locator("nav a, nav button, [role=tab]").all()[:12]):

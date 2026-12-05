@@ -9,7 +9,7 @@ from webui import cluster
 SIM = yaml.safe_load((Path(__file__).resolve().parent.parent / "sim.yaml").read_text())
 
 
-def make_fetch(power=None, temps=None, fans=None, bcm=None, xid="", down=(), calls=None, ib=None, flap=(), util=None):
+def make_fetch(power=None, temps=None, fans=None, bcm=None, xid="", down=(), calls=None, ib=None, flap=(), util=None, alerts=None):
     """A fake of http_json answering like the BMC farm, BCM mock and GPU exporter (their bulk /sim/summary answers).
 
     `xid` is the old scrape text form: lines `DCGM_FI_DEV_XID_ERRORS{node=...} N` become the summary's xid.
@@ -36,6 +36,10 @@ def make_fetch(power=None, temps=None, fans=None, bcm=None, xid="", down=(), cal
             return xid
         if url.endswith("/json"):
             return {"result": [{"hostname": n, "status": s} for n, s in bcm.items()]}
+        if url.endswith(":9090/-/ready"):
+            return "Prometheus Server is Ready.\n"
+        if url.endswith(cluster.ALERTS_ACTIVE):
+            return alerts or []
         raise AssertionError(f"unexpected call {url}")
 
     return fetch
@@ -224,3 +228,55 @@ def test_snapshot_call_count_is_independent_of_node_count():
         return len(calls)
 
     assert count(4, 2) == count(40, 24)
+
+
+def am(name, severity="warning", state="active", **labels):
+    """One alert as Alertmanager's /api/v2/alerts returns it."""
+    return {"labels": {"alertname": name, "severity": severity, **labels}, "status": {"state": state}, "startsAt": "2026-12-03T10:00:00Z"}
+
+
+def test_firing_alerts_are_one_entry_per_name_worst_first():
+    """Issue 1017: the page's Needs attention gets one line per alert name, with the nodes it fires on."""
+    got = [am("GpuTempHigh", node="gpu002"), am("GpuXidCritical", "page", node="gpu001"), am("GpuXidCritical", "page", node="gpu002"),
+           am("NodeDown", "page", instance="cn003:9100"), am("JiraErrors"), am("Silenced", state="suppressed", node="cn001")]
+    snap = cluster.Cluster(SIM, fetch=make_fetch(alerts=got)).snapshot()
+    assert snap["alerts"] == [
+        {"name": "GpuXidCritical", "severity": "page", "nodes": ["gpu001", "gpu002"], "count": 2},
+        {"name": "NodeDown", "severity": "page", "nodes": ["cn003"], "count": 1},
+        {"name": "GpuTempHigh", "severity": "warning", "nodes": ["gpu002"], "count": 1},
+        {"name": "JiraErrors", "severity": "warning", "nodes": [], "count": 1},
+    ]
+
+
+def test_no_firing_alert_is_an_empty_list_not_none():
+    assert cluster.Cluster(SIM, fetch=make_fetch()).snapshot()["alerts"] == []
+
+
+@pytest.mark.parametrize("down", [":9090", ":9093"])
+def test_alerts_are_none_when_prometheus_or_alertmanager_does_not_answer(down):
+    """W-10: with Prometheus off nothing evaluates the rules, so the page shows no alert at all (not a stale one, not "none firing")."""
+    snap = cluster.Cluster(SIM, fetch=make_fetch(alerts=[am("NodeDown", "page", node="cn001")], down=(down,))).snapshot()
+    assert snap["alerts"] is None
+
+
+def test_alerts_read_only_the_monitoring_core_over_localhost():
+    calls: list[str] = []
+    cluster.Cluster(SIM, fetch=make_fetch(calls=calls)).snapshot()
+    assert "http://127.0.0.1:9090/-/ready" in calls and f"http://127.0.0.1:9093{cluster.ALERTS_ACTIVE}" in calls
+
+
+def test_the_page_lists_the_nodes_of_the_workbench_last_built_not_those_sim_yaml_had_at_start(monkeypatch):
+    """Issue 1055: applying 8 CPU nodes from the page changes the saved selection; the node list follows it without restarting the page."""
+    from benchctl import workbench
+
+    base = workbench.defaults(SIM)
+    saved = workbench.from_dict({"cpu_nodes": 8, "gpu_nodes": 1, "gpus_per_node": 4}, base)
+    c = cluster.Cluster(SIM, fetch=make_fetch())
+    assert c.nodes == cluster.node_names(SIM)  # nothing saved: sim.yaml's own count
+    monkeypatch.setattr(cluster.Cluster, "_saved", lambda self: saved)
+    names = [n for n, k in c.nodes if k == "compute"]
+    assert names == [f"{SIM['compute']['prefix']}{i:03d}" for i in range(1, 9)]
+    assert len([1 for _, k in c.nodes if k == "gpu"]) == 1 and c.gpus == 4
+    assert not any(k == "real-gpu" for _, k in c.nodes)
+    monkeypatch.setattr(cluster.Cluster, "_saved", lambda self: workbench.from_dict({"cpu_nodes": 2, "parts": ["real-gpu"]}, base))
+    assert [k for _, k in c.nodes].count("real-gpu") == 1

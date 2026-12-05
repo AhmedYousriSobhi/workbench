@@ -26,9 +26,8 @@ INSPECT = json.dumps([{"State": {"Status": "running"}, "Config": {"Image": "work
 def fetch(url):
     if url.endswith("/Systems/1"):
         return {"PowerState": "On"}
-    if url.endswith("/Thermal"):
-        return {"Temperatures": [{"Name": "CPU", "ReadingCelsius": 61}],
-                "Fans": [{"Status": {"Health": "OK"}}, {"Status": {"Health": "Critical"}}]}
+    if url.endswith("/sim/summary"):  # the BMC farm's own view of every node (issue 997)
+        return {n: {"power": "On", "temp": 61, "fans": 2, "fans_failed": 1} for n in ("cn001", "gpu001", "gpu002")}
     if url.endswith("/metrics"):
         return METRICS
     raise OSError("down")

@@ -45,10 +45,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
 FROM ubuntu:24.04
 ARG SLURM_VERSION
 ENV DEBIAN_FRONTEND=noninteractive PATH=/opt/slurm/bin:/opt/slurm/sbin:$PATH
+# stress-ng: the opt-in bounded job work of `benchctl load on --work stress` and `submit --work stress` (issue 233); in this one layer only
 RUN apt-get update && apt-get install -y --no-install-recommends \
       munge libjson-c5 libhttp-parser2.9 libyaml-0-2 libjwt2 libmariadb3 libdbus-1-3 openssh-server openssh-sftp-server python3 bash-completion less \
       iputils-ping iputils-tracepath iproute2 dnsutils netcat-openbsd traceroute tcpdump net-tools curl wget openssh-client \
-      procps psmisc lsof strace file vim-tiny nano \
+      procps psmisc lsof strace file vim-tiny nano stress-ng \
  && rm -rf /var/lib/apt/lists/* \
  && rm -f /etc/munge/munge.key \
  && mkdir -p /run/sshd \
@@ -73,6 +74,8 @@ RUN echo /opt/slurm/lib >/etc/ld.so.conf.d/slurm.conf && ldconfig \
 COPY --from=dcgm /usr/bin/dcgmi /opt/dcgm/dcgmi
 COPY --from=dcgm /usr/lib/x86_64-linux-gnu/libdcgm.so.4.4.2 /usr/lib/x86_64-linux-gnu/libdcgm.so.4
 COPY --chmod=755 dcgmi /usr/local/bin/dcgmi
+# nvidia-smi on a simulated GPU node, fed by the GPU exporter farm; the real tool runs where a real card is passed in (issue 1002)
+COPY --chmod=755 nvidia-smi /usr/local/bin/nvidia-smi
 COPY sshd_config /etc/ssh/sshd_config
 COPY --chmod=755 nhc nhc-prolog nhc-epilog /usr/local/sbin/
 COPY --chmod=755 teleport-ssh /usr/local/sbin/teleport-ssh
@@ -80,6 +83,9 @@ COPY --chmod=755 slurmd-run /usr/local/sbin/slurmd-run
 COPY --chmod=755 reboot.sh /usr/local/sbin/reboot.sh
 COPY --chmod=755 fakefs.py /usr/local/bin/df
 COPY --chmod=755 fakefs.py /usr/local/bin/lfs
+COPY --chmod=755 fakefs.py /usr/local/bin/mmlsquota
+# stat -f on a declared mount names its type (lustre, nfs, gpfs); every other stat call is the real one (issue 1007)
+COPY --chmod=755 stat /usr/local/bin/stat
 # The checks the runner uses when the host mounts none (/etc/workbench/nhc, from compose/generated/nhc, wins).
 COPY nhc.d/checks.conf nhc.d/*.sh /usr/local/lib/nhc.d/
 COPY entrypoint.sh /entrypoint.sh

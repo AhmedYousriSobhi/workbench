@@ -317,7 +317,7 @@ def served_page(base: str) -> bytes:
 def test_page_has_the_app_shell(ui):
     body = served_page(ui).decode()
     for needle in ('class="skip"', '<main id="main"', 'id="govdlg"', 'id="tab-run"',
-                   'id="theme"', 'id="strip"', 'id="attn"', 'id="list"', 'id="flow"', 'id="viewseg"', 'id="crumb"', 'id="ovprev"'):
+                   'id="theme"', 'id="strip"', 'id="attn"', 'id="list"', 'id="viewseg"', 'id="m3dhost"', 'id="vw-list"'):
         assert needle in body, needle
     assert 'rel="stylesheet" href="/static/app.css"' in body and 'rel="stylesheet" href="/static/canvas.css"' in body and 'type="module" src="/static/js/main.js"' in body
     assert "prefers-reduced-motion" in req(ui, "/static/app.css")[1].decode()  # the stylesheet is served too
@@ -355,7 +355,13 @@ def test_help_pages_carry_the_same_csp_and_have_no_inline_style(ui):
         with urllib.request.urlopen(r, timeout=5) as resp:
             csp, body = resp.headers["Content-Security-Policy"], resp.read().decode()
         assert csp and "style-src 'self'" in csp and "unsafe-inline" not in csp, path
-        assert not re.search(r"<style\b|\sstyle=\"|\son[a-z]+=\"|<script\b", body), path
+        assert not re.search(r"<style\b|\sstyle=\"|\son[a-z]+=\"", body), path
+        # help pages load exactly the listed same-origin modules (#1047): no inline script, no other source
+        from webui.wiki import HELP_SCRIPTS
+        tags = re.findall(r"<script\b[^>]*>", body)
+        inline = [x for x in re.findall(r"<script\b[^>]*>(.*?)</script>", body, re.DOTALL) if x.strip()]
+        want = [f'<script type="module" src="{src}">' for src in HELP_SCRIPTS] if path.startswith("/help") else []
+        assert tags == want and not inline and "script-src 'self'" in csp, path
         if path.startswith("/help"):
             assert '<link rel="stylesheet" href="/static/help.css">' in body
 
@@ -390,7 +396,7 @@ def test_help_wiki_needs_the_token_and_serves_pages_images_and_search(ui):
     assert b"http://" not in body.replace(b"http://127.0.0.1", b"")  # nothing third-party is loaded
     code, body = req(ui, "/help/search?q=governor")
     assert code == 200 and b"/help/manual/07-governor" in body
-    assert req(ui, "/help/files/manual/img/web-infrastructure-light.png")[0] == 200
+    assert req(ui, "/help/files/manual/img/web-topology-3d-light.png")[0] == 200
     assert req(ui, "/help/manual/nope")[0] == 404 and req(ui, "/help/files/manual/README.md")[0] == 404
     assert req(ui, "/help/..%2F..%2FSPEC")[0] == 404 and req(ui, "/help/files/..%2F..%2Fsim.yaml")[0] == 404
 
@@ -541,13 +547,6 @@ def test_settings_endpoint_serves_the_option_registry_and_the_sheet_draws_from_i
     assert b"/api/settings" in page and b'id="pl-parts"' in page and b"Cluster architecture" in page
 
 
-def test_traffic_diagram_shapes_are_buttons_that_open_the_node_or_the_connection(ui):
-    page = served_page(ui).decode()
-    for needle in ("function asButton(", "role', 'button'", "openPop(", "showNode(id)", "openConnection(SVC_CONN[id])", "tr[data-id=",
-                   "#flow #dots { pointer-events:none; }", "Enter' || e.key === ' '"):
-        assert needle in page, needle
-
-
 def test_page_script_declares_every_function_once():
     """A second `function name` silently replaces the first (hoisting): that emptied the traffic diagram (issue 142)."""
     import re
@@ -683,19 +682,6 @@ def test_plan_reports_the_admitted_number_next_to_the_caps(ui):
     assert b"p.need_mb" in served_page(ui)
 
 
-def test_diagram_has_a_colour_legend_and_combinable_overlays(ui):
-    """Kind is colour (simulated vs real), state is the border, traffic and fault are overlays that combine (issue 297)."""
-    page = served_page(ui)
-    for needle in (b'id="ckey"', b"simulated (dashed stripe)", b"real (solid stripe)", b"a fault applied in the last 30 s",
-                   b"They combine", b"const REAL_SERVICES", b"'ff-' + k", b"'fx-' + k", b"'fa-' + k"):
-        assert needle in page, needle
-    assert b"'Jira mock'" not in page and b"'BCM mock'" not in page  # the word is not in the boxes: colour says it
-
-
-def test_state_update_keeps_the_kind_class_of_a_service_box(ui):
-    assert b"(k === 'teleport' ? '' : REAL_SERVICES.has(k) ? ' real' : ' sim')" in served_page(ui)  # repainting the state must not drop the colour of the kind
-
-
 def test_scenarios_live_in_the_test_run_workspace_not_a_drawer():
     """Issue 509: scenario, run, expectations and Client's eye share one workspace; the drawer is gone."""
     html = page_source()
@@ -708,7 +694,7 @@ def test_scenarios_live_in_the_test_run_workspace_not_a_drawer():
 
 def test_traffic_has_filters_inspector_and_path_following():
     html = page_source()
-    for needle in ('id="tr-sw"', 'id="tr-ev"', 'id="tr-insp"', 'id="tr-path"', "function pathOf", "The web page server is older than this page", "/api/monitoring", "rateOf(", 'id="tr-map"', 'id="tr-reset"', 'id="tr-chips"', 'id="tr-zin"', 'id="tr-feed"', 'id="tr-chart"', "paintTrTimeline", 'id="kpis"', 'id="subseg"', "paintKpis", "dbdLink", 'data-part', "PART_INFO", "data-mv", "paintTrPart", "workbench-tr-order1", 'id="tr-move"', "paintTrafficMap", '<html lang="en" data-theme="midnight">'):
+    for needle in ('id="tr-sw"', 'id="tr-ev"', 'id="tr-insp"', 'id="tr-path"', "function pathOf", "The web page server is older than this page", "/api/monitoring", "rateOf(", 'id="tr-map"', 'id="tr-reset"', 'id="tr-chips"', 'id="tr-zin"', 'id="tr-feed"', 'id="tr-chart"', "paintTrTimeline", 'id="kpis"', "paintKpis", "dbdLink", 'data-part', "PART_INFO", "data-mv", "paintTrPart", "workbench-tr-order1", 'id="tr-move"', "paintTrafficMap", '<html lang="en" data-theme="midnight">'):
         assert needle in html, needle
 
 
@@ -862,21 +848,6 @@ def test_plan_budget_goes_negative_when_over_and_adds_no_write_path(ui, monkeypa
     assert data["fits"] is False and data["headroom_mb"] < 0 and data["budget_mb"] == 0
     assert req(ui, "/api/plan", "POST", headers={"X-Requested-With": "workbench"})[0] == 405
     assert b"pl-over" in served_page(ui) and b"budgetView" in served_page(ui)
-
-
-def test_flat_is_the_default_view_everywhere():
-    """#525: no saved choice means flat on a desktop too; only a remembered 2.5D changes it."""
-    src = page_source()
-    assert "setView(viewPref === 'iso', false)" in src
-    assert "max-width: 640px)').matches, false)" not in src
-
-
-def test_the_circuit_is_the_default_and_the_classic_diagram_lasts_one_visit():
-    """#730: a new visit opens the circuit; choosing the classic diagram is kept in sessionStorage, never localStorage."""
-    src = page_source()
-    assert "S.circuit = sessionStorage.getItem('workbench-circuit') !== '0'" in src
-    assert "sessionStorage.setItem('workbench-circuit'" in src and "localStorage.setItem('workbench-circuit'" not in src
-    assert "localStorage.removeItem('workbench-circuit')" in src  # an older saved choice is cleared
 
 
 def test_node_tickets_search_the_mock_by_node_label():
