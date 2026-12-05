@@ -70,7 +70,8 @@ def slurm_conf(sim: dict, compute_override: int | None = None, accounting: bool 
     if plugin := topology.plugin_line(sim):  # issue 543: the switches are in topology.conf beside this file
         lines.append(plugin)
     if accounting:
-        lines += ["AccountingStorageType=accounting_storage/slurmdbd", "AccountingStorageHost=slurmdbd", *qos.slurm_lines(sim)]  # issue 544
+        # gres/gpu as a TRES on every accounting cluster (issue 1015): sacct AllocTRES and sreport then count GPU hours, and slurmdbd accepts a GPU limit.
+        lines += ["AccountingStorageType=accounting_storage/slurmdbd", "AccountingStorageHost=slurmdbd", "AccountingStorageTRES=gres/gpu", *qos.slurm_lines(sim)]  # issue 544
     if compute:
         lines.append(f"NodeName={_range(compute)} CPUs={c['cpus']} RealMemory={c['memory_mb']} State=UNKNOWN")
     if gpu:

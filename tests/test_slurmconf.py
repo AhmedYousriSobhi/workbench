@@ -50,6 +50,8 @@ def _std():
 def test_accounting_config_only_in_accounting_profiles():
     assert "AccountingStorageType" not in slurmconf.slurm_conf(SIM, 4)
     assert "AccountingStorageType=accounting_storage/slurmdbd" in slurmconf.slurm_conf(SIM, 4, True)
+    lines = slurmconf.slurm_conf(SIM, 4, True).splitlines()  # GPU hours are accounted with or without a QOS (issue 1015)
+    assert lines.count("AccountingStorageTRES=gres/gpu") == 1 and "AccountingStorageTRES=gres/gpu" not in slurmconf.slurm_conf(SIM, 4)
     assert "AuthAltTypes=auth/jwt" in slurmconf.slurm_conf(SIM, 4)  # slurmrestd needs it either way
     min_svcs = compose.generate(SIM, compose.load_profile("min"))["services"]
     assert "slurmrestd" in min_svcs and not {"mariadb", "slurmdbd", "accounting-init"} & set(min_svcs)
