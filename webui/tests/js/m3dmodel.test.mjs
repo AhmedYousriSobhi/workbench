@@ -169,3 +169,39 @@ test('serviceFilter and loginPositions keep 1:1 entity parity with 2D (issue 106
     }
   }
 });
+
+test('serviceLayout, serviceTrunks, pulseArcPoints, pulseScaleForDist, and wireLodScale route clear 3D traffic (#1076)', async () => {
+  const { serviceLayout, serviceTrunks, pulseArcPoints, pulseScaleForDist, wireLodScale } = await import('../../static/js/m3dmodel.js');
+  const sv = [
+    { id: 'slurmrestd', pl: 'control' },
+    { id: 'bmc', pl: 'mgmt' }, { id: 'bcm', pl: 'mgmt' }, { id: 'jira', pl: 'mgmt' },
+    { id: 'gpuexp', pl: 'mon' }, { id: 'prom', pl: 'mon' }, { id: 'graf', pl: 'mon' },
+  ];
+  const lay = serviceLayout(sv);
+  assert.equal(lay.xs.length, 7);
+  assert.equal(lay.runs.length, 3);
+  assert.ok(Math.abs(lay.xs[0] + lay.xs[6]) < 1e-6);
+  assert.ok((lay.xs[4] - lay.xs[3]) > (lay.xs[2] - lay.xs[1]));
+
+  const { trunks, taps } = serviceTrunks(lay.runs, lay.xs, -3);
+  assert.equal(trunks.length, 3);
+  assert.equal(taps.length, 7);
+  // Zero crossings: outer right islands take outer left X drops and outer +Z front promenade lanes
+  for (let i = 1; i < trunks.length; i++) {
+    assert.ok(trunks[i].zLane > trunks[i - 1].zLane);
+    assert.ok(trunks[i].xLane < trunks[i - 1].xLane);
+  }
+  assert.deepEqual(taps[0].pts[3], [lay.xs[0], 8.15]);
+
+  const arc = pulseArcPoints([0, 0.145, 0], [10, 0.145, 10]);
+  assert.equal(arc.length, 3);
+  assert.ok(arc[1][1] >= 2.1 && arc[1][1] <= 4.0);
+  assert.equal(pulseArcPoints({ x: -2, y: 1, z: 0 }, { x: 2, y: 1, z: 0 }, 2.5)[1][1], 3.5);
+
+  assert.equal(pulseScaleForDist(50, 0), 1);
+  assert.ok(pulseScaleForDist(180, 90) > pulseScaleForDist(90, 90));
+  assert.ok(pulseScaleForDist(500, 90) <= 2.3);
+  assert.equal(wireLodScale(false, 200, 90), 1);
+  assert.equal(wireLodScale(true, 150, 90), 0.5);
+  assert.equal(wireLodScale(true, 100, 90), 1);
+});

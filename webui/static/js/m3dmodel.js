@@ -132,3 +132,65 @@ export function loginPositions(count) {
   }
   return out;
 }
+
+// 3D traffic layout and signal helpers (#1076): island-separated services row, zero-crossing front-apron plane trunks,
+// elevated overhead traffic arcs, and distance-aware pulse / wire LOD scaling.
+export function serviceLayout(sv, step = 3.6, islandGap = 1.8) {
+  if (!Array.isArray(sv) || !sv.length) return { xs: [], runs: [] };
+  const raw = [], runs = [];
+  let x = 0;
+  sv.forEach((s, i) => {
+    const last = runs[runs.length - 1];
+    if (i > 0) x += step + (last && last.pl !== s.pl ? islandGap : 0);
+    raw.push(x);
+    if (last && last.pl === s.pl) last.end = i;
+    else runs.push({ pl: s.pl, start: i, end: i });
+  });
+  const mid = (raw[0] + raw[raw.length - 1]) / 2;
+  return { xs: raw.map(v => +(v - mid).toFixed(4)), runs };
+}
+
+export function serviceTrunks(runs, xs, dz) {
+  const trunks = [], taps = [];
+  if (!Array.isArray(runs) || !runs.length) return { trunks, taps };
+  const n = runs.length;
+  runs.forEach((run, idx) => {
+    const xLane = n === 1 ? -16.2 : -16.6 + (n - 1 - idx) * 0.9;
+    const zLane = +(12.15 + dz + idx * 0.8).toFixed(4);
+    const zJoin = +(11.15 + dz).toFixed(4);
+    const pts = [[xLane, 4.95], [xLane, zLane], [xs[run.end], zLane]];
+    const junctions = [];
+    for (let i = run.start; i <= run.end; i++) {
+      const sx = xs[i];
+      junctions.push([sx, zLane]);
+      taps[i] = {
+        runIdx: idx,
+        pl: run.pl,
+        pts: [[xLane, 4.95], [xLane, zLane], [sx, zLane], [sx, zJoin]],
+        tapPts: [[sx, zLane], [sx, zJoin]],
+        junction: [sx, zLane],
+      };
+    }
+    trunks.push({ pl: run.pl, start: run.start, end: run.end, xLane, zLane, pts, junctions });
+  });
+  return { trunks, taps };
+}
+
+export function pulseArcPoints(start, end, lift) {
+  const pt = p => (Array.isArray(p) ? p : [p.x, p.y, p.z]);
+  const [sx, sy, sz] = pt(start), [ex, ey, ez] = pt(end);
+  const span = Math.hypot(ex - sx, ez - sz);
+  const arcLift = Number.isFinite(lift) ? lift : Math.min(3.8, Math.max(2.0, 1.7 + span * 0.08));
+  return [[sx, sy, sz], [(sx + ex) / 2, Math.max(sy, ey) + arcLift, (sz + ez) / 2], [ex, ey, ez]];
+}
+
+export function pulseScaleForDist(dist, homeDist) {
+  if (!Number.isFinite(dist) || !Number.isFinite(homeDist) || homeDist <= 0) return 1;
+  const v = 0.95 + Math.max(0, dist / homeDist - 0.7) * 0.95;
+  return Math.min(2.3, Math.max(0.85, +v.toFixed(4)));
+}
+
+export function wireLodScale(decl, dist, homeDist) {
+  if (!decl || !Number.isFinite(dist) || !Number.isFinite(homeDist) || homeDist <= 0) return 1;
+  return dist > homeDist * 1.35 ? 0.5 : 1;
+}
