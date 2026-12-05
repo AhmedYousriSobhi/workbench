@@ -55,8 +55,9 @@ test('the clients reach the services on one trunk per plane, and the map reads l
   const byPlane = {}; for (const e of svc) (byPlane[e.plane] = byPlane[e.plane] || new Set()).add(e.pts[1][1]);
   for (const p in byPlane) assert.equal(byPlane[p].size, 1, `${p}: one bus lane`);
   assert.ok(Object.keys(byPlane).length >= 2);
-  const x = id => plan.zones.find(z => z.id === id).x;
-  assert.ok(x('clients') < x('gate') && x('gate') < x('access') && x('access') < x('control') && x('control') < x('cpu'));
+  const x = id => plan.zones.find(z => z.id === id).x, y = id => plan.zones.find(z => z.id === id).y;
+  assert.ok(x('clients') < x('gate') && x('gate') < x('access') && x('access') < x('control') && x('control') < x('cpu') && x('cpu') < x('gpu'));
+  assert.equal(y('cpu'), y('gpu'));
   const band = plan.zones.find(z => z.id === 'mgmt'); assert.ok(plan.zones.filter(z => z.col !== 'B').every(z => z.y + z.h <= band.y));
 });
 

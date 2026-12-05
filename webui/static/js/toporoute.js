@@ -3,7 +3,7 @@
 // top of each other; a link that goes past a column climbs into the channel over the map, a request to a service drops from the bus under it.
 // Ports are spread along a box side, and the lane order is the one (of a few tried) with the fewest crossings.
 export const LANE = 8;
-export const COLUMNS = [['clients'], ['gate'], ['access'], ['control', 'kctl'], ['cpu', 'gpu', 'k8s']];
+export const COLUMNS = [['clients'], ['gate'], ['access'], ['control', 'kctl'], ['cpu', 'k8s'], ['gpu']];
 export const BAND = ['mgmt', 'mon'];
 const PLANE_C = { access: 'access', management: 'management', telemetry: 'monitoring', tickets: 'management', faults: 'control' };
 const DIRECT = { clients: 'c-clients', controller: 'a-ctld', 'k8s-api': 'a-apisrv', teleport: 'a-teleport', jump: 'a-jump' };
@@ -73,7 +73,7 @@ export function laneDemand(logical, model, orient = 'h') {
     for (const c in k.lane) (sets[c] = sets[c] || new Set()).add(k.lane[c]);
   }
   const n = c => (sets[c] ? sets[c].size : 0);
-  return { g: [0, 1, 2, 3, 4].map(i => n('g' + i)), top: n('top'), bot: n('bot'), spine: n('spine') };
+  return { g: COLUMNS.map((_, i) => n('g' + i)), top: n('top'), bot: n('bot'), spine: n('spine') };
 }
 
 const cen = b => [b.x + b.w / 2, b.y + b.h / 2];

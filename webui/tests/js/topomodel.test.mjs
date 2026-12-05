@@ -38,9 +38,13 @@ test('every unit sits inside its zone and no two units overlap', () => {
 });
 test('the map reads left to right and the phone layout stacks every zone in one narrow column (issue 1055)', () => {
   const big = { ...slurm, nodes: [...slurm.nodes, node('kcn001', 'k8s')], services: { ...slurm.services, teleport: true, jump: true, 'k8s-api': true, 'jira-mock': true } };
-  const h = planOf(big), v = planOf(big, 'badge', 'v'), x = id => h.zones.find(z => z.id === id).x;
-  assert.ok(x('clients') < x('gate') && x('gate') < x('access') && x('access') < x('control') && x('control') < x('cpu'));
-  assert.equal(x('kctl'), x('control')); assert.equal(x('k8s'), x('cpu'));  // Kubernetes control under Slurm control, its nodes under the GPU nodes
+  const h = planOf(big), v = planOf(big, 'badge', 'v'), x = id => h.zones.find(z => z.id === id).x, y = id => h.zones.find(z => z.id === id).y;
+  assert.ok(x('clients') < x('gate') && x('gate') < x('access') && x('access') < x('control') && x('control') < x('cpu') && x('cpu') < x('gpu'));
+  assert.equal(y('cpu'), y('gpu'));  // CPU and GPU sit side-by-side on the Slurm row (matching 3D)
+  assert.equal(x('kctl'), x('control')); assert.equal(x('k8s'), x('cpu'));
+  assert.equal(y('kctl'), y('k8s')); assert.ok(y('k8s') > y('cpu'));  // Kubernetes control and nodes share one aligned band below Slurm
+  const gpuOnly = planOf({ ...slurm, nodes: [node('gpu001', 'gpu')] });
+  assert.ok(gpuOnly.zones.find(z => z.id === 'gpu').x > gpuOnly.zones.find(z => z.id === 'control').x);
   assert.equal(new Set(v.zones.map(z => z.x)).size, 1); assert.ok(v.w <= 400, `phone width ${v.w}`);
   for (const p of [h, v]) for (const a of p.units) for (const b of p.units) if (a !== b) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${a.id}/${b.id}`);
 });

@@ -131,7 +131,7 @@ Opened without the web UI (the file on its own), it says **SAMPLE** and runs on 
 
 A flat map of the same cluster, for when 3D is hard to run or control. It needs no WebGL.
 
-- The map reads left to right the way a request travels: Clients, Gateways (Teleport, jump host), Login nodes, the controllers (Slurm, then Kubernetes), then the node zones. The services (Management, Monitoring) sit in a band underneath.
+- The map reads left to right the way a request travels and matches the 3D floorplan: Clients, Gateways (Teleport, jump host), Login nodes, the Slurm controller beside the CPU and GPU node pools, Kubernetes (control and nodes) aligned in its own band below Slurm, and the services (Management, Monitoring) in a band underneath.
 - Only the parts that exist are drawn. Under 700 px wide the zones stack in one column.
 - Each unit is a tile whose state is shown by a mark and a word, not colour alone.
 - Click a unit for its panel on the right: what it is and its state.
