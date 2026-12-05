@@ -134,7 +134,7 @@ A flat map of the same cluster, for when 3D is hard to run or control. It needs 
 - The map reads left to right the way a request travels and matches the 3D floorplan: Clients, Gateways (Teleport, jump host), Login nodes, the Slurm controller beside the CPU and GPU node pools, Kubernetes (control and nodes) aligned in its own band below Slurm, and the services (Management, Monitoring) in a band underneath.
 - Only the parts that exist are drawn. Under 700 px wide the zones stack in one column.
 - Each unit is a tile whose state is shown by a mark and a word, not colour alone.
-- Click a unit for its panel on the right: what it is and its state.
+- Click a unit for its floating panel on the right (without resizing the map on wide screens): what it is and its state.
 - For a node the panel adds temperature, GPUs, the **Break it** and **Fix it** buttons (the same actions as the list) and **Open in the list**.
 - Escape closes the panel, and every tile is a button you can reach with the keyboard.
 - **Units** in the map's bar picks how a unit is drawn: **Badges** (an icon for what it is, the default), **Cards** (name and state words) or **Compact** (for a large cluster).
@@ -155,7 +155,7 @@ Every connection of the cluster runs in its own lane between the zones, so lines
 - A fault you inject rings the unit it lands on.
 - Hover a line to see what it is: its two ends, what it carries, the plane, measured or declared, and its count. Click it for the same as a card with buttons to its two ends.
 - Select a unit to light its whole way: every link from the clients to it and every link from it onwards. The rest steps back. Its panel lists its links; hover or focus one to find it on the map.
-- The chips above the map (**All links**, **Access**, **Management**, **Monitoring**) show one plane and step the others back. **Legend** hides or shows the key.
+- The chips above the map (**All links**, **Access**, **Management**, **Monitoring**) show one plane and step the others back. **Legend** opens or closes the key popover over the top-right corner of the map.
 - With reduced motion set, packets and flowing cores stay still; the counts and colours still update.
 
 ![Topology, the 2D map: connections in lanes, measured and declared, live packets and counts](img/web-topology-links-light.png)

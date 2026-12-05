@@ -547,12 +547,15 @@ def check_map2d(browser, base_url: str, ui_token: str, scheme: str, shot: str | 
     if not pg.evaluate("!!document.querySelector('#t2dmap .pi[data-kind=cpu], #t2dmap .pi[data-kind=gpu]')"):
         pg.close()
         return bad + [f"2D map ({scheme}): no node was drawn: {st}"]
+    w_before = pg.evaluate("document.getElementById('t2dmap').getBoundingClientRect().width")
     pg.evaluate("document.querySelector('#t2dmap .pi[data-kind=cpu], #t2dmap .pi[data-kind=gpu]').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
     pg.wait_for_timeout(300)
     d = pg.evaluate("""() => ({open: !document.getElementById('t2ddetail').hidden, acts: document.querySelectorAll('#t2ddetail [data-act]').length, sel: document.querySelectorAll('#t2dmap .pi.sel').length,
-        opener: !!document.getElementById('t2d-open')})""")
+        opener: !!document.getElementById('t2d-open'), w: document.getElementById('t2dmap').getBoundingClientRect().width})""")
     if not d["open"] or d["sel"] != 1 or not d["opener"]:
         bad.append(f"2D map ({scheme}): clicking a node must open its panel: {d}")
+    if abs(d["w"] - w_before) >= 2:
+        bad.append(f"2D map ({scheme}): opening #t2ddetail must float without shrinking the map (before={w_before}, after={d['w']})")
     if d["open"] and d["acts"] < 2:
         bad.append(f"2D map ({scheme}): a node's panel needs its fault and fix buttons: {d}")
     if shot:
@@ -730,11 +733,12 @@ def check_map2d_links(pg, scheme: str) -> list[str]:
     pg.evaluate("document.querySelector('#t2dplanes [data-plane=all]').click()")
     if not off:
         bad.append(f"2D map ({scheme}): the Management filter must step every other plane back and only those")
+    init_leg = pg.evaluate("[document.getElementById('t2dlegend').hidden, document.getElementById('t2d-leg').getAttribute('aria-expanded')]")
     pg.evaluate("document.getElementById('t2d-leg').click()")
-    hid = pg.evaluate("[document.getElementById('t2dlegend').hidden, document.getElementById('t2d-leg').getAttribute('aria-expanded')]")
+    shown_leg = pg.evaluate("[document.getElementById('t2dlegend').hidden, document.getElementById('t2d-leg').getAttribute('aria-expanded')]")
     pg.evaluate("document.getElementById('t2d-leg').click()")
-    if hid != [True, "false"] or pg.evaluate("document.getElementById('t2dlegend').hidden"):
-        bad.append(f"2D map ({scheme}): the Legend button must hide and show the legend: {hid}")
+    if init_leg != [True, "false"] or shown_leg != [False, "true"] or not pg.evaluate("document.getElementById('t2dlegend').hidden"):
+        bad.append(f"2D map ({scheme}): the Legend button must start closed and toggle the floating legend: init={init_leg} shown={shown_leg}")
     pg.evaluate("document.querySelector('#t2dmap .pe[data-id=\"clients>bmc-farm:api\"] .pw').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
     pg.wait_for_timeout(200)
     card = pg.evaluate("document.getElementById('t2ddetail').hidden ? '' : document.getElementById('t2ddetail').textContent")
