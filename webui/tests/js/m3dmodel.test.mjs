@@ -88,3 +88,43 @@ test('coordinated 2D <-> 3D transition plans and timeouts (issue 1058)', async (
   assert.equal(exitTimeoutMs(260), 380);
   assert.equal(exitTimeoutMs(0), 120);
 });
+
+test('3D theme polarity, default look, dock collapse, and dynamic homeBox (issue 1064)', async () => {
+  const { pagePolarity, default3dTheme, dockCollapsed, computeHomeBox } = await import('../../static/js/m3dmodel.js');
+  assert.equal(pagePolarity('light', true), 'light');
+  assert.equal(pagePolarity('midnight', false), 'dark');
+  assert.equal(pagePolarity('dark', false), 'dark');
+  assert.equal(pagePolarity('dim', false), 'dark');
+  assert.equal(pagePolarity('auto', true), 'dark');
+  assert.equal(pagePolarity('auto', false), 'light');
+  assert.equal(pagePolarity(undefined, false), 'light');
+
+  assert.equal(default3dTheme(null, 'dark'), 'studio');
+  assert.equal(default3dTheme(null, 'light'), 'toon');
+  assert.equal(default3dTheme('term', 'light'), 'term');
+  assert.equal(default3dTheme('toon', 'dark'), 'toon');
+  assert.equal(default3dTheme('bogus', 'dark'), 'studio');
+
+  assert.equal(dockCollapsed(null, true), true);
+  assert.equal(dockCollapsed(null, false), false);
+  assert.equal(dockCollapsed('0', true), false);
+  assert.equal(dockCollapsed('1', false), true);
+
+  assert.deepEqual(computeHomeBox([]), { min: [-20, 0, -12], max: [14, 2.4, 12] });
+  const tiny = computeHomeBox([{ minX: -2, maxX: 2, minZ: -1, maxZ: 1 }]);
+  assert.equal(tiny.max[0] - tiny.min[0], 12);
+  assert.equal(tiny.max[2] - tiny.min[2], 10);
+
+  const slurmOnly = computeHomeBox([
+    { minX: -19, maxX: -15, minZ: -8, maxZ: 5 },
+    { minX: 2, maxX: 5.5, minZ: -8.3, maxZ: -5.7 },
+    { minX: -13.8, maxX: 13.8, minZ: 6.2, maxZ: 7.8 },
+  ]);
+  const full = computeHomeBox([
+    { minX: -19, maxX: -15, minZ: -8, maxZ: 5 },
+    { minX: 2, maxX: 10.3, minZ: -8.3, maxZ: -5.7 },
+    { minX: -13.8, maxX: 13.8, minZ: 9.2, maxZ: 10.8 },
+  ]);
+  assert.ok((slurmOnly.max[2] - slurmOnly.min[2]) < (full.max[2] - full.min[2]));
+  assert.ok(slurmOnly.max[2] < 12);
+});

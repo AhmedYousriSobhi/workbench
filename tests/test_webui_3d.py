@@ -176,3 +176,19 @@ def test_outline_set_deduplicates_ancestor_and_descendant():
     """OutlinePass caches mesh visibility per selectedObjects entry; overlapping rack + node hides the node meshes permanently."""
     app = (M3D / "app.js").read_text()
     assert "hasAnc(" in app and "!hasAnc(a,b)" in app and "!hasAnc(b,a)" in app
+
+
+def test_dock_collapse_dynamic_homebox_and_theme_continuity_are_wired():
+    """Issue 1064: collapsible #dock (#td), dynamic homeBox framing, and outer-page theme polarity continuity."""
+    html = (M3D / "index.html").read_text()
+    app = (M3D / "app.js").read_text()
+    css = (M3D / "model3d.css").read_text()
+    m3d = (STATIC / "js/m3d.js").read_text()
+    shell = (STATIC / "js/shell.js").read_text()
+    model = (STATIC / "js/m3dmodel.js").read_text()
+    assert 'id="td"' in html and 'aria-expanded="true"' in html
+    assert "#app.dc" in css and "--dh:" in css
+    assert "dockCollapsed(" in app and "computeHomeBox(" in app and "default3dTheme(" in app and "syncPageTheme(" in app and "setDock(" in app
+    assert "pageTheme:" in m3d and "syncM3dTheme" in m3d and "syncM3dTheme()" in shell
+    for fn in ("pagePolarity", "default3dTheme", "dockCollapsed", "computeHomeBox"):
+        assert f"export function {fn}(" in model

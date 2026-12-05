@@ -7,7 +7,7 @@ import { paintLab } from './lab.js';
 import { closeFlow, openFlow } from './flowfeed.js';
 import { paintTraffic } from './traffic.js';
 import { paintHome } from './home.js';
-import { syncM3d } from './m3d.js';
+import { syncM3d, syncM3dTheme } from './m3d.js';
 import { loadCluster, pauseCluster, resumeCluster } from './cluster.js';
 import { closeGov, openGov } from './governor.js';
 import { loadScenarios, poll, runChip } from './scenarios.js';
@@ -32,6 +32,7 @@ export function setTheme(t) {
   if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = t;
   $('theme').textContent = THEME_ICON[t]; $('theme').setAttribute('aria-label', `Colour theme: ${t}. Press to change.`); $('theme').dataset.t = t;
   try { localStorage.setItem('workbench-theme', t); } catch (e) { /* private mode: not remembered */ }
+  syncM3dTheme();
 }
 // tabs: the live traffic feed runs only while its tab and the page are visible
 export const TABS = ['home', 'run', 'nodes', 'traffic', 'conn', 'lab'];  // 'lab' is hidden until a config lab exists (W-10)

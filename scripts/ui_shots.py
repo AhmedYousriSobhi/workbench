@@ -465,6 +465,38 @@ def check_3d(browser, base_url: str, ui_token: str, scheme: str) -> list[str]:
     for part in ("k8s", "teleport", "jump"):
         if not have[part] and have["shows"][part]:
             bad.append(f"3D view ({scheme}): the cluster has no {part} but the scene draws it: {have}")  # issue 1055: absent parts are not drawn
+    vp = pg.evaluate("""() => { const h = document.getElementById('m3dhost'), s = h.shadowRoot, app = s.getElementById('app'), td = s.getElementById('td'),
+        stg = s.getElementById('stage').getBoundingClientRect(), hb = window.__wb && window.__wb.homeBox, top = s.querySelector('.top');
+        return {dc: app.classList.contains('dc'), exp: td && td.getAttribute('aria-expanded'), h: stg.height,
+          th: h.className, hbZ: hb ? hb.max.z - hb.min.z : null, finite: !!(hb && Number.isFinite(hb.min.x) && Number.isFinite(hb.max.z)),
+          topW: top.getBoundingClientRect().width, topScrollW: top.scrollWidth,
+          z: window.__wb && window.__wb.cam ? window.__wb.H() / window.__wb.cam.dist : null}; }""")
+    if not vp["dc"] or vp["exp"] != "false" or "th-studio" not in vp["th"] or not vp["finite"]:
+        bad.append(f"3D view ({scheme}): native mount must start with collapsed dock, studio look on dark page, and finite homeBox: {vp}")
+    if vp["topScrollW"] > vp["topW"] + 1 or vp["z"] is None or vp["z"] < 0.75:
+        bad.append(f"3D view ({scheme}): top bar must fit without clipping and initial zoom must settle at Overview (z >= 0.75): {vp}")
+    if not have["k8s"] and (vp["hbZ"] is None or vp["hbZ"] >= 23.5):
+        bad.append(f"3D view ({scheme}): dynamic homeBox without Kubernetes must frame tighter than full Z span (24): {vp}")
+    pg.evaluate("document.getElementById('m3dhost').shadowRoot.getElementById('td').click()")
+    pg.wait_for_timeout(350)
+    vp1 = pg.evaluate("""() => { const s = document.getElementById('m3dhost').shadowRoot;
+        return {dc: s.getElementById('app').classList.contains('dc'), exp: s.getElementById('td').getAttribute('aria-expanded'), h: s.getElementById('stage').getBoundingClientRect().height}; }""")
+    pg.evaluate("document.getElementById('m3dhost').shadowRoot.getElementById('td').click()")
+    pg.wait_for_timeout(350)
+    vp2 = pg.evaluate("""() => { const s = document.getElementById('m3dhost').shadowRoot;
+        return {dc: s.getElementById('app').classList.contains('dc'), exp: s.getElementById('td').getAttribute('aria-expanded'), h: s.getElementById('stage').getBoundingClientRect().height}; }""")
+    pg.evaluate("try { localStorage.removeItem('wb-dock'); } catch (e) {}")
+    if vp1["dc"] or vp1["exp"] != "true" or vp1["h"] >= vp["h"] - 80 or not vp2["dc"] or vp2["exp"] != "false" or vp2["h"] <= vp1["h"] + 80:
+        bad.append(f"3D view ({scheme}): toggling #td must expand and collapse #dock and resize the stage: h0={vp['h']} expanded={vp1} collapsed={vp2}")
+    pg.evaluate("setTheme('light')")
+    th1 = pg.evaluate("document.getElementById('m3dhost').className")
+    pg.evaluate("document.getElementById('m3dhost').shadowRoot.querySelector('#thpop [data-th=\"studio\"]').click()")
+    th2 = pg.evaluate("document.getElementById('m3dhost').className")
+    pg.evaluate("setTheme('dark'); setTheme('light')")
+    th3 = pg.evaluate("document.getElementById('m3dhost').className")
+    pg.evaluate("try { localStorage.removeItem('wb-theme'); } catch (e) {} setTheme('midnight')")
+    if "th-toon" not in th1 or "th-studio" not in th2 or "th-studio" not in th3:
+        bad.append(f"3D view ({scheme}): unpinned 3D look must follow page theme, and an explicit 3D pick must stick: light={th1!r} picked={th2!r} after={th3!r}")
     pg.evaluate(SYNTH_CLUSTER)  # sample cluster, and every later poll answers with the same one (the page polls every 2 s while the scene shows)
     snap = pg.evaluate("lastCluster")
     pg.route("**/api/cluster", lambda r: r.fulfill(body=snap, content_type="application/json"))
@@ -635,7 +667,8 @@ def check_switch(browser, base_url: str, ui_token: str, scheme: str) -> list[str
     if not wait_mounted(pg, mounted):
         pg.close()
         return bad + [f"switch ({scheme}): the scene did not mount {errs[:2]}"]
-    pg.wait_for_timeout(900)
+    wait_mounted(pg, "(() => !document.getElementById('m3dghost') && !document.getElementById('m3dhold') && window.__wb && window.__wb.cam && window.__wb.cam.pitch < 0.9)()", seconds=15)
+    pg.wait_for_timeout(200)
     st = pg.evaluate("""() => ({canvases: document.querySelectorAll('canvas').length + document.getElementById('m3dhost').shadowRoot.querySelectorAll('canvas').length,
         ghost: !!document.getElementById('m3dghost'), hold: !!document.getElementById('m3dhold'), sel: v2dSel,
         chip: (document.getElementById('m3dlinks') || {}).textContent || '', pitch: window.__wb && window.__wb.cam ? window.__wb.cam.pitch : null})""")

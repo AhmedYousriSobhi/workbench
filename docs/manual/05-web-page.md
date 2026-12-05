@@ -108,6 +108,8 @@ The cluster as a 2.5D model you zoom through, on the same API and login as this 
 To give the scene room:
 - The left menu shrinks to icons while the 3D view shows. Point at it, or Tab into it, to read the labels. **Keep menu open** pins it; the choice is remembered.
 - The view's health and traffic panels start compact below 1500 px wide, still showing their counts. Press `[` or `]`, or the arrow on each, to open one; that choice is remembered too.
+- The **Test run** dock at the bottom can be collapsed or expanded with its header button (it starts collapsed inside Topology since the page already has a Test run tab, and expands automatically while a scenario runs).
+- Camera **Whole cluster** framing fits the built cluster automatically so smaller setups fill the viewport, and until you pick a 3D look explicitly, the scene follows the page's dark or light theme (**Studio** on dark themes, **Cartoon** on light).
 
 | Zoom level | What it shows |
 |---|---|

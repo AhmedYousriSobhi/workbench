@@ -12,6 +12,7 @@ import {RoundedBoxGeometry} from './vendor/jsm/geometries/RoundedBoxGeometry.js'
 import {Reflector} from './vendor/jsm/objects/Reflector.js';
 import {OutlinePass} from './vendor/jsm/postprocessing/OutlinePass.js';
 import {BokehPass} from './vendor/jsm/postprocessing/BokehPass.js';
+import {computeHomeBox,default3dTheme,dockCollapsed} from '../js/m3dmodel.js';
 
 /* Mounted twice over: standalone (/3d: ROOT is the document, RE its body) or inside the page's Topology tab (ROOT is a shadow root, RE the host
    element), so the page's CSS, ids and shortcuts and the model's never meet. dispose() stops every timer, listener and the render loop and gives the
@@ -403,7 +404,9 @@ function fitDist(box3,pad=.9){const c=box3.getCenter(new THREE.Vector3());const 
  const up0=new THREE.Vector3(0,1,0),rt=new THREE.Vector3().crossVectors(up0,d).normalize(),up=new THREE.Vector3().crossVectors(d,rt).normalize();let mx=0,my=0;const v=new THREE.Vector3();
  for(let i=0;i<8;i++){v.set(i&1?box3.max.x:box3.min.x,i&2?box3.max.y:box3.min.y,i&4?box3.max.z:box3.min.z).sub(c);mx=Math.max(mx,Math.abs(v.dot(rt)));my=Math.max(my,Math.abs(v.dot(up)))}
  const hh=Math.max(my,mx/ASP)/pad;return{target:c,dist:hh/TH}}
-const homeBox=new THREE.Box3(new THREE.Vector3(-20,0,-12),new THREE.Vector3(14,2.4,12));
+const homeBox=(()=>{scene.updateMatrixWorld(true);const b=new THREE.Box3(),boxes=[];
+ for(const id in OBJ){const o=OBJ[id];if(!o||o.kind==='node'||!o.group)continue;b.setFromObject(o.group);if(!b.isEmpty())boxes.push({minX:b.min.x,maxX:b.max.x,minZ:b.min.z,maxZ:b.max.z})}
+ const hb=computeHomeBox(boxes);return new THREE.Box3(new THREE.Vector3(...hb.min),new THREE.Vector3(...hb.max))})();
 const TOP_P=THREE.MathUtils.degToRad(80);
 function viewAt(yaw,pitch,b=homeBox,pad=.96){const oy=cam.yaw,op=cam.pitch;cam.yaw=yaw;cam.pitch=pitch;const f=fitDist(b,pad);cam.yaw=oy;cam.pitch=op;return{...f,yaw,pitch}}
 function topView(){return viewAt(0,TOP_P)}
@@ -541,10 +544,16 @@ function renderMini(okN,nN,okS,att){const sv=SV.length,app=$('#app');
   <div class="msep"></div><div class="mlive"><i></i>LIVE</div>`)}}
 function setRail(side,c){const app=$('#app');app.classList.toggle(side==='l'?'lc':'rc',c);const b=$(side==='l'?'#tl':'#tr');const nm=side==='l'?'health':'traffic';b.title=(c?'Expand ':'Collapse ')+nm+' panel ( '+(side==='l'?'[':']')+' )';b.setAttribute('aria-label',(c?'Expand ':'Collapse ')+nm+' panel');
  try{localStorage.setItem('wb-rail-'+side,c?'1':'0')}catch(e){}renderHUD()}
+function setDock(c,save=true){const app=$('#app');app.classList.toggle('dc',c);const b=$('#td');if(b){b.title=(c?'Expand':'Collapse')+' test run dock';b.setAttribute('aria-label',b.title);b.setAttribute('aria-expanded',c?'false':'true')}
+ if(save)try{localStorage.setItem('wb-dock',c?'1':'0')}catch(e){}}
 $('#tl').onclick=()=>setRail('l',!$('#app').classList.contains('lc'));$('#tr').onclick=()=>setRail('r',!$('#app').classList.contains('rc'));
+$('#td').onclick=e=>{e.stopPropagation();setDock(!$('#app').classList.contains('dc'))};
+$('#dock .dock-hd').onclick=()=>{if($('#app').classList.contains('dc'))setDock(false)};
 ['#lmini','#rmini'].forEach(q=>$(q).addEventListener('click',e=>{const t=e.target.closest('[data-x]');if(t&&!e.target.closest('[data-go]'))setRail(t.dataset.x,false)}));
 onKey(e=>{if(/INPUT|TEXTAREA/.test((ROOT.activeElement||{tagName:''}).tagName))return;if(e.key==='[')setRail('l',!$('#app').classList.contains('lc'));if(e.key===']')setRail('r',!$('#app').classList.contains('rc'))});
-const RO=new ResizeObserver(()=>{resize();homeView()});RO.observe(stage);
+const RO=new ResizeObserver(()=>{const prev=HOMED;resize();const hv=homeView();
+ if(anim&&anim.home){anim.to.t.copy(hv.target);anim.to.d=hv.dist}
+ else if(!sel&&!R2.k&&prev>0&&Math.abs(cam.dist-prev)<prev*.15){cam.target.copy(hv.target);cam.dist=hv.dist;placeCamera()}});RO.observe(stage);
 function renderHUD(){const sl=NODES.filter(n=>n.k!=='k8s'),okN=sl.filter(n=>nodeSt(n)==='ok').length,okS=SV.filter(s=>!s.mode).length,att=attention();
  const sv=SV.length,mxq=Math.max(1,...SV.map(s=>sum(s.b)));
  const tile=n=>{const st=nodeSt(n),ld=n.power?(n.gu?sum(n.gu)/n.gu.length:n.cpu):0;return`<button class="nt" data-go="n-${n.id}" data-st="${st}" title="${n.id} · ${slurmSt(n)}"><b>${n.id}</b><em>${n.power?Math.round(n.temp)+'°':'off'}</em><u><i data-s="width:${ld.toFixed(0)}%"></i></u></button>`};
@@ -631,7 +640,7 @@ const LINES=[['Hardware','mgmt',[['node-down',[['BMC farm reports cn002 power Of
 const SC=Object.fromEntries(LINES.flatMap(([,,l])=>l.map(([nm,st,ck])=>[nm,{st,ck}])));
 $('#lines').innerHTML=LINES.map(([g,c,l])=>`<div class="ln" data-s="--c:var(--${c})"><b>${g}</b><span class="chips2">${l.map(([nm])=>`<button class="sc" data-sc="${nm}">${nm}</button>`).join('')}</span></div>`).join('');
 let SCORE=null;
-function play(nm){if(window.LIVE)return livePlay(nm);const sc=SC[nm];if(!sc)return;if(REPLAY.on)goLive();setTimeout(()=>logEvent(null,'scenario '+nm+' started','info'),0);if(ST.run)clearTimeout(ST.run.tm);clearArcs();$$('.sc').forEach(b=>b.classList.remove('run'));$(`[data-sc="${nm}"]`).classList.add('run');
+function play(nm){if(window.LIVE)return livePlay(nm);const sc=SC[nm];if(!sc)return;if(REPLAY.on)goLive();setDock(false,false);setTimeout(()=>logEvent(null,'scenario '+nm+' started','info'),0);if(ST.run)clearTimeout(ST.run.tm);clearArcs();$$('.sc').forEach(b=>b.classList.remove('run'));$(`[data-sc="${nm}"]`).classList.add('run');
  ST.run={nm,i:-1};SCORE={nm,t0:Date.now(),res:sc.ck.map(()=>null),done:false};select(null);fly(homeView());renderScore();
  const pr=$('#p-run');pr.hidden=false;
  const next=()=>{const r=ST.run;if(!r||r.nm!==nm)return;r.i++;if(r.i>=sc.st.length){finish();return}const [txt,tg,fn]=sc.st[r.i];fn();arcTo(tg);
@@ -669,10 +678,10 @@ async function liveAct(id,a){const act=ACTMAP[a];if(!act){ltoast(`“${a}” is 
  const n=N[id];if(n&&n.k!=='gpu'&&a==='xid'){ltoast('GPU errors only apply to GPU nodes.',true);return}
  try{const r=await API(`/api/nodes/${encodeURIComponent(id)}/${act}`,{method:'POST'});const bad=(r.results||[]).filter(x=>x.status!=='ok');ltoast(bad.length?`${id}: ${bad.map(x=>x.target+' '+x.status).join(', ')}`:`${id}: ${act} sent`,!!bad.length);story(['n-'+id]);setTimeout(async()=>{if(FEED)await FEED.refresh();livePoll()},600)}
  catch(e){ltoast(`${id}: ${e.message}`,true)}}
-async function livePlay(nm){if(window.REPLAY&&REPLAY.on)goLive();try{await API(`/api/scenarios/${encodeURIComponent(nm)}/run`,{method:'POST'});logEvent(null,'scenario '+nm+' started','info');$$('.sc').forEach(b=>b.classList.remove('run','ok','no'));$(`[data-sc="${nm}"]`)?.classList.add('run');liveRun()}
+async function livePlay(nm){if(window.REPLAY&&REPLAY.on)goLive();setDock(false,false);try{await API(`/api/scenarios/${encodeURIComponent(nm)}/run`,{method:'POST'});logEvent(null,'scenario '+nm+' started','info');$$('.sc').forEach(b=>b.classList.remove('run','ok','no'));$(`[data-sc="${nm}"]`)?.classList.add('run');liveRun()}
  catch(e){ltoast(`${nm}: ${e.message}`,true)}}
 let LRUN=null;
-async function liveRun(){let r;try{r=await API('/api/scenarios/run')}catch(e){return}if(!r||!r.name)return;LRUN=r;
+async function liveRun(){let r;try{r=await API('/api/scenarios/run')}catch(e){return}if(!r||!r.name)return;LRUN=r;if(r.running)setDock(false,false);
  const steps=r.steps||[],exp=r.plan_expects||[],got=Object.fromEntries((r.expects||[]).map(x=>[x.label,x])),done=!r.running,ok=r.ok;
  const pr=$('#p-run');pr.hidden=false;const ix=steps.filter(s=>s.status!=='pending').length;pr.dataset.st=done?(ok===false?'bad':'ok'):'warn';pr.textContent=done?`${r.name} ${ok===false?'had misses':r.stopped?'stopped':'finished'}`:`Running ${r.name} · ${ix}/${steps.length}`;
  $('#run-h').textContent=done?`TEST RUN · ${r.name} finished`:`TEST RUN · ${r.name} · step ${Math.min(ix+1,steps.length)} of ${steps.length}`;
@@ -773,7 +782,7 @@ function signFor(k,text){const t=THEMES[k];if(k==='studio'||k==='noc')return nul
    if(k==='pixel'){c.lineWidth=5;c.strokeStyle=ink;c.strokeRect(6,6,tw+44,h-20)}c.fillStyle=ink;c.textBaseline='middle';c.fillText(text,28,h/2-4)}})}
 function isLight(){return THEMES[THEME].ui==='light'}
 function SWAPM(mesh,m){return matFor(THEME,m,false)}
-function setTheme(k){if(!THEMES[k])k='toon';THEME=k;const t=THEMES[k],toon=k==='toon';
+function setTheme(k,save=true){if(!THEMES[k])k='toon';THEME=k;const t=THEMES[k],toon=k==='toon';
  RE.className=RE.className.replace(/\bth-\S+|\btoon\b|\bclay\b|\bvox\b|\bpaper\b|\bbp\b|\bnoc\b|\bterm\b/g,'').trim();(t.cls||'').split(' ').filter(Boolean).forEach(c=>RE.classList.add(c));RE.classList.add('th-'+k);
  SWAP.forEach(([m,a])=>m.material=matFor(k,a,m===FLOOR));HULLS.forEach(h=>h.visible=!!t.hull);if(t.hull){HULL.color.set(t.hull[0]);HULLT.value=t.hull[1]}TILES.forEach(m=>m.visible=!!t.tiles);
  EDGEM.forEach(e=>{e.color.set((t.edge||[0xdfe6f2,0])[0]);e.opacity=(t.edge||[0,0])[1];e.visible=e.opacity>0});
@@ -786,7 +795,7 @@ function setTheme(k){if(!THEMES[k])k='toon';THEME=k;const t=THEMES[k],toon=k==='
  const pr=t.pixel||Math.min(devicePixelRatio,2);renderer.setPixelRatio(pr);composer.setPixelRatio(pr);if(typeof resize==='function'&&VW>1)resize();
  if(toon)setPalette(PALK);else{const bs=RE.style;bs.setProperty('--tA','#'+new THREE.Color(t.acc).getHexString());bs.setProperty('--tH',t.h||'#ffe066');bs.setProperty('--tR','#'+new THREE.Color(t.c?t.c[0]:0x6f8dff).getHexString())}
  const pb=$('#b-pal');if(pb)pb.style.display=toon?'':'none';const b=$('#b-theme');if(b)b.innerHTML=`<i data-s="background:linear-gradient(135deg,${t.sw[0]} 0 50%,${t.sw[1]} 50%)"></i>${t.n} ▾`;
- $$('#thpop [data-th]').forEach(e=>e.classList.toggle('on',e.dataset.th===k));if(typeof drawPanels==='function')drawPanels();try{localStorage.setItem('wb-theme',k)}catch(e){}}
+ $$('#thpop [data-th]').forEach(e=>e.classList.toggle('on',e.dataset.th===k));if(typeof drawPanels==='function')drawPanels();if(save)try{localStorage.setItem('wb-theme',k)}catch(e){}}
 {const c=ROOT.querySelector('.ctl'),b=document.createElement('button');b.id='b-theme';b.title='Change the look (T)';b.style.width='auto';b.style.padding='0 10px';c.prepend(b);
  const tp=document.createElement('div');tp.id='thpop';tp.innerHTML=Object.entries(THEMES).map(([k,t])=>`<button data-th="${k}"><span class="sw">${t.sw.map(v=>`<i data-s="background:${v}"></i>`).join('')}</span><span><b>${t.n}</b><small>${t.d}</small></span></button>`).join('');OV.appendChild(tp);
  b.onclick=e=>{e.stopPropagation();const r=b.getBoundingClientRect();tp.style.left=Math.min(innerWidth-300,r.left-120)+'px';tp.style.top=(r.bottom+8)+'px';tp.classList.toggle('on')};
@@ -897,7 +906,7 @@ function qItems(){const L=[];NODES.forEach(n=>L.push({k:'Node',t:n.id,s:`${nodeI
  NODES.forEach(n=>n.jobs.forEach(j=>L.push({k:'Job',t:`#${j.id} ${j.n}`,s:`${j.u} · on ${n.id}`,q:`${j.id} ${j.n} ${j.u} ${n.id}`,st:'ok',go:()=>select('n-'+n.id,true)})));
  Object.keys(SC).forEach(nm=>L.push({k:'Scenario',t:nm,s:'run it on the model',q:'scenario run play '+nm,go:()=>play(nm)}));
  Object.entries(THEMES).forEach(([k,t])=>L.push({k:'Look',t:t.n,s:t.d,q:'theme look '+t.n,go:()=>setTheme(k)}));
- [['Fleet view','fleet clusters zoom out all',()=>fleetView()],['Whole cluster','home overview zoom out',()=>home()],['Collapse or expand the health panel','panel health left',()=>setRail('l',!$('#app').classList.contains('lc'))],['Collapse or expand the traffic panel','panel traffic right',()=>setRail('r',!$('#app').classList.contains('rc'))],['Top view','camera top down plan',()=>viewPreset('top')],['Clear every fault','reset clear faults',()=>NODES.forEach(n=>nodeAct(n.id,'clear'))],['Keyboard and mouse help','help shortcuts keys',()=>help(true)]].forEach(([t,q,go])=>L.push({k:'Command',t,s:'',q,go}));
+ [['Fleet view','fleet clusters zoom out all',()=>fleetView()],['Whole cluster','home overview zoom out',()=>home()],['Collapse or expand the health panel','panel health left',()=>setRail('l',!$('#app').classList.contains('lc'))],['Collapse or expand the traffic panel','panel traffic right',()=>setRail('r',!$('#app').classList.contains('rc'))],['Collapse or expand the test run dock','panel dock test run',()=>setDock(!$('#app').classList.contains('dc'))],['Top view','camera top down plan',()=>viewPreset('top')],['Clear every fault','reset clear faults',()=>NODES.forEach(n=>nodeAct(n.id,'clear'))],['Keyboard and mouse help','help shortcuts keys',()=>help(true)]].forEach(([t,q,go])=>L.push({k:'Command',t,s:'',q,go}));
  return L}
 function qRender(){const v=$('#qin').value.trim().toLowerCase(),all=qItems();QL=v?all.map(it=>{const h=(it.t+' '+it.q+' '+it.s).toLowerCase();let sc=h.startsWith(v)?3:it.t.toLowerCase().includes(v)?2:h.includes(v)?1:v.split(/\s+/).every(w=>h.includes(w))?.5:0;return[sc,it]}).filter(x=>x[0]>0).sort((a,b)=>b[0]-a[0]).map(x=>x[1]).slice(0,12):all.filter(it=>it.k==='Node'||it.k==='Service').slice(0,10);
  QI=clamp(QI,0,Math.max(0,QL.length-1));$('#qres').innerHTML=QL.length?QL.map((it,i)=>`<button class="qr${i===QI?' on':''}" data-qi="${i}"><em data-st="${it.st||''}">${it.k}</em><b>${esc(it.t)}</b><small>${esc(it.s)}</small></button>`).join(''):'<p class="qn">Nothing matches. Try a node name, an IP like 10.141.0.2, a job number or “scenario”.</p>'}
@@ -989,11 +998,14 @@ stage.addEventListener('dblclick',e=>{const r=stage.getBoundingClientRect(),p=gr
  add.forEach(m=>{const l=new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry,35),EM);l.raycast=()=>{};m.add(l)})}
 /* build-in: each block drops into place, one after another (skipped when morphing in from the 2D map) */
 const DROP=[];if(!(FROM2D&&!reduced)){let k=0;const seen=new Set();for(const id in OBJ){let g=OBJ[id].group;while(g.parent&&g.parent!==scene)g=g.parent;if(seen.has(g))continue;seen.add(g);DROP.push({g,y:g.position.y,d:180+k*55});g.position.y+=9;k++}}
-let T0=performance.now();{let pk='candy';try{pk=localStorage.getItem('wb-pal')||'candy'}catch(e){}setPalette(pk)}{let t='toon';try{t=localStorage.getItem('wb-theme')||'toon'}catch(e){}setTheme(t)}
-resize();{const hv=homeView();if(FROM2D&&!reduced){const tv=topView();cam.target.copy(tv.target);cam.dist=tv.dist;cam.yaw=tv.yaw;cam.base=tv.yaw;cam.pitch=tv.pitch;placeCamera()}else{cam.target.copy(hv.target);cam.dist=hv.dist*1.25;placeCamera();fly(hv,1600)}}
+let T0=performance.now();{let pk='candy';try{pk=localStorage.getItem('wb-pal')||'candy'}catch(e){}setPalette(pk)}{let t=null;try{t=localStorage.getItem('wb-theme')}catch(e){}const pol=FEED&&FEED.pageTheme?FEED.pageTheme():'light';setTheme(default3dTheme(t,pol),false)}
+try{const appEl=$('#app'),nat=RE.classList.contains('native'),tight=nat&&RE.clientWidth<1500;  // inside the page the scene needs the width: compact rails until the visitor opens one
+ appEl.style.transition='none';
+ for(const [k,c] of [['l','lc'],['r','rc']]){const v=localStorage.getItem('wb-rail-'+k);if(v==='1'||(v===null&&tight))appEl.classList.add(c)}
+ setDock(dockCollapsed(localStorage.getItem('wb-dock'),nat),false);
+ void appEl.offsetWidth;appEl.style.transition=''}catch(e){}
+resize();{const hv=homeView();if(FROM2D&&!reduced){const tv=topView();cam.target.copy(tv.target);cam.dist=tv.dist;cam.yaw=tv.yaw;cam.base=tv.yaw;cam.pitch=tv.pitch;placeCamera()}else{cam.target.copy(hv.target);cam.dist=hv.dist*1.25;placeCamera();fly(hv,1600);if(anim)anim.home=true}}
 drawPanels();SI(drawPanels,1000);
-try{const tight=RE.classList.contains('native')&&RE.clientWidth<1500;  // inside the page the scene needs the width: compact rails until the visitor opens one
- for(const [k,c] of [['l','lc'],['r','rc']]){const v=localStorage.getItem('wb-rail-'+k);if(v==='1'||(v===null&&tight))$('#app').classList.add(c)}}catch(e){}
 renderHUD();$('#load').remove();
 if(FROM2D&&!reduced){visuals(performance.now());placeLabels();composer.render()}
 const ease=t=>t<.5?4*t*t*t:1-(-2*t+2)**3/2;
@@ -1013,7 +1025,7 @@ function loop(now){if(!RUN)return;
   if(toon&&o.kind!=='node'){const S=spring(id),tgt=id===hov?1.06:1;S.v+=(tgt-S.x)*.18;S.v*=.78;S.x+=S.v;g.scale.set(1/Math.sqrt(S.x),S.x,1/Math.sqrt(S.x))}else if(g.scale.y!==1)g.scale.set(1,1,1)}}
  placeBubbles(now);tickPulses(now);tickArcs(now);visuals(now);placeLabels();composer.render();if(RUN)requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
-window.__wb={select,play,nodeAct,rotate,home,cam,OBJ,fly,V:THREE.Vector3,H:()=>HOMED,stats:()=>{const i=renderer.info;return{geometries:i.memory.geometries,textures:i.memory.textures,programs:(i.programs||[]).length,pixelRatio:renderer.getPixelRatio(),width:renderer.domElement.width,height:renderer.domElement.height,objects:scene.children.length}}};
+window.__wb={select,play,nodeAct,rotate,home,cam,OBJ,fly,homeBox,V:THREE.Vector3,H:()=>HOMED,stats:()=>{const i=renderer.info;return{geometries:i.memory.geometries,textures:i.memory.textures,programs:(i.programs||[]).length,pixelRatio:renderer.getPixelRatio(),width:renderer.domElement.width,height:renderer.domElement.height,objects:scene.children.length}}};
 
 return {dispose(){RUN=false;if(anim&&anim.done){const cb=anim.done;anim=null;cb()}else anim=null;TIMERS.forEach(clearInterval);KEYS.abort();MO.disconnect();RO.disconnect();try{renderer.dispose();renderer.forceContextLoss()}catch(e){/* already gone */}},
  /* the page's shared choices (issue 1055): the part chosen on the 2D map or the list, a live request on a measured cable, the plane or link in focus */
@@ -1046,6 +1058,7 @@ return {dispose(){RUN=false;if(anim&&anim.done){const cb=anim.done;anim=null;cb(
  },
  pulse(id,err=false){pulse(id,err)},
  emph(o={}){for(const k in EDGE){const e=EDGE[k];e.dim=!!((o.plane&&o.plane!==e.pl)||(o.cable&&o.cable!==k))}},
+ syncPageTheme(pol){let t=null;try{t=localStorage.getItem('wb-theme')}catch(e){}const next=default3dTheme(t,pol);if(!t&&next!==THEME)setTheme(next,false)},
  cables:()=>Object.fromEntries(Object.entries(EDGE).map(([k,e])=>[k,{decl:e.decl,dim:e.dim,pl:e.pl}]))};
 }
 if(document.querySelector('script[src$="model3d/app.js"]'))mount(document,document.body);  // the standalone page
