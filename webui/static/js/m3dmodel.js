@@ -42,3 +42,20 @@ export function measuredCables(graph) { return new Set(((graph && graph.edges) |
 export const SCENE_TRAFFIC = new Set(['c-bmc', 'c-bcm', 'c-jira']);
 // The map's planes in the scene's words.
 export const PLANE3D = { access: 'access', management: 'mgmt', monitoring: 'mon', control: 'control' };
+
+// Coordinated 2D <-> 3D transition constants and planning (issue 1058, no DOM).
+// At yaw=0, pitch=80 deg, the 3D scene's -X->+X (clients->nodes) and -Z->+Z (Slurm->K8s/services) align with the 2D map.
+export const TOP_VIEW = Object.freeze({ yaw: 0, pitchDeg: 80 });
+export const ISO_VIEW = Object.freeze({ yaw: Math.PI / 4, pitchDeg: 30 });
+
+export function transitionPlan(from, to, reduced = false) {
+  if (reduced || from === to) return 'cut';
+  if (from === '2d' && to === '3d') return 'morph-in';
+  if (from === '3d' && to === '2d') return 'morph-out';
+  if (from === 'list' && to === '2d') return 'fade-in';
+  return 'cut';
+}
+
+export function exitTimeoutMs(durMs) {
+  return Math.max(0, Number(durMs) || 0) + 120;
+}

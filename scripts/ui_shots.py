@@ -608,9 +608,8 @@ def check_map2d(browser, base_url: str, ui_token: str, scheme: str, shot: str | 
 
 
 def check_switch(browser, base_url: str, ui_token: str, scheme: str) -> list[str]:
-    """One tool, three layouts (issue 1055): the part chosen on the 2D map is chosen in the scene and the other way round, the map stays as a
-    picture while the scene builds (never a second canvas), the scene shows the same measured and declared counts, and a node chosen on the map
-    opens in the list. Needs WebGL: run in a browser started with GL_ARGS."""
+    """One tool, three layouts (issues 1055, 1058): coordinated 2D <-> 3D morph (top-down -> isometric in, isometric -> top-down out),
+    switcher stays visible while building, shared selection across layouts, rapid toggle safety, and reduced motion instant cut."""
     bad, errs = [], []
     pg = browser.new_page(viewport={"width": 1280, "height": 900}, color_scheme=scheme)
     pg.on("pageerror", lambda e: errs.append(str(e.stack)[:420]))
@@ -623,33 +622,72 @@ def check_switch(browser, base_url: str, ui_token: str, scheme: str) -> list[str
             break
         pg.wait_for_timeout(250)
     pg.evaluate("document.querySelector('#t2dmap .pi[data-id=n-cn002]').dispatchEvent(new MouseEvent('click', {bubbles: true})); document.getElementById('vw-3d').click()")
-    ghost = pg.evaluate("({ghost: !!document.getElementById('m3dghost'), reduced: matchMedia('(prefers-reduced-motion: reduce)').matches})")
+    ghost = pg.evaluate("""() => { const s = document.getElementById('viewseg').getBoundingClientRect();
+        return {ghost: !!document.getElementById('m3dghost'), reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, segW: s.width, segH: s.height}; }""")
     if not ghost["ghost"] and not ghost["reduced"]:
         bad.append(f"switch ({scheme}): the map must stay as a picture while the scene builds: {ghost}")
+    if ghost["segW"] <= 0 or ghost["segH"] <= 0:
+        bad.append(f"switch ({scheme}): the 3D | 2D | List switcher must stay visible while the scene mounts: {ghost}")
     mounted = "(() => { const h = document.getElementById('m3dhost'), w = document.getElementById('m3dwrap'); return !!(h && h.shadowRoot && h.shadowRoot.querySelector('canvas')) && !w.dataset.busy && !w.hidden; })()"
     if not wait_mounted(pg, mounted):
         pg.close()
         return bad + [f"switch ({scheme}): the scene did not mount {errs[:2]}"]
     pg.wait_for_timeout(900)
     st = pg.evaluate("""() => ({canvases: document.querySelectorAll('canvas').length + document.getElementById('m3dhost').shadowRoot.querySelectorAll('canvas').length,
-        ghost: !!document.getElementById('m3dghost'), sel: v2dSel, chip: (document.getElementById('m3dlinks') || {}).textContent || ''})""")
-    if st["canvases"] != 1 or st["ghost"] or st["sel"] != "n-cn002" or not re.search(r"[1-9]\d* measured", st["chip"]) or "declared" not in st["chip"]:
-        bad.append(f"switch ({scheme}): one canvas, the picture gone, the same part chosen and the link counts in the scene's bar: {st}")
+        ghost: !!document.getElementById('m3dghost'), hold: !!document.getElementById('m3dhold'), sel: v2dSel,
+        chip: (document.getElementById('m3dlinks') || {}).textContent || '', pitch: window.__wb && window.__wb.cam ? window.__wb.cam.pitch : null})""")
+    if st["canvases"] != 1 or st["ghost"] or st["hold"] or st["sel"] != "n-cn002" or not re.search(r"[1-9]\d* measured", st["chip"]) or "declared" not in st["chip"]:
+        bad.append(f"switch ({scheme}): one canvas, picture/hold gone, same part chosen and link counts in the scene's bar: {st}")
+    if st["pitch"] is None or st["pitch"] >= 0.9:
+        bad.append(f"switch ({scheme}): 2D -> 3D camera should settle to isometric (~0.52 rad), got pitch={st['pitch']!r}")
     pg.evaluate("window.__wb && window.__wb.select('n-gpu001')")
     pg.wait_for_timeout(300)
     if pg.evaluate("v2dSel") != "n-gpu001":
         bad.append(f"switch ({scheme}): a part chosen in the scene must become the map's selection: {pg.evaluate('v2dSel')}")
     pg.evaluate("document.getElementById('vw-2d').click()")
-    pg.wait_for_timeout(500)
+    pg.wait_for_timeout(550)
     back = pg.evaluate("({sel: (document.querySelector('#t2dmap .pi.sel') || {dataset: {}}).dataset.id, canvases: document.getElementById('m3dhost').shadowRoot ? document.getElementById('m3dhost').shadowRoot.querySelectorAll('canvas').length : 0})")
     if back != {"sel": "n-gpu001", "canvases": 0}:
         bad.append(f"switch ({scheme}): back on the map the scene's choice must be selected and the scene disposed: {back}")
+    pg.evaluate("document.getElementById('vw-3d').click(); document.getElementById('vw-2d').click()")
+    for _ in range(20):
+        if pg.evaluate("document.getElementById('m3dwrap').dataset.busy !== '1' && !document.getElementById('t2dwrap').hidden"):
+            break
+        pg.wait_for_timeout(250)
+    pg.wait_for_timeout(300)
+    rap = pg.evaluate("""() => ({canvases: document.querySelectorAll('canvas').length + (document.getElementById('m3dhost').shadowRoot ? document.getElementById('m3dhost').shadowRoot.querySelectorAll('canvas').length : 0),
+        ghost: !!document.getElementById('m3dghost'), hold: !!document.getElementById('m3dhold'), mapHidden: document.getElementById('t2dwrap').hidden})""")
+    if rap != {"canvases": 0, "ghost": False, "hold": False, "mapHidden": False}:
+        bad.append(f"switch ({scheme}): rapid 2D -> 3D -> 2D toggle must leave 0 canvases, no ghost/hold, and 2D map visible: {rap}")
     pg.evaluate("document.getElementById('vw-list').click()")
     pg.wait_for_timeout(500)
     if pg.evaluate("document.getElementById('nodepane').hidden || openNode !== 'gpu001'"):
         bad.append(f"switch ({scheme}): the node chosen on the map must open in the list")
     bad += [f"switch ({scheme}): page error {e}" for e in errs]
     pg.close()
+    if scheme == "dark":
+        rm_errs = []
+        rm = browser.new_page(viewport={"width": 1280, "height": 900}, color_scheme=scheme, reduced_motion="reduce")
+        rm.on("pageerror", lambda e: rm_errs.append(str(e.stack)[:420]))
+        rm.add_init_script("window.__WB_TEST = true; try { sessionStorage.setItem('workbench-tab', 'nodes'); localStorage.setItem('workbench-m3d', '2d'); } catch (e) {}")
+        rm.route("**/api/cluster", lambda r: r.fulfill(json={**sample, "actions": []}))
+        rm.goto(login_url(base_url, ui_token))
+        for _ in range(60):
+            if rm.evaluate("document.querySelectorAll('#t2dmap .pi[data-kind=cpu]').length > 0"):
+                break
+            rm.wait_for_timeout(250)
+        rm.evaluate("document.getElementById('vw-3d').click()")
+        if rm.evaluate("!!document.getElementById('m3dghost')"):
+            bad.append("switch (reduced motion): 2D -> 3D must not create #m3dghost")
+        if not wait_mounted(rm, mounted):
+            bad.append("switch (reduced motion): the scene did not mount")
+        else:
+            rm.evaluate("document.getElementById('vw-2d').click()")
+            rm.wait_for_timeout(120)
+            if rm.evaluate("document.getElementById('m3dhost').shadowRoot ? document.getElementById('m3dhost').shadowRoot.querySelectorAll('canvas').length : 0") != 0:
+                bad.append("switch (reduced motion): 3D -> 2D must dispose WebGL immediately")
+        bad += [f"switch (reduced motion): page error {e}" for e in rm_errs]
+        rm.close()
     return bad
 
 

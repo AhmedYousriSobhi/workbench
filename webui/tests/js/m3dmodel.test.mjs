@@ -67,3 +67,24 @@ test('a 3D cable is measured only when its graph edge is; the scene own control 
   assert.ok(SCENE_TRAFFIC.has('c-bmc') && !SCENE_TRAFFIC.has('c-login'));
   assert.equal(measuredCables(null).size, 0);
 });
+
+test('coordinated 2D <-> 3D transition plans and timeouts (issue 1058)', async () => {
+  const { TOP_VIEW, ISO_VIEW, transitionPlan, exitTimeoutMs } = await import('../../static/js/m3dmodel.js');
+  assert.equal(TOP_VIEW.yaw, 0);
+  assert.ok(TOP_VIEW.pitchDeg > 0 && TOP_VIEW.pitchDeg <= 82);
+  assert.ok(ISO_VIEW.yaw > 0 && ISO_VIEW.pitchDeg < TOP_VIEW.pitchDeg);
+  assert.equal(transitionPlan('2d', '3d', false), 'morph-in');
+  assert.equal(transitionPlan('3d', '2d', false), 'morph-out');
+  assert.equal(transitionPlan('list', '2d', false), 'fade-in');
+  assert.equal(transitionPlan('list', '3d', false), 'cut');
+  assert.equal(transitionPlan('3d', 'list', false), 'cut');
+  assert.equal(transitionPlan('2d', 'list', false), 'cut');
+  for (const from of ['2d', '3d', 'list']) {
+    assert.equal(transitionPlan(from, from, false), 'cut');
+    for (const to of ['2d', '3d', 'list']) {
+      assert.equal(transitionPlan(from, to, true), 'cut');
+    }
+  }
+  assert.equal(exitTimeoutMs(260), 380);
+  assert.equal(exitTimeoutMs(0), 120);
+});

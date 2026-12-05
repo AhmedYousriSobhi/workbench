@@ -18,6 +18,7 @@ import {BokehPass} from './vendor/jsm/postprocessing/BokehPass.js';
    WebGL context back; the page mounts the view only while it is shown (ADR 0092). */
 export async function mount(ROOT,RE,FEED){  // FEED (the page's own data, optional): {cluster(), gov(), refresh()}; without it the view polls the API itself
 let RUN=true,QUIET=false;const TIMERS=[],KEYS=new AbortController();  // QUIET: a selection the page asked for is not reported back to it
+const FROM2D=!!(FEED&&FEED.from2d&&FEED.from2d());
 const SI=(f,t)=>{const i=window.setInterval(()=>{if(document.hidden)return;f()},t);TIMERS.push(i);return i};  // a hidden page runs none of the scene's timers; the frames stop on their own
 const OV=ROOT===document?document.body:ROOT;  // where overlays (search, help, pickers) go: the body, or inside the shadow root
 const ACTIVE=()=>RE.isConnected&&RE.getClientRects().length>0;  // a hidden tab takes no keys
@@ -403,9 +404,14 @@ function fitDist(box3,pad=.9){const c=box3.getCenter(new THREE.Vector3());const 
  for(let i=0;i<8;i++){v.set(i&1?box3.max.x:box3.min.x,i&2?box3.max.y:box3.min.y,i&4?box3.max.z:box3.min.z).sub(c);mx=Math.max(mx,Math.abs(v.dot(rt)));my=Math.max(my,Math.abs(v.dot(up)))}
  const hh=Math.max(my,mx/ASP)/pad;return{target:c,dist:hh/TH}}
 const homeBox=new THREE.Box3(new THREE.Vector3(-20,0,-12),new THREE.Vector3(14,2.4,12));
-function fly(to,dur=850){const from={t:cam.target.clone(),d:cam.dist,y:cam.yaw,p:cam.pitch};const ty=to.yaw??cam.base;let dy=((ty-from.y)%(Math.PI*2)+Math.PI*3)%(Math.PI*2)-Math.PI;
- if(to.yaw!=null)cam.base=to.yaw;anim={from,to:{t:to.target||cam.target.clone(),d:to.dist??cam.dist,y:from.y+dy,p:to.pitch??cam.pitch},t0:performance.now(),dur:reduced?1:dur};lastInput=performance.now()}
-function homeView(){const f=fitDist(homeBox,.96);HOMED=f.dist;return f}
+const TOP_P=THREE.MathUtils.degToRad(80);
+function viewAt(yaw,pitch,b=homeBox,pad=.96){const oy=cam.yaw,op=cam.pitch;cam.yaw=yaw;cam.pitch=pitch;const f=fitDist(b,pad);cam.yaw=oy;cam.pitch=op;return{...f,yaw,pitch}}
+function topView(){return viewAt(0,TOP_P)}
+function isoView(){const f=viewAt(Math.PI/4,PITCH);HOMED=f.dist;return f}
+function fly(to,dur=850,done=null){if(anim&&anim.done){const prev=anim.done;anim=null;prev()}
+ const from={t:cam.target.clone(),d:cam.dist,y:cam.yaw,p:cam.pitch};const ty=to.yaw??cam.base;let dy=((ty-from.y)%(Math.PI*2)+Math.PI*3)%(Math.PI*2)-Math.PI;
+ if(to.yaw!=null)cam.base=to.yaw;anim={from,to:{t:to.target||cam.target.clone(),d:to.dist??cam.dist,y:from.y+dy,p:to.pitch??cam.pitch},t0:performance.now(),dur:reduced?1:dur,done};lastInput=performance.now()}
+function homeView(){return isoView()}
 function home(){const p=cam.pitch;cam.pitch=PITCH;const hv=homeView();cam.pitch=p;fly({...hv,yaw:Math.PI/4,pitch:PITCH});select(null)}
 function rotate(d,step=Math.PI/2){const sn=step===Math.PI/2?Math.round((cam.base-Math.PI/4)/step)*step+Math.PI/4:cam.base;fly({yaw:sn+d*step},step===Math.PI/2?700:260)}
 function tilt(deg){fly({pitch:clamp(cam.pitch+THREE.MathUtils.degToRad(deg),PMIN,PMAX)},260)}
@@ -417,12 +423,12 @@ let orb=null;
 stage.addEventListener('pointerdown',e=>{if(e.button>2)return;const r=stage.getBoundingClientRect(),pan=e.button===2||e.button===1||e.shiftKey;
  drag={x:e.clientX,y:e.clientY,pan,t:cam.target.clone(),g:groundAt(e.clientX-r.left,e.clientY-r.top),yaw:cam.yaw,p:cam.pitch,btn:e.button};moved=false;stage.setPointerCapture(e.pointerId);lastInput=performance.now()});
 stage.addEventListener('pointermove',e=>{const r=stage.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
- if(drag){if(!moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4)return;if(!moved){moved=true;anim=null;ZT.on=false;spin=false;stage.classList.add(drag.pan?'drag':'orbit')}lastInput=performance.now();
+ if(drag){if(!moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4)return;if(!moved){moved=true;if(anim&&anim.done){const cb=anim.done;anim=null;cb()}else anim=null;ZT.on=false;spin=false;stage.classList.add(drag.pan?'drag':'orbit')}lastInput=performance.now();
   if(drag.pan){if(!drag.g)return;cam.target.copy(drag.t);placeCamera();const g1=groundAt(px,py);if(g1){cam.target.copy(drag.t).add(drag.g.clone().sub(g1));placeCamera()}return}
   cam.yaw=drag.yaw-(e.clientX-drag.x)*.006;cam.base=cam.yaw;cam.pitch=clamp(drag.p+(e.clientY-drag.y)*.004,PMIN,PMAX);placeCamera();updOrbit();return}
  hoverAt(px,py)});
 stage.addEventListener('pointerup',e=>{stage.classList.remove('drag','orbit');const was=moved,b=drag?drag.btn:0;drag=null;if(was||b!==0)return;const r=stage.getBoundingClientRect();const id=pickAt(e.clientX-r.left,e.clientY-r.top);if(id)select(id,true)});
-stage.addEventListener('wheel',e=>{e.preventDefault();lastInput=performance.now();const r=stage.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;anim=null;const dy=clamp(e.deltaMode===1?e.deltaY*33:e.deltaY,-240,240);
+stage.addEventListener('wheel',e=>{e.preventDefault();lastInput=performance.now();const r=stage.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;if(anim&&anim.done){const cb=anim.done;anim=null;cb()}else anim=null;const dy=clamp(e.deltaMode===1?e.deltaY*33:e.deltaY,-240,240);
  ZT.dist=clamp((ZT.on?ZT.dist:cam.dist)*Math.exp(dy*.0016),HOMED*.16,HOMED*3.4);ZT.px=px;ZT.py=py;ZT.on=true;ZP.x=px;ZP.y=py;ZP.t=performance.now()},{passive:false});
 /* smooth zoom: glide toward the wheel's target, keeping the point under the cursor fixed */
 const ZT={on:false,dist:90,px:0,py:0},ZP={x:-1,y:-1,t:0};
@@ -979,19 +985,20 @@ stage.addEventListener('dblclick',e=>{const r=stage.getBoundingClientRect(),p=gr
  scene.traverse(m=>{if(!m.isMesh||m.material===HULL||m.material.transparent||!m.geometry||m.isSprite)return;const g=m.geometry;if(!g.parameters)return;const P=g.parameters;
   const big=P.width!=null?Math.max(P.width,P.height||0,P.depth||0):P.radiusTop!=null?P.height:0;if(big<.5)return;add.push(m)});
  add.forEach(m=>{const l=new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry,35),EM);l.raycast=()=>{};m.add(l)})}
-/* build-in: each block drops into place, one after another */
-const DROP=[];{let k=0;const seen=new Set();for(const id in OBJ){let g=OBJ[id].group;while(g.parent&&g.parent!==scene)g=g.parent;if(seen.has(g))continue;seen.add(g);DROP.push({g,y:g.position.y,d:180+k*55});g.position.y+=9;k++}}
+/* build-in: each block drops into place, one after another (skipped when morphing in from the 2D map) */
+const DROP=[];if(!(FROM2D&&!reduced)){let k=0;const seen=new Set();for(const id in OBJ){let g=OBJ[id].group;while(g.parent&&g.parent!==scene)g=g.parent;if(seen.has(g))continue;seen.add(g);DROP.push({g,y:g.position.y,d:180+k*55});g.position.y+=9;k++}}
 let T0=performance.now();{let pk='candy';try{pk=localStorage.getItem('wb-pal')||'candy'}catch(e){}setPalette(pk)}{let t='toon';try{t=localStorage.getItem('wb-theme')||'toon'}catch(e){}setTheme(t)}
-resize();{const hv=homeView();cam.target.copy(hv.target);cam.dist=hv.dist*1.25;placeCamera();fly(hv,1600)}
+resize();{const hv=homeView();if(FROM2D&&!reduced){const tv=topView();cam.target.copy(tv.target);cam.dist=tv.dist;cam.yaw=tv.yaw;cam.base=tv.yaw;cam.pitch=tv.pitch;placeCamera()}else{cam.target.copy(hv.target);cam.dist=hv.dist*1.25;placeCamera();fly(hv,1600)}}
 drawPanels();SI(drawPanels,1000);
 try{const tight=RE.classList.contains('native')&&RE.clientWidth<1500;  // inside the page the scene needs the width: compact rails until the visitor opens one
  for(const [k,c] of [['l','lc'],['r','rc']]){const v=localStorage.getItem('wb-rail-'+k);if(v==='1'||(v===null&&tight))$('#app').classList.add(c)}}catch(e){}
 renderHUD();$('#load').remove();
+if(FROM2D&&!reduced){visuals(performance.now());placeLabels();composer.render()}
 const ease=t=>t<.5?4*t*t*t:1-(-2*t+2)**3/2;
 let lastFrame=0;
 function loop(now){if(!RUN)return;
  if(now-lastInput>2500&&!anim&&!drag&&now-lastFrame<32){requestAnimationFrame(loop);return}lastFrame=now;  // untouched for 2.5 s: 30 frames a second is plenty, and it halves what the GPU does while you only watch (issue 1055)
- tickZoom();tickFleet();if(spin&&!anim&&!drag){cam.yaw+=.0025;cam.base=cam.yaw;placeCamera();updOrbit()}if(anim){const t=Math.min(1,(now-anim.t0)/anim.dur),k=ease(t);cam.target.lerpVectors(anim.from.t,anim.to.t,k);cam.dist=anim.from.d+(anim.to.d-anim.from.d)*k;cam.yaw=anim.from.y+(anim.to.y-anim.from.y)*k;cam.pitch=anim.from.p+(anim.to.p-anim.from.p)*k;if(t>=1)anim=null;placeCamera()}
+ tickZoom();tickFleet();if(spin&&!anim&&!drag){cam.yaw+=.0025;cam.base=cam.yaw;placeCamera();updOrbit()}if(anim){const t=Math.min(1,(now-anim.t0)/anim.dur),k=ease(t);cam.target.lerpVectors(anim.from.t,anim.to.t,k);cam.dist=anim.from.d+(anim.to.d-anim.from.d)*k;cam.yaw=anim.from.y+(anim.to.y-anim.from.y)*k;cam.pitch=anim.from.p+(anim.to.p-anim.from.p)*k;if(t>=1){const cb=anim.done;anim=null;placeCamera();if(cb)cb()}else placeCamera()}
  updOrbit();
  
  const zr=HOMED/cam.dist;bokeh.enabled=false;if(bokeh.enabled){bokeh.uniforms.focus.value=cam.dist;bokeh.uniforms.aperture.value=Math.min(.000035,(zr-2.2)*.00001)}
@@ -1006,9 +1013,35 @@ function loop(now){if(!RUN)return;
 requestAnimationFrame(loop);
 window.__wb={select,play,nodeAct,rotate,home,cam,OBJ,fly,V:THREE.Vector3,H:()=>HOMED,stats:()=>{const i=renderer.info;return{geometries:i.memory.geometries,textures:i.memory.textures,programs:(i.programs||[]).length,pixelRatio:renderer.getPixelRatio(),width:renderer.domElement.width,height:renderer.domElement.height,objects:scene.children.length}}};
 
-return {dispose(){RUN=false;TIMERS.forEach(clearInterval);KEYS.abort();MO.disconnect();RO.disconnect();try{renderer.dispose();renderer.forceContextLoss()}catch(e){/* already gone */}},
+return {dispose(){RUN=false;if(anim&&anim.done){const cb=anim.done;anim=null;cb()}else anim=null;TIMERS.forEach(clearInterval);KEYS.abort();MO.disconnect();RO.disconnect();try{renderer.dispose();renderer.forceContextLoss()}catch(e){/* already gone */}},
  /* the page's shared choices (issue 1055): the part chosen on the 2D map or the list, a live request on a measured cable, the plane or link in focus */
  focus(id){QUIET=true;try{if(id&&OBJ[id]){if(id!==sel)select(id,true)}else if(sel)select(null)}finally{QUIET=false}},
+ /* coordinated 2D <-> 3D camera morph (issue 1058) */
+ enterFrom2d(focusId,dur=650){
+  const hv=isoView();
+  if(focusId&&OBJ[focusId]){
+   QUIET=true;try{if(focusId!==sel)select(focusId,false)}finally{QUIET=false}
+   const o=OBJ[focusId];
+   if(o.kind==='node'||o.kind==='pool'){
+    const k=o.kind==='node'?o.n.k:focusId.slice(5),nid=o.kind==='node'?o.n.id:null;
+    const b=new THREE.Box3().setFromObject(OBJ['pool-'+k].group).expandByScalar(1);
+    fly(viewAt(.32,PITCH,b,.8),dur,()=>{if(RUN&&sel===focusId){QUIET=true;try{openRack(k,nid,false)}finally{QUIET=false}}});
+    return;
+   }
+   const t=new THREE.Box3().setFromObject(o.group).getCenter(new THREE.Vector3());t.y=Math.max(0,t.y-1.2);
+   const yaw=Math.PI/4,dist=HOMED/5.2,hw=dist*TH*ASP;t.add(new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw)).multiplyScalar(hw*.32));
+   fly({target:t,dist,yaw,pitch:PITCH},dur);
+   return;
+  }
+  fly(hv,dur);
+ },
+ tiltToFlat(dur=260){
+  if(R2.k)closeRack(false);
+  if(FID){FOC.classList.remove('on');FID=null;$$('.lb.fo').forEach(e=>e.classList.remove('fo'))}
+  if(reduced||!RUN)return Promise.resolve();
+  const tv=topView();
+  return new Promise(res=>fly(tv,dur,res));
+ },
  pulse(id,err=false){pulse(id,err)},
  emph(o={}){for(const k in EDGE){const e=EDGE[k];e.dim=!!((o.plane&&o.plane!==e.pl)||(o.cable&&o.cable!==k))}},
  cables:()=>Object.fromEntries(Object.entries(EDGE).map(([k,e])=>[k,{decl:e.decl,dim:e.dim,pl:e.pl}]))};
