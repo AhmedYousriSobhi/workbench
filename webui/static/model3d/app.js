@@ -12,7 +12,7 @@ import {RoundedBoxGeometry} from './vendor/jsm/geometries/RoundedBoxGeometry.js'
 import {Reflector} from './vendor/jsm/objects/Reflector.js';
 import {OutlinePass} from './vendor/jsm/postprocessing/OutlinePass.js';
 import {BokehPass} from './vendor/jsm/postprocessing/BokehPass.js';
-import {computeHomeBox,default3dTheme,dockCollapsed,loginPositions,serviceFilter} from '../js/m3dmodel.js';
+import {computeHomeBox,default3dTheme,dockCollapsed,loginPositions,pulseArcPoints,pulseScaleForDist,serviceFilter,serviceLayout,serviceTrunks,wireLodScale} from '../js/m3dmodel.js';
 
 /* Mounted twice over: standalone (/3d: ROOT is the document, RE its body) or inside the page's Topology tab (ROOT is a shadow root, RE the host
    element), so the page's CSS, ids and shortcuts and the model's never meet. dispose() stops every timer, listener and the render loop and gives the
@@ -141,8 +141,7 @@ const GLOWR=canvasTex(256,256,(g,w,h)=>{const r=g.createRadialGradient(w/2,h/2,0
 const FADE=canvasTex(8,256,(g,w,h)=>{const r=g.createLinearGradient(0,0,0,h);r.addColorStop(0,'rgba(255,255,255,0)');r.addColorStop(.75,'rgba(255,255,255,.55)');r.addColorStop(1,'rgba(255,255,255,1)');g.fillStyle=r;g.fillRect(0,0,w,h)},false);
 const std=(color,o={})=>new THREE.MeshStandardMaterial({color,roughness:Math.max(.62,o.r??.7),metalness:Math.min(.15,o.m??.1),emissive:o.e??0,emissiveIntensity:o.ei??1,envMapIntensity:(o.env??.7)*.45,transparent:!!o.t,opacity:o.o??1,map:o.map||null,depthWrite:o.dw??true});
 const CSCR=[],SIGNS=[],LANES=[],DECALS=[],RRING={};
-const SVCX=i=>-((SV.length-1)*1.8)+i*3.6;let DIVM=null;
-const SVRUNS=(()=>{const r=[];SV.forEach((s,i)=>{const last=r[r.length-1];if(last&&last.pl===s.pl)last.end=i;else r.push({pl:s.pl,start:i,end:i})});return r})();
+const SVL=serviceLayout(SV),SVCX=i=>SVL.xs[i],SVRUNS=SVL.runs;let DIVM=null;
 const glow=(hex,k=2.2)=>new THREE.MeshBasicMaterial({color:new THREE.Color(hex).multiplyScalar(k),toneMapped:false});
 const MAT={cab:std(0xffffff,{r:.42,m:.8,map:BRUSH,env:.9}),cabDark:std(0x15171b,{r:.5,m:.6}),srv:std(0x2a2e35,{r:.36,m:.7,env:1}),app:std(0xffffff,{r:.4,m:.75,map:BRUSH,env:.9}),dark:std(0x111216,{r:.6,m:.4}),
  mesh:std(0xffffff,{r:.6,m:.5,map:MESH}),glass:std(0xa9c2d8,{r:.04,m:.9,t:true,o:.14,env:1.6,dw:false}),rubber:std(0x121317,{r:.75,m:.05}),wall:std(0x16181d,{r:.8,m:.1}),handle:std(0x8a9099,{r:.25,m:1})};
@@ -375,13 +374,18 @@ const EDGE={};
    and it never glows with traffic, the same words as the 2D map's dashed lines; a measured cable keeps its lit core. */
 const STRIPE=canvasTex(64,4,(g,w)=>{g.fillStyle='white';g.fillRect(0,0,w*.6,4)},false);STRIPE.wrapS=THREE.RepeatWrapping;
 const DECL=id=>!!(LIVEDATA&&FEED&&FEED.measured&&!FEED.measured(id));
-function cable(id,pl,pts){const path=roundedPath(pts),len=path.getLength(),seg=Math.max(10,Math.round(len*7)),decl=DECL(id);
- const rub=new THREE.Mesh(new THREE.TubeGeometry(path,seg,.048,8,false),MAT.rubber);rub.castShadow=rub.receiveShadow=true;scene.add(rub);
- let map=null;if(decl){map=STRIPE.clone();map.repeat.set(Math.max(2,Math.round(len*.9)),1);map.needsUpdate=true}
- const fpath=roundedPath(pts,.7,.145),m=new THREE.MeshBasicMaterial({color:new THREE.Color(HEX[pl]).multiplyScalar(.55),toneMapped:false,...(decl?{map,transparent:true,depthWrite:false}:{})});
- const fib=new THREE.Mesh(new THREE.TubeGeometry(fpath,seg,.032,6,false),m);scene.add(fib);
- const gm=new THREE.MeshBasicMaterial({color:new THREE.Color(HEX[pl]),transparent:true,opacity:0,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending});const sleeve=new THREE.Mesh(new THREE.TubeGeometry(fpath,seg,.075,8,false),gm);sleeve.raycast=()=>{};scene.add(sleeve);
- EDGE[id]={path:fpath,len,pl,m,base:decl?.4:.55,hot:0,gm,sleeve,rate:0,err:0,decl,dim:false}}
+function cable(id,pl,pts,opt={}){const path=roundedPath(pts),len=path.getLength(),decl=DECL(id);
+ const gp=opt.geomPts||pts,gpath=gp===pts?path:roundedPath(gp),glen=gpath.getLength(),gseg=Math.max(6,Math.round(glen*7));
+ const rub=new THREE.Mesh(new THREE.TubeGeometry(gpath,gseg,.048,8,false),MAT.rubber);rub.castShadow=rub.receiveShadow=true;scene.add(rub);
+ let map=null;if(decl){map=STRIPE.clone();map.repeat.set(Math.max(2,Math.round(glen*.9)),1);map.needsUpdate=true}
+ const gfpath=roundedPath(gp,.7,.145),m=new THREE.MeshBasicMaterial({color:new THREE.Color(HEX[pl]).multiplyScalar(.55),toneMapped:false,...(decl?{map,transparent:true,depthWrite:false}:{})});
+ const fib=new THREE.Mesh(new THREE.TubeGeometry(gfpath,gseg,.032,6,false),m);scene.add(fib);
+ const gm=new THREE.MeshBasicMaterial({color:new THREE.Color(HEX[pl]),transparent:true,opacity:0,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending});const sleeve=new THREE.Mesh(new THREE.TubeGeometry(gfpath,gseg,.075,8,false),gm);sleeve.raycast=()=>{};scene.add(sleeve);
+ const fpath=gp===pts?gfpath:roundedPath(pts,.7,.145);
+ const ap=pulseArcPoints(fpath.getPointAt(0),fpath.getPointAt(1)),arc=new THREE.QuadraticBezierCurve3(new THREE.Vector3(...ap[0]),new THREE.Vector3(...ap[1]),new THREE.Vector3(...ap[2]));
+ const arcMat=new THREE.MeshBasicMaterial({color:new THREE.Color(HEX[pl]),transparent:true,opacity:0,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending});
+ const arcMesh=new THREE.Mesh(new THREE.TubeGeometry(arc,28,.032,6,false),arcMat);arcMesh.raycast=()=>{};arcMesh.visible=false;scene.add(arcMesh);
+ EDGE[id]={path:fpath,arc,arcMat,arcMesh,len,pl,m,base:decl?.4:.55,hot:0,gm,sleeve,rate:0,err:0,decl,dim:false}}
 if(HAS.teleport)cable('c-tp','access',[[-15.1,-3.5],[-12,-3.5]]);
 cable('login-ctld','control',LOGINS.length>1?[[-10.6,-7.9],[-10.6,-8.5],[-4.4,-8.5],[-4.4,-7.9]]:[[-9.3,-7],[-4.9,-7]]);
 LOGINS.forEach((lg,i)=>{const p=LPOS[i];
@@ -391,19 +395,36 @@ LOGINS.forEach((lg,i)=>{const p=LPOS[i];
  ['ctld-dbd','control',[[-3.8,-5.9],[-3.8,-4.3]]],['ctld-cpu','control',[[-2.7,-7.4],[2,-7.4]]],
  ['ctld-gpu','control',[[-3.8,-8.1],[-3.8,-9.6],[GX,-9.6],[GX,-8.4]]],['jump-cpu','access',[[-9.6,.35],[3.8,.35],[3.8,-5.6]]],['kube-api','k8s',[[-9.3,KZ],[-5,KZ]]],['api-k8s','k8s',[[-2.6,KZ],[.1,KZ]]]
 ].filter(([id])=>{const need={'c-jump':'jump','jump-cpu':'jump','c-kube':'k8s','kube-api':'k8s','api-k8s':'k8s','ctld-cpu':'cpu','ctld-gpu':'gpu'}[id];return(!need||HAS[need])&&!(id==='jump-cpu'&&!HAS.cpu)}).forEach(([id,pl,p])=>cable(id,pl,p));
-const svZ0=Math.max(5,7.2+DZ),svZs=Math.min(.18,(8.82+DZ-svZ0)/Math.max(1,SV.length-1));
-SV.forEach((s,i)=>{const bz=svZ0+i*svZs;cable('c-'+s.id,s.pl,[[-16.2+i*.14,4.95],[-16.2+i*.14,bz],[SVCX(i),bz],[SVCX(i),9+DZ]])});
+const SVT=serviceTrunks(SVRUNS,SVL.xs,DZ),TRUNKS=[];
+SVT.trunks.forEach(t=>{const tp=roundedPath(t.pts),tl=tp.getLength(),ts=Math.max(12,Math.round(tl*7));
+ const rub=new THREE.Mesh(new THREE.TubeGeometry(tp,ts,.062,8,false),MAT.rubber);rub.castShadow=rub.receiveShadow=true;scene.add(rub);
+ const fp=roundedPath(t.pts,.7,.15),m=new THREE.MeshBasicMaterial({color:new THREE.Color(HEX[t.pl]).multiplyScalar(.62),toneMapped:false});
+ const fib=new THREE.Mesh(new THREE.TubeGeometry(fp,ts,.042,6,false),m);scene.add(fib);
+ const gm=new THREE.MeshBasicMaterial({color:new THREE.Color(HEX[t.pl]),transparent:true,opacity:0,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending});
+ const sleeve=new THREE.Mesh(new THREE.TubeGeometry(fp,ts,.095,8,false),gm);sleeve.raycast=()=>{};scene.add(sleeve);
+ const jm=glow(HEX[t.pl],.9),jg=new THREE.SphereGeometry(.085,10,8);
+ t.junctions.forEach(([jx,jz])=>{const node=new THREE.Mesh(jg,jm);node.position.set(jx,.15,jz);node.raycast=()=>{};scene.add(node)});
+ TRUNKS.push({pl:t.pl,ids:SV.slice(t.start,t.end+1).map(s=>'c-'+s.id),m,gm,sleeve,jm})});
+SV.forEach((s,i)=>{const tap=SVT.taps[i];cable('c-'+s.id,s.pl,tap.pts,{geomPts:tap.tapPts})});
 if(S.gpuexp&&S.prom){const gi=SV.indexOf(S.gpuexp),pi=SV.indexOf(S.prom);cable('prom-gpu','mon',[[SVCX(gi)+1.4,10.3+DZ],[SVCX(pi)-1.4,10.3+DZ]])}
 const PULSE=[],PGEO=new THREE.SphereGeometry(.13,14,10);
 function pulse(id,err=false,rev=false,dur=1100){const e=EDGE[id];if(!e||reduced)return;const c=err?HEX.bad:HEX[e.pl];
  const parts=[0,1,2].map(i=>{const m=new THREE.Mesh(PGEO,new THREE.MeshBasicMaterial({color:new THREE.Color(c).multiplyScalar(err?3:2.6-i*.7),toneMapped:false,transparent:i>0,opacity:1-i*.3}));m.scale.setScalar(1-i*.25);scene.add(m);return m});
  PULSE.push({e,parts,t0:performance.now(),dur:dur*Math.max(.6,e.len/12),rev});e.hot=1}
-function tickPulses(now){for(let i=PULSE.length-1;i>=0;i--){const p=PULSE[i],t=(now-p.t0)/p.dur;if(t>=1.08){p.parts.forEach(m=>{scene.remove(m);m.material.dispose()});PULSE.splice(i,1);continue}
-  p.parts.forEach((m,k)=>{const tt=t-k*.035;if(tt<0||tt>1){m.visible=false;return}m.visible=true;const pt=p.e.path.getPointAt(clamp(p.rev?1-tt:tt,.001,.995));if(pt)m.position.copy(pt)})}
+function tickPulses(now){const psc=pulseScaleForDist(cam.dist,HOMED);
+ for(let i=PULSE.length-1;i>=0;i--){const p=PULSE[i],t=(now-p.t0)/p.dur;if(t>=1.08){p.parts.forEach(m=>{scene.remove(m);m.material.dispose()});PULSE.splice(i,1);continue}
+  p.parts.forEach((m,k)=>{const tt=t-k*.035;if(tt<0||tt>1){m.visible=false;return}m.visible=true;m.scale.setScalar((1-k*.25)*psc);const pt=(p.e.arc||p.e.path).getPointAt(clamp(p.rev?1-tt:tt,.001,.995));if(pt)m.position.copy(pt)})}
  const mx=Math.max(1,...SV.map(s=>sum(s.b.slice(-8))));
  for(const id in EDGE){const e=EDGE[id];e.hot*=.95;let r,er=0;if(id.startsWith('c-')&&S[id.slice(2)]){const sv=S[id.slice(2)],q=sum(sv.b.slice(-8));r=q/mx;er=q?sum(sv.eb.slice(-8))/q:0;if(sv.mode)er=Math.max(er,.6)}else r=Math.min(1,e.hot*.9);
   e.rate+=(r-e.rate)*.05;e.err+=(er-e.err)*.08;const c=new THREE.Color(HEX[e.pl]).lerp(new THREE.Color(HEX.bad),Math.min(1,e.err*1.6));
-  e.m.color.copy(c).multiplyScalar((e.base+e.hot*1.6+e.rate*.8)*(e.dim?.12:1));e.gm.color.copy(c);e.gm.opacity=e.decl||e.dim?0:Math.min(.55,.03+e.rate*.32+e.err*.25);const sc=.5+e.rate*.9+e.err*.4;e.sleeve.scale.set(1,1,1);e.sleeve.visible=e.gm.opacity>.035;e.sleeveW=sc}}
+  const lod=wireLodScale(e.decl&&!e.hot&&e.rate<.05,cam.dist,HOMED);
+  e.m.color.copy(c).multiplyScalar((e.base*lod+e.hot*1.6+e.rate*.9)*(e.dim?.12:1));e.gm.color.copy(c);e.gm.opacity=e.decl||e.dim?0:Math.min(.55,.03+e.rate*.32+e.err*.25);e.sleeve.scale.set(1,1,1);e.sleeve.visible=e.gm.opacity>.035;
+  e.arcMat.color.copy(c).multiplyScalar(1.3);e.arcMat.opacity=e.dim?0:Math.min(.72,e.hot*.48+e.rate*.35+e.err*.35);e.arcMesh.visible=e.arcMat.opacity>.03}
+ for(const tr of TRUNKS){const es=tr.ids.map(id=>EDGE[id]).filter(Boolean);if(!es.length)continue;
+  const r=Math.max(...es.map(e=>e.rate)),h=Math.max(...es.map(e=>e.hot)),er=Math.max(...es.map(e=>e.err)),dim=es.every(e=>e.dim);
+  const c=new THREE.Color(HEX[tr.pl]).lerp(new THREE.Color(HEX.bad),Math.min(1,er*1.6));
+  tr.m.color.copy(c).multiplyScalar((.62+h*1.4+r*.85)*(dim?.12:1));tr.jm.color.copy(c).multiplyScalar((.9+h*1.2+r*.7)*(dim?.15:1));
+  tr.gm.color.copy(c);tr.gm.opacity=dim?0:Math.min(.6,.04+r*.34+er*.25);tr.sleeve.visible=tr.gm.opacity>.035}}
 
 /* ---------- labels: slim text with a leader line down to the part ---------- */
 const LBL=$('#labels'),LB=[];
@@ -430,6 +451,7 @@ function fitDist(box3,pad=.9){const c=box3.getCenter(new THREE.Vector3());const 
  const hh=Math.max(my,mx/ASP)/pad;return{target:c,dist:hh/TH}}
 const homeBox=(()=>{scene.updateMatrixWorld(true);const b=new THREE.Box3(),boxes=[];
  for(const id in OBJ){const o=OBJ[id];if(!o||o.kind==='node'||!o.group)continue;b.setFromObject(o.group);if(!b.isEmpty())boxes.push({minX:b.min.x,maxX:b.max.x,minZ:b.min.z,maxZ:b.max.z})}
+ SVT.trunks.forEach(t=>boxes.push({minX:t.xLane-.4,maxX:SVCX(t.end),minZ:t.zLane-.4,maxZ:t.zLane+.4}));
  const hb=computeHomeBox(boxes);return new THREE.Box3(new THREE.Vector3(...hb.min),new THREE.Vector3(...hb.max))})();
 const TOP_P=THREE.MathUtils.degToRad(80);
 function viewAt(yaw,pitch,b=homeBox,pad=.96){const oy=cam.yaw,op=cam.pitch;cam.yaw=yaw;cam.pitch=pitch;const f=fitDist(b,pad);cam.yaw=oy;cam.pitch=op;return{...f,yaw,pitch}}
