@@ -204,3 +204,21 @@ def test_entity_parity_filters_built_services_and_supports_multiple_logins():
         assert sym in app
     for svc in ("s-jira-real", "s-dcgm-exporter", "s-real-gpu"):
         assert svc in model
+
+
+def test_2d_zoom_pan_lod_breadcrumb_minimap_timeline_and_deep_3d_are_wired():
+    """Issue 1057: 2D zoomable map with pan, semantic LOD, breadcrumb, minimap, timeline strip, and deep-zoom 3D bridge."""
+    html = (STATIC / "index.html").read_text()
+    css = (STATIC / "canvas.css").read_text()
+    tv = (STATIC / "js/topoview.js").read_text()
+    tp = (STATIC / "js/topoplan.js").read_text()
+    m3d = (STATIC / "js/m3d.js").read_text()
+    app = (M3D / "app.js").read_text()
+    for needle in ('id="t2dcrumb"', 'id="t2d-zin"', 'id="t2d-zout"', 'id="t2d-zfit"', 'id="t2d-deep3d"', 'id="t2dmini"', 'id="t2dminisvg"', 'id="t2dtime"', 'id="t2d-mk"'):
+        assert needle in html, needle
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b", tv) and not re.search(r"#[0-9a-fA-F]{3,8}\b", css)
+    for cls in (".t2dcrumb", ".t2dzoom", ".t2dmini", ".t2dtime", '[data-lod="0"]', '[data-lod="2"]'):
+        assert cls in css, cls
+    for sym in ("fitView(", "zoomAt(", "panBy(", "centerOn(", "lodOf(", "breadcrumbOf(", "minimapRect(", "timelineTicks(", "onDeep3d"):
+        assert sym in tp, sym
+    assert "onDeep3d(" in m3d and "onZoomOutTo2d:" in m3d and "onZoomOutTo2d()" in app
