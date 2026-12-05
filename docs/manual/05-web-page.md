@@ -139,6 +139,8 @@ A flat map of the same cluster, for when 3D is hard to run or control. It needs 
 - Click a unit for its floating panel on the right (without resizing the map on wide screens): what it is and its state.
 - For a node the panel adds temperature, GPUs, the **Break it** and **Fix it** buttons (the same actions as the list) and **Open in the list**.
 - Escape closes the panel, and every tile is a button you can reach with the keyboard.
+- **Zoom, pan, and levels:** scroll, pinch, drag, press `+`/`−`/`0` or use the toolbar buttons to pan and zoom across three detail levels (**Overview**, **Area**, **Detail**). A **breadcrumb** and a bottom-right **minimap** jump directly to a zone or back to the full cluster; scrolling past Detail (or pressing **3D ↗**) zooms into the 3D scene, and zooming out past **Fleet** in 3D returns to the flat 2D map.
+- A live 5-minute **timeline strip** along the bottom of the 2D map marks recent requests and faults as clickable ticks that jump to the affected unit.
 - **Units** in the map's bar picks how a unit is drawn: **Badges** (an icon for what it is, the default), **Cards** (name and state words) or **Compact** (for a large cluster).
 - Items that need you are listed above the map, each with a **Show** button that selects the node on the map.
 - **Run a test** opens Test run, and **Cluster architecture** opens the sheet where you change what the cluster is made of. The 3D view's top bar has the same **Architecture** button.

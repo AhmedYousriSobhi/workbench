@@ -347,7 +347,7 @@
 .t2dzoom { display:inline-flex; align-items:center; gap:4px; }
 .t2dzlvl { min-width:96px; text-align:center; font-variant-numeric:tabular-nums; }
 .t2dmini { position:absolute; right:var(--sp3); bottom:var(--sp3); z-index:2; width:168px; height:104px; padding:4px; background:var(--panel); border:1px solid var(--line-2); border-radius:10px; box-shadow:var(--shadow); opacity:.92; }
-.t2dbody:has(.t2ddetail:not([hidden])) .t2dmini { right:calc(min(320px,36%) + var(--sp6)); }
+.t2dbody:has(.t2ddetail:not([hidden])) .t2dmini { right:calc(min(320px,36%) + var(--sp5)); }
 .t2dminisvg { width:100%; height:100%; display:block; cursor:pointer; }
 .t2dminisvg .mz { fill:var(--raised); stroke:var(--line-2); stroke-width:4; cursor:pointer; }
 .t2dminisvg .mz[data-plane=access] { stroke:var(--plane-access); } .t2dminisvg .mz[data-plane=control] { stroke:var(--plane-control); }
