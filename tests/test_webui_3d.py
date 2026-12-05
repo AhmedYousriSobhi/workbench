@@ -192,3 +192,15 @@ def test_dock_collapse_dynamic_homebox_and_theme_continuity_are_wired():
     assert "pageTheme:" in m3d and "syncM3dTheme" in m3d and "syncM3dTheme()" in shell
     for fn in ("pagePolarity", "default3dTheme", "dockCollapsed", "computeHomeBox"):
         assert f"export function {fn}(" in model
+
+
+def test_entity_parity_filters_built_services_and_supports_multiple_logins():
+    """Issue 1066: 3D scene mirrors 2D built services (including optional ones) and all configured login nodes."""
+    app = (M3D / "app.js").read_text()
+    model = (STATIC / "js/m3dmodel.js").read_text()
+    for fn in ("serviceFilter", "loginPositions", "cableOf", "measuredCables"):
+        assert f"function {fn}(" in model
+    for sym in ("serviceFilter(", "loginPositions(", "LOGINS", "jirareal", "dcgm", "realgpu"):
+        assert sym in app
+    for svc in ("s-jira-real", "s-dcgm-exporter", "s-real-gpu"):
+        assert svc in model

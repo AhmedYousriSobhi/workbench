@@ -41,6 +41,8 @@ Research (2026-12-04): browsers cap active WebGL contexts at about 8 to 16 and F
 
 17. **3D viewport room, dynamic `homeBox`, and theme continuity (issue 1064).** `#dock` gets a toggle (`#td`, persisted in `wb-dock`) and starts collapsed natively inside Topology while auto-expanding whenever a scenario runs; `homeBox` is computed from the built scene objects via `computeHomeBox()` so smaller topologies frame tightly; and `FEED.pageTheme()` (`pagePolarity`, `default3dTheme`) aligns an unpinned 3D look with the page's light or dark polarity (`studio` on dark, `toon` on light) without overriding explicit 3D look picks.
 
+18. **2D ↔ 3D entity parity (issue 1066).** `serviceFilter()` filters the 3D scene's services row (`SV`) by `LIVEDATA.services` (adding optional built services `jira-real`, `dcgm-exporter`, and `real-gpu`, and showing the Prometheus/Grafana/Alertmanager stack when alerts are present while keeping full sample mode on standalone `/3d`), and `loginPositions()` places every login node from `LIVEDATA.logins` with 1:1 `to3d`/`from3d` and `cableOf`/`measuredCables` mapping.
+
 ## Consequences
 
 SPEC W-4, W-12, W-17c, W-19 and W-20 were rewritten with phase 2 (W-20 is retired). The scene still polls Slurm stats and traffic itself. Software-GL machines draw it slowly; a real GPU is fine.

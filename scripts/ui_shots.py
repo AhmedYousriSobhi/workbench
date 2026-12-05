@@ -676,6 +676,14 @@ def check_switch(browser, base_url: str, ui_token: str, scheme: str) -> list[str
         bad.append(f"switch ({scheme}): one canvas, picture/hold gone, same part chosen and link counts in the scene's bar: {st}")
     if st["pitch"] is None or st["pitch"] >= 0.9:
         bad.append(f"switch ({scheme}): 2D -> 3D camera should settle to isometric (~0.52 rad), got pitch={st['pitch']!r}")
+    ep = pg.evaluate("""() => { const ks = Object.keys(window.__wb.OBJ);
+        window.__wb.select('login2'); const s2 = v2dSel;
+        return {hasLogins: ['login', 'login2', 'login3'].every(k => ks.includes(k)),
+          hasSvcs: ['s-bmc', 's-bcm', 's-jira', 's-gpuexp'].every(k => ks.includes(k)),
+          noUnbuilt: ['s-prom', 's-alert', 's-grafana', 's-slurmrestd', 's-jirareal', 's-dcgm'].every(k => !ks.includes(k)),
+          sel2: s2, ks}; }""")
+    if not (ep["hasLogins"] and ep["hasSvcs"] and ep["noUnbuilt"]) or ep["sel2"] != "a-login2":
+        bad.append(f"switch ({scheme}): 3D scene must match 2D logins and built services 1:1: {ep}")
     pg.evaluate("""() => { const sr = document.getElementById('m3dhost').shadowRoot, r2x = sr.querySelector('[data-r2x]');
         if (r2x) r2x.click();
         window.__wb.select('pool-cpu');
