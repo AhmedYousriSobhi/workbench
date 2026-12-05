@@ -338,17 +338,21 @@
 .t2dlegend .lgpl i { display:inline-block; width:14px; height:4px; border-radius:2px; background:var(--plane-control); } .t2dlegend .lgpl[data-plane=access] i { background:var(--plane-access); } .t2dlegend .lgpl[data-plane=management] i { background:var(--plane-management); } .t2dlegend .lgpl[data-plane=monitoring] i { background:var(--plane-monitoring); }
 .t2dtip { position:absolute; z-index:3; max-width:300px; display:grid; gap:2px; padding:var(--sp2) var(--sp3); background:var(--panel); border:1px solid var(--line-2); border-radius:8px; box-shadow:var(--shadow); font-size:.8125rem; color:var(--fg-2); pointer-events:none; }
 .t2dtip b { color:var(--fg); } .t2dtip[hidden] { display:none; }
-/* One tool, three layouts (issue 1055): going from the 2D map to 3D, the map stays in the box as a picture, tilts back while the scene builds and
-   fades as it appears ("raise"); going back, the map lands flat from a tilt ("flatten"). Still with reduced motion (m3d.js skips both). */
-.m3dghost { position:absolute; inset:0; z-index:2; display:grid; place-items:center; padding:var(--sp3); background:var(--bg); pointer-events:none; perspective:1200px; }
-.m3dghost .t2dsvg { width:100%; height:100%; max-height:none; min-height:0; transform-origin:50% 60%; }
+/* One tool, three layouts (issue 1058): coordinated morph between the 2D map and the 3D scene. 2D to 3D: the map stays pinned with the
+   switcher while the scene builds at top-down, cross-fades once the first frame renders, and tilts to isometric; 3D to 2D: the scene tilts up
+   to top-down, cross-fades into the flat map, and then disposes WebGL. Still with reduced motion (m3d.js skips both). */
+.m3dhold { position:absolute; top:var(--sp2); left:var(--sp3); z-index:3; display:flex; align-items:center; gap:var(--sp2); }
+.m3dghost { position:absolute; inset:0; z-index:2; display:grid; place-items:center; padding:var(--sp3); background:var(--bg); pointer-events:none; opacity:1; }
+.m3dghost .t2dsvg { width:100%; height:100%; max-height:none; min-height:0; transform-origin:50% 50%; }
 .m3dghost.go { opacity:0; }
 @media (prefers-reduced-motion: no-preference) {
-  .m3dghost .t2dsvg { animation:t2draise 1.6s cubic-bezier(.3,.7,.3,1) forwards; }
-  .m3dghost.go { transition:opacity .6s ease-out; } .m3dghost.go .t2dsvg { transform:rotateX(58deg) scale(.86) translateY(-4%); transition:transform .6s ease-in; }
-  @keyframes t2draise { to { transform:rotateX(34deg) scale(.94); } }
-  .t2dwrap.t2denter .t2dbody { animation:t2dfade .45s ease-out; } .t2dwrap.t2denter.from3d .t2dbody { animation:t2dflat .7s cubic-bezier(.2,.8,.3,1); transform-origin:50% 40%; }
-  @keyframes t2dfade { from { opacity:0; } } @keyframes t2dflat { from { opacity:.2; transform:perspective(1200px) rotateX(40deg) scale(.9); } }
+  .m3dghost { transition:opacity .24s ease-out; }
+  .m3dghost .t2dsvg { transition:transform .24s ease-out; }
+  .m3dghost.go .t2dsvg { transform:scale(.985); }
+  .t2dwrap.t2denter .t2dbody { animation:t2dfade .22s ease-out; }
+  .t2dwrap.t2denter.from3d .t2dbody { animation:t2dflat .22s ease-out; }
+  @keyframes t2dfade { from { opacity:0; } }
+  @keyframes t2dflat { from { opacity:0; transform:scale(.985); } }
 }
 .m3dlinks { align-self:center; padding:0 var(--sp2); color:inherit; white-space:nowrap; font-variant-numeric:tabular-nums; }
 /* The Cluster architecture sheet (issue 1055): a live preview of the cluster the form describes, drawn by the 2D map's own model. New units carry a

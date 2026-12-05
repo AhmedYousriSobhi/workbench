@@ -159,3 +159,20 @@ def test_the_scene_layout_follows_what_the_cluster_has():
     for part in ("rack('k8s',1.8,KZ,", "['kubectl',-10.6,KZ,", "['apisrv',-3.8,KZ,", "['kube-api','k8s',[[-9.3,KZ],[-5,KZ]]]", "lane(-13.6,2.4+KS,4.2,5.7+KS,", "const x=SVCX(i),z=10+DZ;"):
         assert part in js, part
     assert "if(HAS.cpu)rack('cpu'" in js and "if(HAS.gpu)rack('gpu',GX," in js and "APL.filter(([id])=>ACHAS(id))" in js
+
+
+def test_coordinated_2d_3d_transition_hooks_are_wired():
+    """Issue 1058: 2D <-> 3D uses a coordinated top-down <-> isometric morph with single WebGL context and pure plan helpers."""
+    app = (M3D / "app.js").read_text()
+    m3d = (STATIC / "js/m3d.js").read_text()
+    model = (STATIC / "js/m3dmodel.js").read_text()
+    assert "FROM2D" in app and "FEED.from2d" in app
+    assert "enterFrom2d(" in app and "tiltToFlat(" in app
+    assert "from2d: () => mountFrom2d" in m3d and "transitionPlan(" in m3d and "exitTimeoutMs(" in m3d and "holdSwitcher(" in m3d
+    assert "export function transitionPlan(" in model and "export function exitTimeoutMs(" in model
+
+
+def test_outline_set_deduplicates_ancestor_and_descendant():
+    """OutlinePass caches mesh visibility per selectedObjects entry; overlapping rack + node hides the node meshes permanently."""
+    app = (M3D / "app.js").read_text()
+    assert "hasAnc(" in app and "!hasAnc(a,b)" in app and "!hasAnc(b,a)" in app

@@ -3,7 +3,7 @@ import { $ } from './util.js';
 import { paintViewSeg } from './shell.js';
 import { loadCluster } from './cluster.js';
 import { showNode } from './node.js';
-import { M3D_NOTE, PLANE3D, SCENE_TRAFFIC, cableOf, canDraw3d, frameWanted, from3d, measuredCables, navMode, prefOf, to3d, viewOf } from './m3dmodel.js';
+import { M3D_NOTE, PLANE3D, SCENE_TRAFFIC, cableOf, canDraw3d, exitTimeoutMs, frameWanted, from3d, measuredCables, navMode, prefOf, to3d, transitionPlan, viewOf } from './m3dmodel.js';
 import { paintMap2d } from './topoplan.js';
 import { topoSig } from './topomodel.js';
 import { edgeRates, flowEdgeId } from './toporoute.js';
@@ -17,14 +17,26 @@ const BASE = '/static/model3d/', FAIL_NOTE = 'The 3D view could not start in thi
 // The shared choices (issue 1055): the part chosen in the scene becomes the map's and the list's selection (S.v2dSel, in the map's ids), and a
 // cable is drawn measured only when its graph edge is (m3dmodel.js), the same evidence the 2D map shows.
 let measured = new Set();
+let mountFrom2d = false, leaving = false;
 const FEED = { cluster: () => S.lastCl, gov: () => S.lastGov, refresh: () => loadCluster(), measured: id => measured.has(id),
+  from2d: () => mountFrom2d,
   onSelect: id => { S.v2dSel = from3d(id); S.v2dLink = null; } };
 let handle = null, tok = 0, up = false, viewHome = null, seat = 'list', mountSig = '', pendingSig = '', pendingN = 0;
 
 function seatSwitcher(where) {  // the 3D | 2D | List switcher lives in the scene's top bar while 3D is the view, in the map's bar for 2D, in the view row otherwise
   const seg = $('viewseg');
-  if (where === '3d') { seg.slot = 'views'; $('m3dhost').append(seg, linksChip(), archBtn(), fullBtn()); paintLinks3d(); }
-  else { seg.removeAttribute('slot'); $('m3dfs')?.remove(); $('m3darch')?.remove(); $('m3dlinks')?.remove(); (where === '2d' ? $('t2dbar') : viewHome).prepend(seg); }
+  if (where === '3d') { $('m3dhold')?.remove(); seg.slot = 'views'; $('m3dhost').append(seg, linksChip(), archBtn(), fullBtn()); paintLinks3d(); }
+  else { $('m3dhold')?.remove(); seg.removeAttribute('slot'); $('m3dfs')?.remove(); $('m3darch')?.remove(); $('m3dlinks')?.remove(); (where === '2d' ? $('t2dbar') : viewHome).prepend(seg); }
+}
+
+function holdSwitcher() {  // keep 3D | 2D | List visible and clickable above the ghost while the shadow root fetches and mounts
+  const seg = $('viewseg');
+  $('m3dfs')?.remove(); $('m3darch')?.remove(); $('m3dlinks')?.remove();
+  seg.removeAttribute('slot');
+  let h = $('m3dhold');
+  if (!h) { h = document.createElement('div'); h.id = 'm3dhold'; h.className = 'm3dhold'; $('m3dwrap').append(h); }
+  h.append(seg);
+  seat = 'hold';
 }
 
 function fullBtn() {  // the scene alone: the browser's full screen on the box (Esc leaves it); it hides the page header and menu too
@@ -74,23 +86,31 @@ function css(sh) {  // the stylesheet must be loaded before the model measures i
 }
 
 async function start() {
-  const my = ++tok, host = $('m3dhost'), sh = host.shadowRoot || host.attachShadow({ mode: 'open' });
+  const my = ++tok, host = $('m3dhost'), sh = host.shadowRoot || host.attachShadow({ mode: 'open' }), from2d = mountFrom2d;
   $('m3dwrap').dataset.busy = '1';  // the box says so while the model builds
   sh.replaceChildren(); host.classList.add('native');
   const [html] = await Promise.all([fetch('/3d', { credentials: 'same-origin' }).then(r => r.text()), css(sh)]);
+  if (my !== tok) return;
   const app = new DOMParser().parseFromString(html, 'text/html').getElementById('app');
   sh.append(document.importNode(app, true));
   const slot = document.createElement('slot'); slot.name = 'views'; sh.querySelector('#crumb').after(slot);
+  seat = '3d'; seatSwitcher('3d');
   let h; mountSig = topoSig(S.lastCl); measured = measuredCables(S.lastCl && S.lastCl.graph);
   try { h = await (await import(BASE + 'app.js')).mount(sh, host, FEED); }
   catch (e) { if (my !== tok) return; throw e; }  // left while it was building: the half-made mount fails on its own cleared markup, which is not a failure to start
   if (my !== tok) { h.dispose(); return; }  // the view was left while it was starting
-  handle = h; S.m3dLive = true; delete $('m3dwrap').dataset.busy;
-  shareTo3d(); settleGhost();
+  handle = h; S.m3dLive = true; mountFrom2d = false; delete $('m3dwrap').dataset.busy;
+  if (from2d && moving()) {
+    handle.emph({ plane: S.v2dPlane && S.v2dPlane !== 'all' ? PLANE3D[S.v2dPlane] : null, cable: S.v2dLink ? cableOf(S.v2dLink) : null });
+    handle.enterFrom2d(to3d(S.v2dSel), 650);
+    settleGhost();
+  } else {
+    shareTo3d(); settleGhost();
+  }
 }
 
 function stop() {
-  $('m3dghost')?.remove(); tok++; S.m3dLive = false; delete $('m3dwrap').dataset.busy;
+  $('m3dghost')?.remove(); $('m3dhold')?.remove(); tok++; leaving = false; mountFrom2d = false; S.m3dLive = false; delete $('m3dwrap').dataset.busy;
   if (handle) { handle.dispose(); handle = null; }
   const sh = $('m3dhost').shadowRoot; if (sh) sh.replaceChildren();
 }
@@ -107,7 +127,7 @@ export function paintNav() {  // the navigation shrinks to icons while the 3D vi
 // built again: after the same new shape has been seen twice in a row (a rebuild reports nodes one after another), and never from an empty snapshot.
 export function checkTopology() {
   paintLinks3d();
-  if (!up || !S.m3dLive) return;
+  if (!up || !S.m3dLive || leaving) return;
   const sig = topoSig(S.lastCl);
   if (!sig || sig === mountSig) { pendingSig = ''; pendingN = 0; return; }
   pendingN = sig === pendingSig ? pendingN + 1 : 1; pendingSig = sig;
@@ -117,13 +137,22 @@ export function checkTopology() {
 
 export function syncM3d() {
   paintNav();  // mount while wanted, dispose otherwise (frees the WebGL context)
-  const want = frameWanted(S.m3d, $('main').dataset.tab);
+  const tab = $('main').dataset.tab;
+  if (leaving) {
+    if (tab !== 'nodes') {
+      leaving = false; up = false; stop();
+      seat = '2d'; seatSwitcher('2d');
+      $('m3dwrap').hidden = true; $('t2dwrap').hidden = false; paintMap2d();
+    }
+    return;
+  }
+  const want = frameWanted(S.m3d, tab);
   if (want && !up) { up = true; start().catch(failed); } else if (!want && up) { up = false; stop(); }
 }
 
-// The switch between the flat map and the scene (issue 1055). 2D to 3D: the map stays in the box as a picture while the scene builds and tilts
-// back, then fades as the scene appears ("raise"); 3D to 2D: the map lands flat from a tilt ("flatten"). An SVG copy, never a second WebGL
-// context; nothing moves with reduced motion.
+// Coordinated 2D <-> 3D morph (issue 1058). 2D to 3D: the flat map stays pinned while the scene mounts at top-down with no block drop,
+// cross-fades once the first WebGL frame renders, and tilts down to isometric; 3D to 2D: the scene tilts up to top-down, cross-fades into
+// the flat map, and then disposes WebGL. Never a second WebGL context; instant cut with reduced motion.
 const moving = () => !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
 function raiseGhost() {
   $('m3dghost')?.remove();
@@ -133,30 +162,71 @@ function raiseGhost() {
   c.removeAttribute('id'); c.querySelectorAll('[id]').forEach(el => el.removeAttribute('id')); c.querySelectorAll('[tabindex]').forEach(el => el.removeAttribute('tabindex'));
   g.append(c); $('m3dwrap').append(g);
 }
-function settleGhost() { const g = $('m3dghost'); if (!g) return; g.classList.add('go'); setTimeout(() => g.remove(), 700); }
+function settleGhost() {
+  const g = $('m3dghost'); if (!g) return;
+  if (!moving()) { g.remove(); return; }
+  requestAnimationFrame(() => g.classList.add('go'));
+  setTimeout(() => g.remove(), 280);
+}
 function flatten(from) {
   const w = $('t2dwrap'); if (!moving()) return;
   w.classList.remove('t2denter', 'from3d'); void w.offsetWidth; w.classList.add('t2denter'); if (from === '3d') w.classList.add('from3d');
-  clearTimeout(w._enter); w._enter = setTimeout(() => w.classList.remove('t2denter', 'from3d'), 800);
+  clearTimeout(w._enter); w._enter = setTimeout(() => w.classList.remove('t2denter', 'from3d'), 320);
 }
 
 function failed(e) {  // WebGL refused after all (the probe passed but the context could not be made): one line, back to the Circuit
   console.error('The 3D view could not start:', e && e.stack || e);
-  $('m3dghost')?.remove(); up = false; stop(); S.webgl = false; $('vw-3d').disabled = true; $('vw-3d').title = FAIL_NOTE;
+  $('m3dghost')?.remove(); $('m3dhold')?.remove(); up = false; stop(); S.webgl = false; $('vw-3d').disabled = true; $('vw-3d').title = FAIL_NOTE;
   $('m3dnote').textContent = FAIL_NOTE; $('m3dnote').hidden = false; setView('2d', false);
 }
 
 export function setM3d(on, remember = true) { setView(on ? '3d' : 'list', remember); }  // kept for the callers that only know "3D or the list"
 
 export function setView(v, remember = true) {
-  const was = S.m3d ? '3d' : S.v2d ? '2d' : 'list';
+  const was = leaving ? '2d' : (S.m3d ? '3d' : S.v2d ? '2d' : 'list');
   if (was === 'list' && S.openNode && !$('nodepane').hidden) S.v2dSel = 'n-' + S.openNode;  // the node open in the list stays chosen on the map and in the scene
-  S.m3d = v === '3d' && S.webgl; S.v2d = v === '2d';
+  const target = v === '3d' && !S.webgl ? '2d' : v;
+  const plan = transitionPlan(was, target, !moving());
+
+  if (target === '3d' && leaving && up && handle) {
+    tok++; leaving = false; S.m3d = true; S.v2d = false;
+    if (remember) try { localStorage.setItem('workbench-m3d', 'on'); } catch (e) { /* not remembered */ }
+    if (seat !== '3d') { seat = '3d'; seatSwitcher('3d'); }
+    handle.emph({ plane: S.v2dPlane && S.v2dPlane !== 'all' ? PLANE3D[S.v2dPlane] : null, cable: S.v2dLink ? cableOf(S.v2dLink) : null });
+    handle.enterFrom2d(to3d(S.v2dSel), 450);
+    paintViewSeg(); paintNav();
+    window.dispatchEvent(new Event('resize'));
+    return;
+  }
+
+  if (plan === 'morph-out' && up && handle && !$('m3dghost')) {
+    leaving = true; const my = ++tok, waitMs = 260;
+    S.m3d = false; S.v2d = true;
+    if (remember) try { localStorage.setItem('workbench-m3d', '2d'); } catch (e) { /* not remembered */ }
+    paintViewSeg();
+    Promise.race([handle.tiltToFlat(waitMs), new Promise(r => setTimeout(r, exitTimeoutMs(waitMs)))]).then(() => {
+      if (my !== tok) return;
+      leaving = false; up = false; stop();
+      seat = '2d'; seatSwitcher('2d');
+      $('trafficpanel').toggleAttribute('data-m3d', true); $('m3dwrap').hidden = true; $('t2dwrap').hidden = false;
+      flatten('3d'); paintMap2d(); paintNav();
+      window.dispatchEvent(new Event('resize'));
+    });
+    return;
+  }
+
+  if (leaving) { leaving = false; tok++; }
+  S.m3d = target === '3d'; S.v2d = target === '2d';
   const now = S.m3d ? '3d' : S.v2d ? '2d' : 'list';
-  if (now !== seat) { seat = now; seatSwitcher(now); }
-  if (now === '3d' && was === '2d' && !up) raiseGhost();
+  if (now === '3d' && !up) {
+    mountFrom2d = plan === 'morph-in';
+    if (mountFrom2d) raiseGhost();
+    holdSwitcher();
+  } else if (now !== seat) {
+    seat = now; seatSwitcher(now);
+  }
   $('trafficpanel').toggleAttribute('data-m3d', S.m3d || S.v2d); $('m3dwrap').hidden = !S.m3d; $('t2dwrap').hidden = !S.v2d;
-  if (now === '2d' && was !== '2d') flatten(was);
+  if (now === '2d' && was !== '2d' && plan !== 'cut') flatten(was);
   if (now === 'list' && was !== 'list' && S.v2dSel && S.v2dSel.startsWith('n-')) showNode(S.v2dSel.slice(2));  // and the other way: the chosen node opens in the list
   if (remember) try { localStorage.setItem('workbench-m3d', now === '3d' ? 'on' : now === '2d' ? '2d' : 'off'); } catch (e) { /* not remembered */ }
   paintViewSeg(); syncM3d(); paintMap2d();
