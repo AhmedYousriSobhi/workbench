@@ -4,7 +4,7 @@ import { paintViewSeg } from './shell.js';
 import { loadCluster } from './cluster.js';
 import { showNode } from './node.js';
 import { M3D_NOTE, PLANE3D, SCENE_TRAFFIC, cableOf, canDraw3d, exitTimeoutMs, frameWanted, from3d, measuredCables, navMode, pagePolarity, prefOf, to3d, transitionPlan, viewOf } from './m3dmodel.js';
-import { paintMap2d } from './topoplan.js';
+import { paintMap2d, onDeep3d } from './topoplan.js';
 import { topoSig } from './topomodel.js';
 import { edgeRates, flowEdgeId } from './toporoute.js';
 
@@ -21,6 +21,7 @@ let mountFrom2d = false, leaving = false;
 const FEED = { cluster: () => S.lastCl, gov: () => S.lastGov, refresh: () => loadCluster(), measured: id => measured.has(id),
   from2d: () => mountFrom2d,
   pageTheme: () => pagePolarity(document.documentElement.dataset.theme, typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches),
+  onZoomOutTo2d: () => { if (S.m3d && !leaving) setView('2d'); },
   onSelect: id => { S.v2dSel = from3d(id); S.v2dLink = null; } };
 let handle = null, tok = 0, up = false, viewHome = null, seat = 'list', mountSig = '', pendingSig = '', pendingN = 0;
 
@@ -181,6 +182,7 @@ function flatten(from) {
 function failed(e) {  // WebGL refused after all (the probe passed but the context could not be made): one line, back to the Circuit
   console.error('The 3D view could not start:', e && e.stack || e);
   $('m3dghost')?.remove(); $('m3dhold')?.remove(); up = false; stop(); S.webgl = false; $('vw-3d').disabled = true; $('vw-3d').title = FAIL_NOTE;
+  onDeep3d(null); if ($('t2d-deep3d')) $('t2d-deep3d').hidden = true;
   $('m3dnote').textContent = FAIL_NOTE; $('m3dnote').hidden = false; setView('2d', false);
 }
 
@@ -242,6 +244,7 @@ export function init() {
   let stored = null; try { stored = localStorage.getItem('workbench-m3d'); } catch (e) { /* default */ }
   const pref = prefOf(stored), b = $('vw-3d');
   if (!S.webgl) { b.disabled = true; b.title = M3D_NOTE; $('m3dnote').textContent = M3D_NOTE; $('m3dnote').hidden = false; }
+  else { onDeep3d(() => { if (S.webgl) setView('3d'); }); if ($('t2d-deep3d')) $('t2d-deep3d').hidden = false; }
   b.onclick = () => setView('3d');
   $('vw-2d').onclick = () => setView('2d');
   try { navPref = localStorage.getItem('workbench-nav'); } catch (e) { /* auto */ }

@@ -455,6 +455,7 @@ stage.addEventListener('pointermove',e=>{const r=stage.getBoundingClientRect(),p
  hoverAt(px,py)});
 stage.addEventListener('pointerup',e=>{stage.classList.remove('drag','orbit');const was=moved,b=drag?drag.btn:0;drag=null;if(was||b!==0)return;const r=stage.getBoundingClientRect();const id=pickAt(e.clientX-r.left,e.clientY-r.top);if(id)select(id,true)});
 stage.addEventListener('wheel',e=>{e.preventDefault();lastInput=performance.now();const r=stage.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;if(anim&&anim.done){const cb=anim.done;anim=null;cb()}else anim=null;const dy=clamp(e.deltaMode===1?e.deltaY*33:e.deltaY,-240,240);
+ if(RE.classList.contains('native')&&FEED&&FEED.onZoomOutTo2d&&dy>0&&cam.dist>=HOMED*2.95){FEED.onZoomOutTo2d();return}
  ZT.dist=clamp((ZT.on?ZT.dist:cam.dist)*Math.exp(dy*.0016),HOMED*.16,HOMED*3.4);ZT.px=px;ZT.py=py;ZT.on=true;ZP.x=px;ZP.y=py;ZP.t=performance.now()},{passive:false});
 /* smooth zoom: glide toward the wheel's target, keeping the point under the cursor fixed */
 const ZT={on:false,dist:90,px:0,py:0},ZP={x:-1,y:-1,t:0};

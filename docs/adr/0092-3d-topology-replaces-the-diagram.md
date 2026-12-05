@@ -43,6 +43,8 @@ Research (2026-12-04): browsers cap active WebGL contexts at about 8 to 16 and F
 
 18. **2D ↔ 3D entity parity (issue 1066).** `serviceFilter()` filters the 3D scene's services row (`SV`) by `LIVEDATA.services` (adding optional built services `jira-real`, `dcgm-exporter`, and `real-gpu`, and showing the Prometheus/Grafana/Alertmanager stack when alerts are present while keeping full sample mode on standalone `/3d`), and `loginPositions()` places every login node from `LIVEDATA.logins` with 1:1 `to3d`/`from3d` and `cableOf`/`measuredCables` mapping.
 
+19. **2D zoom, pan, semantic LOD, breadcrumb, minimap, timeline strip, and 3D as deep zoom (issue 1057, owner scope decisions 2026-12-05).** Owner confirmed: (1) the zoomable map stays inside the Topology tab (left navigation remains); (2) 3D is reachable as a deep zoom level from the 2D map (scrolling or stepping past `Detail` / `#t2d-deep3d` mounts 3D focused on the selection; scrolling out past `Fleet` in 3D tilts back to 2D and disposes WebGL, preserving the single-WebGL-context rule, switcher, and no-WebGL fallback); and (3) the live 5-minute event timeline strip lives on the Topology map (`#t2dtime`). Pure view math (`fitView`, `clampView`, `zoomAt`, `panBy`, `centerOn`, `lodOf`, `wants3dEnter`, `breadcrumbOf`, `minimapRect`, `worldFromMinimap`, `timelineTicks`) lives in `webui/static/js/topoview.js`.
+
 ## Consequences
 
 SPEC W-4, W-12, W-17c, W-19 and W-20 were rewritten with phase 2 (W-20 is retired). The scene still polls Slurm stats and traffic itself. Software-GL machines draw it slowly; a real GPU is fine.

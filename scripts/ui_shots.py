@@ -590,6 +590,29 @@ def check_map2d(browser, base_url: str, ui_token: str, scheme: str, shot: str | 
         bad.append(f"2D map ({scheme}): opening #t2ddetail must float without shrinking the map (before={w_before}, after={d['w']})")
     if d["open"] and d["acts"] < 2:
         bad.append(f"2D map ({scheme}): a node's panel needs its fault and fix buttons: {d}")
+    z_check = pg.evaluate("""() => {
+        const vb0 = document.getElementById('t2dmap').getAttribute('viewBox');
+        document.getElementById('t2d-zin').click(); document.getElementById('t2d-zin').click();
+        const lodIn = document.getElementById('t2dmap').dataset.lod, vbIn = document.getElementById('t2dmap').getAttribute('viewBox');
+        const crumbs = [...document.querySelectorAll('#t2dcrumb .cb')].map(b => b.textContent);
+        document.getElementById('t2d-zfit').click();
+        const lodFit = document.getElementById('t2dmap').dataset.lod;
+        document.getElementById('t2d-zout').click();
+        const lodOut = document.getElementById('t2dmap').dataset.lod;
+        document.getElementById('t2d-zfit').click();
+        const miniZones = document.querySelectorAll('#t2dminisvg .mz').length, miniBox = document.querySelectorAll('#t2dminisvg .mvbox').length;
+        const firstZone = document.querySelector('#t2dminisvg .mz');
+        if (firstZone) firstZone.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+        const vbMini = document.getElementById('t2dmap').getAttribute('viewBox');
+        document.getElementById('t2d-zfit').click();
+        return {vb0, lodIn, vbIn, crumbs, lodFit, lodOut, miniZones, miniBox, vbMini, ticks: document.querySelectorAll('#t2d-mk .tk').length};
+    }""")
+    if z_check["lodIn"] != "2" or z_check["lodFit"] != "1" or z_check["lodOut"] != "0" or z_check["vbIn"] == z_check["vb0"]:
+        bad.append(f"2D map ({scheme}): zoom controls must step through LOD 2 -> 1 -> 0: {z_check}")
+    if "Cluster" not in z_check["crumbs"] or len(z_check["crumbs"]) < 2 or z_check["miniZones"] < 3 or z_check["miniBox"] != 1 or z_check["vbMini"] == z_check["vb0"]:
+        bad.append(f"2D map ({scheme}): breadcrumb and minimap must reflect and navigate the viewport: {z_check}")
+    if z_check["ticks"] < 1:
+        bad.append(f"2D map ({scheme}): timeline strip must record flow event ticks: {z_check}")
     if shot:
         pg.screenshot(path=shot)
     pg.evaluate("document.getElementById('t2dwrap').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))")
@@ -705,6 +728,14 @@ def check_switch(browser, base_url: str, ui_token: str, scheme: str) -> list[str
     back = pg.evaluate("({sel: (document.querySelector('#t2dmap .pi.sel') || {dataset: {}}).dataset.id, canvases: document.getElementById('m3dhost').shadowRoot ? document.getElementById('m3dhost').shadowRoot.querySelectorAll('canvas').length : 0})")
     if back != {"sel": "n-gpu001", "canvases": 0}:
         bad.append(f"switch ({scheme}): back on the map the scene's choice must be selected and the scene disposed: {back}")
+    if not pg.evaluate("document.getElementById('t2d-deep3d').hidden"):
+        pg.evaluate("document.getElementById('t2d-deep3d').click()")
+        if not wait_mounted(pg, mounted):
+            bad.append(f"switch ({scheme}): #t2d-deep3d deep zoom did not mount 3D")
+        else:
+            wait_mounted(pg, "(() => !document.getElementById('m3dghost') && !document.getElementById('m3dhold') && window.__wb && window.__wb.cam && window.__wb.cam.pitch < 0.9)()", seconds=15)
+            pg.evaluate("document.getElementById('vw-2d').click()")
+            pg.wait_for_timeout(550)
     pg.evaluate("document.getElementById('vw-3d').click(); document.getElementById('vw-2d').click()")
     for _ in range(20):
         if pg.evaluate("document.getElementById('m3dwrap').dataset.busy !== '1' && !document.getElementById('t2dwrap').hidden"):
