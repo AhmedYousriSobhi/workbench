@@ -39,6 +39,8 @@ Research (2026-12-04): browsers cap active WebGL contexts at about 8 to 16 and F
 
 16. **2D canvas breathing room (issue 1062).** `#t2dlegend` moves inside `.t2dbody` as a top-right floating popover closed by default (Escape or outside click dismisses it), leaving `.t2dlegrow` for plane chips alone, `.t2ddetail` floats as an overlay drawer on desktop (`>= 861px`) so opening a unit or link panel never shrinks `#t2dmap`, and `.t2dsvg` uses `max-height: calc(100vh - 195px)`.
 
+17. **3D viewport room, dynamic `homeBox`, and theme continuity (issue 1064).** `#dock` gets a toggle (`#td`, persisted in `wb-dock`) and starts collapsed natively inside Topology while auto-expanding whenever a scenario runs; `homeBox` is computed from the built scene objects via `computeHomeBox()` so smaller topologies frame tightly; and `FEED.pageTheme()` (`pagePolarity`, `default3dTheme`) aligns an unpinned 3D look with the page's light or dark polarity (`studio` on dark, `toon` on light) without overriding explicit 3D look picks.
+
 ## Consequences
 
 SPEC W-4, W-12, W-17c, W-19 and W-20 were rewritten with phase 2 (W-20 is retired). The scene still polls Slurm stats and traffic itself. Software-GL machines draw it slowly; a real GPU is fine.

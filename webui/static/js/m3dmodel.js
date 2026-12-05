@@ -59,3 +59,42 @@ export function transitionPlan(from, to, reduced = false) {
 export function exitTimeoutMs(durMs) {
   return Math.max(0, Number(durMs) || 0) + 120;
 }
+
+// 3D viewport room, dynamic homeBox framing, and outer-page theme continuity.
+export function pagePolarity(themeAttr, prefersDark = false) {
+  if (themeAttr === 'light') return 'light';
+  if (themeAttr === 'dark' || themeAttr === 'midnight' || themeAttr === 'dim') return 'dark';
+  return prefersDark ? 'dark' : 'light';
+}
+
+export function default3dTheme(stored, polarity) {
+  if (stored === 'studio' || stored === 'toon' || stored === 'term') return stored;
+  return polarity === 'dark' ? 'studio' : 'toon';
+}
+
+export function dockCollapsed(stored, native) {
+  if (stored === '1') return true;
+  if (stored === '0') return false;
+  return !!native;
+}
+
+export function computeHomeBox(boxes, pad = { x: 1.0, z: 1.3, maxY: 2.4, minSpanX: 12, minSpanZ: 10 }) {
+  if (!Array.isArray(boxes) || !boxes.length) return { min: [-20, 0, -12], max: [14, 2.4, 12] };
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const b of boxes) {
+    if (!b) continue;
+    if (Number.isFinite(b.minX) && b.minX < minX) minX = b.minX;
+    if (Number.isFinite(b.maxX) && b.maxX > maxX) maxX = b.maxX;
+    if (Number.isFinite(b.minZ) && b.minZ < minZ) minZ = b.minZ;
+    if (Number.isFinite(b.maxZ) && b.maxZ > maxZ) maxZ = b.maxZ;
+  }
+  if (!Number.isFinite(minX) || !Number.isFinite(maxX) || !Number.isFinite(minZ) || !Number.isFinite(maxZ)) {
+    return { min: [-20, 0, -12], max: [14, 2.4, 12] };
+  }
+  const px = pad?.x ?? 1.0, pz = pad?.z ?? 1.3, maxY = pad?.maxY ?? 2.4;
+  const msx = pad?.minSpanX ?? 12, msz = pad?.minSpanZ ?? 10;
+  minX -= px; maxX += px; minZ -= pz; maxZ += pz;
+  if (maxX - minX < msx) { const cx = (minX + maxX) / 2; minX = cx - msx / 2; maxX = cx + msx / 2; }
+  if (maxZ - minZ < msz) { const cz = (minZ + maxZ) / 2; minZ = cz - msz / 2; maxZ = cz + msz / 2; }
+  return { min: [minX, 0, minZ], max: [maxX, maxY, maxZ] };
+}

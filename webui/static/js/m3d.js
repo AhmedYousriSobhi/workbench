@@ -3,7 +3,7 @@ import { $ } from './util.js';
 import { paintViewSeg } from './shell.js';
 import { loadCluster } from './cluster.js';
 import { showNode } from './node.js';
-import { M3D_NOTE, PLANE3D, SCENE_TRAFFIC, cableOf, canDraw3d, exitTimeoutMs, frameWanted, from3d, measuredCables, navMode, prefOf, to3d, transitionPlan, viewOf } from './m3dmodel.js';
+import { M3D_NOTE, PLANE3D, SCENE_TRAFFIC, cableOf, canDraw3d, exitTimeoutMs, frameWanted, from3d, measuredCables, navMode, pagePolarity, prefOf, to3d, transitionPlan, viewOf } from './m3dmodel.js';
 import { paintMap2d } from './topoplan.js';
 import { topoSig } from './topomodel.js';
 import { edgeRates, flowEdgeId } from './toporoute.js';
@@ -20,6 +20,7 @@ let measured = new Set();
 let mountFrom2d = false, leaving = false;
 const FEED = { cluster: () => S.lastCl, gov: () => S.lastGov, refresh: () => loadCluster(), measured: id => measured.has(id),
   from2d: () => mountFrom2d,
+  pageTheme: () => pagePolarity(document.documentElement.dataset.theme, typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches),
   onSelect: id => { S.v2dSel = from3d(id); S.v2dLink = null; } };
 let handle = null, tok = 0, up = false, viewHome = null, seat = 'list', mountSig = '', pendingSig = '', pendingN = 0;
 
@@ -71,6 +72,9 @@ export function shareTo3d() {
   if (!handle) return;
   handle.focus(to3d(S.v2dSel));
   handle.emph({ plane: S.v2dPlane && S.v2dPlane !== 'all' ? PLANE3D[S.v2dPlane] : null, cable: S.v2dLink ? cableOf(S.v2dLink) : null });
+}
+export function syncM3dTheme() {
+  if (handle && handle.syncPageTheme) handle.syncPageTheme(FEED.pageTheme());
 }
 // The page's flow feed in the scene: a request the counters saw on a measured link the scene draws as a cable pulses it (the scene's own traffic
 // poll already pulses the HTTP mocks). The fault injector and declared links never pulse.
