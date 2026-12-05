@@ -225,8 +225,12 @@ def test_2d_zoom_pan_lod_breadcrumb_minimap_timeline_and_deep_3d_are_wired():
 
 
 def test_3d_cables_keep_core_clear_of_jacket_and_space_service_bus():
-    """Issue 1074: keep fibre core clear of rubber tube, smooth dashed alpha, and non-overlapping SV bus lanes."""
+    """Issues 1074 & 1076: front-apron shared plane trunks, island gap, elevated traffic arcs, and clean cable depth separation."""
     app = (M3D / "app.js").read_text()
+    model = (STATIC / "js/m3dmodel.js").read_text()
+    for fn in ("serviceLayout", "serviceTrunks", "pulseArcPoints", "pulseScaleForDist", "wireLodScale"):
+        assert f"export function {fn}(" in model
+        assert f"{fn}(" in app
     assert "y=.055" in app and "roundedPath(pts,.7,.145)" in app
     assert "alphaTest" not in app and "depthWrite:false" in app
-    assert "svZ0=Math.max(5,7.2+DZ)" in app and "svZs=" in app
+    assert "TRUNKS" in app and "arcMesh" in app and "geomPts" in app
