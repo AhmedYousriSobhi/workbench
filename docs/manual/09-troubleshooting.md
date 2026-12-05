@@ -24,7 +24,7 @@ Run these two while the problem is happening: `diag` records the memory pressure
 | `./scripts/benchctl` says to create a venv | `.venv` does not exist yet | `python3 -m venv .venv && . .venv/bin/activate && pip install -e '.[dev]'` |
 | `up` or `scale` refused | the governor is at L2 or above, or the profile does not fit | read the reason; free memory (close browsers, the IDE) and retry, or use a smaller profile |
 | `up` names a smaller profile | not enough free memory for the one you asked for | run that profile, or free memory |
-| First `start` takes minutes | images (Slurm) build from source | wait; later starts are fast |
+| First `start` takes minutes | images build: the node's packages download, then Slurm compiles from source | wait; later starts are fast. `start` prints the time of each step ([how long the first start takes](../guides/getting-started.md#how-long-the-first-start-takes)) |
 | A shell on a node hangs | the container is paused by the governor | `benchctl status`; it thaws after 60 s calm |
 | A node is gone | the governor stopped it, or you scaled down | `benchctl up --profile X` or `benchctl scale N` |
 | Web page says the stack is down | the cluster is not running | `./scripts/benchctl start` |

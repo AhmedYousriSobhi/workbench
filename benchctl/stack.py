@@ -368,6 +368,7 @@ def up(sim: dict, profile: str, runner: Runner = _run, say: Callable[[str], None
     # slurmctld, slurmrestd and login build FROM node-base's tag, which only a node service rebuilds. Build it first,
     # or a changed base leaves the controller on the old image (the keys are mounted now, issue 465, but the entrypoint is in the base).
     if first in stale:
+        say(f"building the node base image ({first}): the package layer and the Slurm compile, minutes on a first run")
         r = runner(dc("build", *slurmver.build_args(sim, False), first, file=path))
         if r.returncode != 0:
             say(f"FAILED node base image: {r.stderr.strip()[-300:]}")
@@ -375,6 +376,7 @@ def up(sim: dict, profile: str, runner: Runner = _run, say: Callable[[str], None
             _save_stamps(path, stamps)
             return False
         built_now.append(first)
+        say(f"node base image built in {time.monotonic() - t0:.0f} s")  # the largest part of a cold start (issue 1010)
     targets = [t for t in stale if t != first]  # the node base was built above; build once (issue 449): the per-stage `up` calls below no longer build
     if targets:
         say(f"building images: {', '.join(targets)}")

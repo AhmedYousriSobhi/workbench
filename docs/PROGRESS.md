@@ -3,7 +3,7 @@
 <!-- GENERATED from docs/progress.yaml by `python -m benchctl.progress`; do not edit. -->
 Last updated 2026-11-18. Legend: ✅ Done 🔍 In review 🟡 Partial ⬜ To do. Mermaid diagrams render on GitHub; for any browser open [progress.html](progress.html).
 
-**94% built** (40 done, 162 in review, 10 partial, 4 to do, 216 items).
+**93% built** (40 done, 162 in review, 11 partial, 4 to do, 217 items).
 
 Verified, built items by highest level: 0 client, 21 live, 45 unit only, 136 not stated.
 
@@ -312,7 +312,7 @@ _External Mac agent and unattended scenario runs._
 
 0/1 done
 
-### Platform and tooling (98%)
+### Platform and tooling (96%)
 
 _What keeps every change safe and debuggable._
 
@@ -400,9 +400,10 @@ _What keeps every change safe and debuggable._
 | Redfish conformance against the DMTF validator (issue 230) | 🔍 In review | Unit | The DMTF Redfish-Service-Validator 3.1.8 failed every resource (0 pass, 21 fail). Now every resource has its DMTF @odata.type (one table, TYPES and MEMBER_TYPES), the required Ids and array MemberIds, AccountTypes and Links.Sessions; each log entry and each session is its own resource; $metadata, /redfish and /redfish/v1/odata are served; OData-Version 4.0 on every answer. Validator against a local farm: 242 pass, 6 warnings (deprecated Thermal, Power, summary Status), 0 failures with --nooemcheck; the one failure without it is Oem.GpuCount, kept on purpose (ADR 0037). A unit link walk guards it in CI; tests/real/test_bmc_tls_real.py runs the validator when installed (skips otherwise), not yet run live. Guide docs/guides/redfish-conformance.md, ADR 0012 addendum. Not exercised against the monitoring client. | `components/bmc-farm/bmc.py`, `tests/test_bmc_farm.py`, `tests/real/test_bmc_tls_real.py`, `scripts/fetch_redfish_schemas.py`, `tests/test_fetch_redfish_schemas.py`, `docs/guides/redfish-conformance.md`, `docs/adr/0012-bmc-farm-standard-redfish-over-tls.md` | [#996](https://github.com/AhmedYousriSobhi/workbench/pull/996) |
 | BMC dialects: legacy, modern or both (issue 997) | 🔍 In review | Unit | sim.yaml bmc.dialect (legacy default, modern, both; or a mapping by node kind) goes into the generated inventory as bmc_dialect. A modern node serves ThermalSubsystem (Fans collection of Fan resources with SpeedPercent, ThermalMetrics) and EnvironmentMetrics (PowerWatts) with the same readings and faults, and 404 on Thermal and Power so a client falls back; both serves all four. A wrong value is refused by compose with one message. benchctl describe reads the farm summary. DMTF validator --nooemcheck: modern 268/2/0, both 343/6/0 (pass/warn/fail). Unit-tested; not run live; the monitoring client's modern path not yet exercised. | `benchctl/hwinventory.py`, `benchctl/compose.py`, `benchctl/stack.py`, `benchctl/describe.py`, `components/bmc-farm/bmc.py`, `tests/test_bmc_dialect.py`, `tests/test_bmc_farm.py`, `docs/guides/redfish-conformance.md`, `docs/adr/0012-bmc-farm-standard-redfish-over-tls.md`, `docs/manual/08-configuration.md`, `SPEC.md C-3` | [#1000](https://github.com/AhmedYousriSobhi/workbench/pull/1000) |
 | Verification helpers | ✅ Done | not stated | verify.sh runs validate.sh plus real tests (--full adds the live stack lifecycle); tests/real/helpers.py starts a live governor and talks to its socket. `--unit NAME [--clean]` verifies one component (tests/test_NAME*.py then tests/real/test_NAME*.py, optional reset hook scripts/verify.d/NAME.sh; --list-units, -n). Issue 180. Issue 237: seconds per step and a TIME line; validate.sh writes a pass stamp (scripts/lib-stamp.sh, keyed by HEAD, tracked diff, untracked files and COV_FLOOR) so verify.sh skips a second run on the same tree (`--revalidate` forces it); pytest markers `live` and `browser`, `--skip-browser`. Issue 236: WORKBENCH_TEST_TIMERS=1 (opt-in, read by the slurm.conf generator) shortens SlurmdTimeout and HealthCheckInterval for the slow live modules via the test_timers fixture; the default timings stay checked in test_stack_real. Issue 576 (ADR 0057, 0058): `--changed` picks live modules from tests/real/impact.yaml (scripts/impact.py, unmatched path = everything), validate.sh runs beside the live tests (`--serial`, `--trust-ci`), fail-fast for --changed, per-module timing (compose/generated/verify-times.json, SLOW line), real Jira only with `--with-jira`, stack keys with STACK_REUSE, image build stamps (WORKBENCH_FORCE_BUILD), `--install-nightly` user timer. | `scripts/verify.sh`, `scripts/impact.py`, `tests/real/impact.yaml`, `tests/real/stack_reuse.py`, `docs/adr/0057-two-verification-gates-and-impact-selected-live-tests.md` | #48 |
+| Time of each start step and a cold-start measurement (issue 1010) | 🟡 Partial | Unit | start prints the seconds of each of its four steps and a total line; up prints the node base image build on its own line. Getting-started has the cold-start procedure and a results table; one data point so far (a package-layer rebuild on a slow mirror, 500 s, images 487 s). The measured cold start is the owner's to run (it deletes images and the build cache); its numbers then replace a few minutes in the docs. | `scripts/benchctl-launch`, `benchctl/stack.py`, `tests/test_stack_build_stamp.py`, `docs/guides/getting-started.md`, `docs/manual/09-troubleshooting.md` | - |
 | Progress tracker | ✅ Done | not stated | This page, generated from docs/progress.yaml (issue 19). | `benchctl/progress.py` | #42 |
 
-10/83 done
+10/84 done
 
 ## Next up
 

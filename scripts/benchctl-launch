@@ -94,19 +94,29 @@ cmd_start() {
     --saved) saved=1 ;;  # nothing chosen and a workbench was built before: rebuild that one, do not replace it (issue 387)
     --with|--without|--login) sel+=("$1" "$2"); shift ;;
     *) echo "usage: $0 start [--profile P | --saved | --with PART ... --without PART ... --login MODES]" >&2; exit 2 ;; esac; shift; done
+  # Each step says how long it took, and the last line sums them up: the numbers a cold start is measured with (issue 1010).
+  local t0=$SECONDS t times=()
+  step_done() { times+=("$1 $((SECONDS - t))"); echo "   ($1: $((SECONDS - t)) s)"; t=$SECONDS; }
+  t=$SECONDS
   echo "== 1/4 checking the machine"
   out=$(./scripts/check-machine.sh); rc=$?
   printf '%s\n' "$out" | grep -E "WARN|FAIL|fix:|READY"
   [ $rc -eq 0 ] || { echo "Fix the FAIL lines, then run this again."; exit 1; }
+  step_done machine
   echo "== 2/4 tools"; ensure_venv || exit 1
+  step_done tools
   echo "== 3/4 governor"
   start_governor || exit 1
+  step_done governor
   if [ "$saved" = 1 ]; then up_args=(-f compose/generated/workbench.yaml); what="the saved workbench"
   elif [ ${#sel[@]} -gt 0 ]; then up_args=("${sel[@]}"); what="parts ${sel[*]}"; else up_args=(--profile "$profile"); what="profile $profile"; fi
   echo "== 4/4 starting the cluster ($what; the first run builds images and takes a few minutes)"
   ./scripts/benchctl up "${up_args[@]}" || { echo "cluster did not start; ./scripts/benchctl diag collects details" >&2; exit 1; }
   refresh_governor
   start_ui || exit 1
+  step_done cluster
+  local parts; parts=$(IFS=,; echo "${times[*]}" | sed 's/,/ s, /g')
+  echo "start took $((SECONDS - t0)) s ($parts s)"
   show_link; open_link
   echo; echo "Stop everything with: ./scripts/benchctl-launch stop"
 }
