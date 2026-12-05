@@ -640,6 +640,18 @@ def check_switch(browser, base_url: str, ui_token: str, scheme: str) -> list[str
         bad.append(f"switch ({scheme}): one canvas, picture/hold gone, same part chosen and link counts in the scene's bar: {st}")
     if st["pitch"] is None or st["pitch"] >= 0.9:
         bad.append(f"switch ({scheme}): 2D -> 3D camera should settle to isometric (~0.52 rad), got pitch={st['pitch']!r}")
+    pg.evaluate("""() => { const sr = document.getElementById('m3dhost').shadowRoot, r2x = sr.querySelector('[data-r2x]');
+        if (r2x) r2x.click();
+        window.__wb.select('pool-cpu');
+        window.__wb.fly({target: window.__wb.OBJ['pool-cpu'].group.position.clone().setY(1.8), dist: window.__wb.H() / 2}, 1); }""")
+    pg.wait_for_timeout(100)
+    pg.evaluate("""() => { const stg = document.getElementById('m3dhost').shadowRoot.getElementById('stage'), r = stg.getBoundingClientRect();
+        stg.dispatchEvent(new PointerEvent('pointermove', {bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2})); }""")
+    pg.wait_for_timeout(300)
+    vis = pg.evaluate("""() => Object.values(window.__wb.OBJ).filter(o => o.kind === 'node' && o.n.k === 'cpu')
+        .map(o => ({id: o.id, vis: o.body.visible, grp: o.group.visible}))""")
+    if not vis or not all(v["vis"] and v["grp"] for v in vis):
+        bad.append(f"switch ({scheme}): hovering a node inside a selected rack must keep every CPU node visible: {vis}")
     pg.evaluate("window.__wb && window.__wb.select('n-gpu001')")
     pg.wait_for_timeout(300)
     if pg.evaluate("v2dSel") != "n-gpu001":

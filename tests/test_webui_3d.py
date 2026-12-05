@@ -170,3 +170,9 @@ def test_coordinated_2d_3d_transition_hooks_are_wired():
     assert "enterFrom2d(" in app and "tiltToFlat(" in app
     assert "from2d: () => mountFrom2d" in m3d and "transitionPlan(" in m3d and "exitTimeoutMs(" in m3d and "holdSwitcher(" in m3d
     assert "export function transitionPlan(" in model and "export function exitTimeoutMs(" in model
+
+
+def test_outline_set_deduplicates_ancestor_and_descendant():
+    """OutlinePass caches mesh visibility per selectedObjects entry; overlapping rack + node hides the node meshes permanently."""
+    app = (M3D / "app.js").read_text()
+    assert "hasAnc(" in app and "!hasAnc(a,b)" in app and "!hasAnc(b,a)" in app

@@ -443,7 +443,9 @@ const shown=o=>{for(let p=o;p;p=p.parent)if(!p.visible)return false;return true}
 function pickAt(px,py){MP.set(px/VW*2-1,-(py/VH)*2+1);ray.setFromCamera(MP,camera);const hs=ray.intersectObjects(PICK,false).filter(h=>shown(h.object));if(!hs.length)return null;const id=hs[0].object.userData.id;
  if(id.startsWith('pool-')){const k=id.slice(5),n=hs.find(h=>{const i=h.object.userData.id;return i.startsWith('n-')&&N[i.slice(2)]&&N[i.slice(2)].k===k});if(n)return n.object.userData.id}return id}
 let hov=null,hT=0,sel=null;
-function outlineSet(){const s=[];if(sel&&OBJ[sel])s.push(OBJ[sel].group);if(hov&&OBJ[hov]&&hov!==sel)s.push(OBJ[hov].group);outline.selectedObjects=s}
+const hasAnc=(a,b)=>{for(let p=a;p;p=p.parent)if(p===b)return true;return false};
+function outlineSet(){const a=sel&&OBJ[sel]?OBJ[sel].group:null,b=hov&&OBJ[hov]&&hov!==sel?OBJ[hov].group:null,s=[];
+ if(a&&(!b||!hasAnc(a,b)))s.push(a);if(b&&(!a||!hasAnc(b,a)))s.push(b);outline.selectedObjects=s}
 function hoverAt(px,py){const now=performance.now();if(now-hT<40)return;hT=now;let id=pickAt(px,py);if(id&&id.startsWith('client-'))id=null;if(id===hov)return;hov=id;if(THEMES[THEME].motion)boing(id);stage.style.cursor=id?'pointer':'';
  $$('.lb.hl').forEach(e=>e.classList.remove('hl'));if(id&&IL[id])IL[id].el.classList.add('hl');outlineSet()}
 function select(id,flyTo=false,back=false){if(id&&id.startsWith('client-'))id=null;sel=id;outlineSet();if(FEED&&FEED.onSelect&&!QUIET)FEED.onSelect(id);
